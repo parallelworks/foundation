@@ -265,7 +265,10 @@ describe('ChatMessageList in a long conversation', () => {
 })
 
 describe('ChatMessageList scrolled through a long conversation', () => {
-  afterEach(() => document.getSelection()?.removeAllRanges())
+  afterEach(() => {
+    document.getSelection()?.removeAllRanges()
+    vi.useRealTimers()
+  })
 
   // Read up from the end to the turns two batches back: u22 to a30, with u28,
   // where the reader started, at the top of the view.
@@ -504,6 +507,27 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     scrollWithin(log, 15 * ROW)
 
     expect(drawnIds()[0]).toBe('u22')
+  })
+
+  it('glides to a pinned prompt, drawing the turns above it on the way without carrying it off', async () => {
+    const { log } = renderList(turns(1, 30), { pinPrompt: true })
+    readUp(log)
+    // Two screens of a taller view reach below u25, so the list draws the turns above on the way to it.
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: VIEW + 100 })
+    // In a25, with its prompt just above the view.
+    scrollWithin(log, 7 * ROW + 50)
+    const pin = await screen.findByRole('button', { name: 'Go to message: Question 25' })
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+
+    fireEvent.click(pin)
+    // A browser tells the list of each frame's scroll.
+    for (let i = 0; i < 30; i++) {
+      act(() => vi.advanceTimersToNextFrame())
+      fireEvent.scroll(log)
+    }
+
+    expect(drawnIds()[0]).toBe('u19')
+    expect(rowOf('u25').getBoundingClientRect().top).toBe(0)
   })
 })
 
