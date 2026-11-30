@@ -664,7 +664,9 @@ export default function ChatMessageList({
     isNearBottomRef.current = false
     setPinned(false)
     const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top
-    el.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    // Not animated: a smooth scroll heads for the offset it set out for, and
+    // the turns drawn above on its way would carry it on past the prompt.
+    el.scrollTo({ top, behavior: 'instant' })
     // The pin goes once its prompt shows, so focus moves to the prompt rather than to the page.
     row.focus({ preventScroll: true })
   }, [anchor])
@@ -1112,10 +1114,6 @@ function PinnedPrompt({
       </div>
     </div>
   )
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function QueueAction({

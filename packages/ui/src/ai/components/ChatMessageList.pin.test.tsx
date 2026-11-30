@@ -114,14 +114,14 @@ describe('ChatMessageList pinned prompt', () => {
     expect(screen.queryByRole('button', { name: /Go to message/ })).not.toBeInTheDocument()
   })
 
-  it('takes the reader back to the prompt and moves focus to it', async () => {
+  it('takes the reader back to the prompt at once and moves focus to it', async () => {
     const log = renderList()
     log.scrollTop = 1000
     scrollToRows(log, { p1: [-900, -850], p2: [-300, -250] })
 
     fireEvent.click(await screen.findByRole('button', { name: /Go to message/ }))
 
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 700 }))
+    expect(scrollTo).toHaveBeenCalledWith({ top: 700, behavior: 'instant' })
     expect(document.activeElement).toBe(log.querySelector('[data-prompt="p2"]'))
   })
 
