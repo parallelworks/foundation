@@ -22,5 +22,6 @@
   "invalid_choice": "다음 중 하나여야 합니다: {allowed}",
   "invalid_type": "값의 유형이 올바르지 않습니다.",
   "unexpected_field": "허용되지 않는 항목입니다.",
-  "duplicate_items": "각 항목은 고유해야 합니다."
+  "duplicate_items": "각 항목은 고유해야 합니다.",
+  "content_too_large": "너무 큽니다. 최대 {size}까지 가능합니다."
 }

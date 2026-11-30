@@ -47,5 +47,6 @@
   "invalid_choice": {"why": "The value isn't one of the values the field allows; params.allowed lists them.", "fix": ["Use one of the values in params.allowed."]},
   "invalid_type": {"why": "The value has the wrong JSON type, such as a string where a number is expected.", "fix": ["Send the value as the type the API reference shows."]},
   "unexpected_field": {"why": "The request has a field this operation doesn't know. It may be misspelled, or belong to a different operation or API version.", "fix": ["Check the field's spelling.", "Remove fields the operation doesn't document."]},
-  "duplicate_items": {"why": "The list contains the same item more than once, and the field requires every item to be unique.", "fix": ["Remove the repeated items."]}
+  "duplicate_items": {"why": "The list contains the same item more than once, and the field requires every item to be unique.", "fix": ["Remove the repeated items."]},
+  "content_too_large": {"why": "The request's body is larger than this operation accepts, such as a file over its size limit. params.size is the most it takes.", "fix": ["Send something smaller than params.size: shrink or compress the file, or split the content.", "If the limit is too low for your use, ask the service's administrator whether it can be raised."]}
 }

@@ -22,5 +22,6 @@
   "invalid_choice": "Must be one of: {allowed}.",
   "invalid_type": "This value has the wrong type.",
   "unexpected_field": "This field isn't accepted.",
-  "duplicate_items": "Each item must be unique."
+  "duplicate_items": "Each item must be unique.",
+  "content_too_large": "This is too large. It can be at most {size}."
 }

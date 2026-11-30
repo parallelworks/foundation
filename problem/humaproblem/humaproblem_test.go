@@ -432,3 +432,22 @@ func TestHumaTextIsTheCause(t *testing.T) {
 		t.Errorf("detail %q, cause %v", p.Detail, p.Unwrap())
 	}
 }
+
+func TestABodyTooLargeNamesTheLimit(t *testing.T) {
+	humaproblem.Install(humaproblem.Options{})
+	_, api := humatest.New(t, huma.DefaultConfig("test", "1"))
+	huma.Register(api, huma.Operation{Method: http.MethodPost, Path: "/upload", MaxBodyBytes: 5 << 20},
+		func(_ context.Context, _ *struct{ RawBody []byte }) (*struct{}, error) { return nil, nil })
+	resp := api.Post("/upload", strings.NewReader(strings.Repeat("x", 5<<20+1)))
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d", resp.Code)
+	}
+	p := decode(t, resp.Body.String())
+	if p.Code != problem.ContentTooLarge.Code || p.Type != problem.ContentTooLarge.URI() || p.Params["size"] != "5 MiB" {
+		t.Errorf("got %+v", p)
+	}
+	if resp := api.Post("/upload", strings.NewReader(strings.Repeat("x", 5<<20))); resp.Code >= 400 {
+		t.Errorf("a body of exactly the limit was refused: %d", resp.Code)
+	}
+}
+
