@@ -144,6 +144,41 @@ function scrollTo(log: HTMLElement, top: number) {
   fireEvent.scroll(log)
 }
 
+/** Lays the list out from where it is scrolled, holding its height until `measure`, as the floor
+ *  under the rows holds it until they are next measured. A browser that anchors its scroll keeps
+ *  the first row in view where it is as rows above it come and go. */
+function holdHeight(log: HTMLElement, anchors: boolean) {
+  const rows = () => [...(log.querySelector('[data-transcript]')?.children ?? [])]
+  const offset = (row: Element) => rows().indexOf(row) * ROW
+  let held = rows().length * ROW
+  let at = log.scrollTop
+  let anchor: { row: Element; top: number } | null = null
+  const height = () => Math.max(rows().length * ROW, held)
+  const place = (y: number) => {
+    at = Math.max(0, Math.min(y, height() - VIEW))
+    const row = rows().find((r) => offset(r) + ROW > at)
+    anchor = anchors && row ? { row, top: offset(row) - at } : null
+    return at
+  }
+  place(at)
+  Object.defineProperty(log, 'scrollHeight', { configurable: true, get: height })
+  Object.defineProperty(log, 'scrollTop', {
+    configurable: true,
+    get: () => place(anchor?.row.isConnected ? offset(anchor.row) - anchor.top : at),
+    set: place,
+  })
+  return {
+    // The list takes the rows' height; a browser reports the position only when that moves it.
+    measure: () => {
+      const before = at
+      held = 0
+      if (log.scrollTop !== before) {
+        fireEvent.scroll(log)
+      }
+    },
+  }
+}
+
 describe('ChatMessageList in a long conversation', () => {
   it('draws only its end, from the prompt of the turn it reaches into', () => {
     renderList(turns(1, 10))
@@ -306,6 +341,25 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
     expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['keeps the rows in view in place', true],
+    ['leaves the position where it is', false],
+  ])(
+    'follows the end after a jump from a few screens above it, where the browser %s as rows above go',
+    (_, anchors) => {
+      const { log, ref } = renderList(turns(1, 30))
+      readUp(log)
+      const layout = holdHeight(log, anchors)
+
+      act(() => ref.current?.jumpToLatest())
+      fireEvent.scroll(log)
+      layout.measure()
+
+      expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
+      expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
+    },
+  )
 
   it('takes the foot of what it draws for the latest only once that is the end', () => {
     const { log } = renderList(turns(1, 60))

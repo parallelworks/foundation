@@ -531,8 +531,12 @@ export default function ChatMessageList({
       isNearBottomRef.current = true
       setPinned(true)
     }
-    // A window that had let go of the end draws it, and goes to it once drawn.
-    jumpedRef.current = windowRef.current.end < windowRef.current.messages.length
+    // A window that moves to the end goes to it once drawn, and takes the
+    // position as its own: as the turns above go, the view would be carried
+    // back to where the reader was, or moved in a way read as the reader
+    // scrolling up, and the list would stop following the end.
+    const { messages: all, start: first, end: last, whole: every } = windowRef.current
+    jumpedRef.current = !every && (last < all.length || first !== windowStart(all, all.length))
     setFrom(null)
     setTo(null)
   }, [])
