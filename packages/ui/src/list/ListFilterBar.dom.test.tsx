@@ -93,6 +93,30 @@ describe('the filter row', () => {
     expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeInTheDocument()
   })
 
+  it('takes typing in a short field list and a short value list too', async () => {
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByPlaceholderText('Filter by…')
+    fields.focus()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Status' })).not.toBeInTheDocument(),
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByPlaceholderText('Search options…')
+    values.focus()
+    fireEvent.input(values, { target: { value: 'bo' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.getByRole('menuitemcheckbox', { name: 'bob' })).toHaveAttribute(
+        'data-highlighted',
+      ),
+    )
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'alice' })).not.toBeInTheDocument()
+    fireEvent.keyDown(values, { key: 'Enter' })
+    await waitFor(() => expect(rows()).toBe('bob'))
+  })
+
   it('searches a long list of people, Enter taking the first match, chosen ones kept listed', async () => {
     render(<Harness searchable />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))

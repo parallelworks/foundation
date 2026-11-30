@@ -65,7 +65,7 @@ export interface FilterField<T = never> {
    *  'all']`. Defaults to {@link DATE_PRESETS}. Any `-Nh` or `-Nd` works, as do `today`,
    *  `month`, `year` and `all`. */
   presets?: readonly string[] | undefined
-  /** Whether the picker has a search field. Default: more than eight options, or `loadOptions`. */
+  /** Whether the picker has a search field, which it does unless this is false. */
   searchable?: boolean | undefined
   /** Always shows its chip, with no remove button, reading "Any" while unset; Clear leaves it. */
   required?: boolean | undefined

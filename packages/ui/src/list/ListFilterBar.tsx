@@ -612,8 +612,8 @@ function OptionValuePicker({
   for (const option of loaded.options) {
     seen.set(option.value, option)
   }
-  const searchable =
-    field.searchable ?? (Boolean(field.loadOptions) || (field.options?.length ?? 0) > 8)
+  const searchable = field.searchable ?? true
+  const long = Boolean(field.loadOptions) || (field.options?.length ?? 0) > 8
   const needle = query.trim()
   const selected = filter.values
   // Keep chosen values available to untick, but let Enter take a match for the search.
@@ -696,7 +696,7 @@ function OptionValuePicker({
       {rows}
     </Menu.RadioGroup>
   )
-  if (searchable && !submenu) {
+  if (searchable && long && !submenu) {
     return (
       <SearchablePicker
         options={options}
@@ -1052,7 +1052,6 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
   const t = strings.filters
   const matches = useQueryMatch()
   const [query, setQuery] = useState('')
-  const searchable = filters.fields.length > 8
   const needle = query.trim()
   const fields = needle ? filters.fields.filter((f) => matches(needle, f.label)) : filters.fields
   const showReset = filters.hasDefaults && !filters.isDefault
@@ -1067,25 +1066,20 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
         }
       }}
     >
-      <Menu.Trigger render={trigger} />
+      {/* The filter provider leaves it off. */}
+      <Menu.Trigger render={trigger} aria-haspopup="menu" />
       <MenuPopup align={align} className="w-56">
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
           {t.addFilter}
         </div>
-        {searchable ? (
-          <>
-            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
-              <Menu.Input
-                placeholder={t.searchFields}
-                aria-label={t.searchFields}
-                className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
-              />
-            </div>
-            <Menu.List>{rows}</Menu.List>
-          </>
-        ) : (
-          rows
-        )}
+        <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
+          <Menu.Input
+            placeholder={t.searchFields}
+            aria-label={t.searchFields}
+            className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
+          />
+        </div>
+        <Menu.List>{rows}</Menu.List>
         {fields.length === 0 && (
           <div className="px-3 py-1.5 text-[13px] text-(--theme-muted-text-color)">
             {strings.dropdown.noOptionsFound}
@@ -1101,12 +1095,10 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
       </MenuPopup>
     </Menu.Root>
   )
-  return searchable ? (
+  return (
     <Menu.FilterProvider autoHighlight filter={null} value={query} onValueChange={setQuery}>
       {menu}
     </Menu.FilterProvider>
-  ) : (
-    menu
   )
 }
 
