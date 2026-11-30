@@ -359,9 +359,27 @@ export default function ChatMessageList({
   const [conversations, setConversations] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new memory for each, not read from them
   const memory = useMemo(() => createRowMemory(), [expandAll, conversations])
-  const windowRef = useRef({ messages, indexOf, start, end, whole, editingMessageId, textIndex })
+  const windowRef = useRef({
+    messages,
+    indexOf,
+    start,
+    end,
+    endStart,
+    whole,
+    editingMessageId,
+    textIndex,
+  })
   useLayoutEffect(() => {
-    windowRef.current = { messages, indexOf, start, end, whole, editingMessageId, textIndex }
+    windowRef.current = {
+      messages,
+      indexOf,
+      start,
+      end,
+      endStart,
+      whole,
+      editingMessageId,
+      textIndex,
+    }
   })
   // What a search read of the messages depends on what the reader opened in them.
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new memory means what was read is stale
@@ -542,7 +560,7 @@ export default function ChatMessageList({
     // back to where the reader was, or moved in a way read as the reader
     // scrolling up, and the list would stop following the end.
     const { messages: all, start: first, end: last, whole: every } = windowRef.current
-    jumpedRef.current = !every && (last < all.length || first !== windowStart(all, all.length))
+    jumpedRef.current = !every && (last < all.length || first !== windowRef.current.endStart)
     setFrom(null)
     setTo(null)
   }, [])
