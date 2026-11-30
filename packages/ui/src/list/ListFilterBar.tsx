@@ -1323,6 +1323,9 @@ export interface ListFilterBarProps {
   filters: ListFilters | undefined
   /** At the row's end, such as Save view or Update view. */
   trailing?: ReactNode
+  /** Chips from outside the list's filters, such as a side panel's picks, shown after the list's
+   *  own and before "+" and Clear. They show while the row does. */
+  extraChips?: ReactNode
   /** The list's own controls, such as its toolbar's menus and search, held at the end of the
    *  first line while the chips wrap beside them, so they never take a line of their own. With
    *  no chip to show, they take the row alone. `ListPage` puts its toolbar here once the count
@@ -1466,6 +1469,7 @@ function rowShows(filters: ListFilters): boolean {
 function FilterRow({
   filters,
   trailing,
+  extraChips,
   trailingReach = 0,
   label,
   className,
@@ -1666,6 +1670,7 @@ function FilterRow({
             answers={sheet}
           />
         ))}
+        {extraChips}
       </div>
     </Drawer>
   )
@@ -1697,6 +1702,7 @@ function FilterRow({
           onRemoved={() => setFocusAt(i)}
         />
       ))}
+      {extraChips}
       {overflow > 0 && (
         <button
           type="button"
