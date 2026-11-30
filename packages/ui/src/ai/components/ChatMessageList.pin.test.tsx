@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createRef, type Ref } from 'react'
 import type { useChat, useChatStream } from '../core/ChatProvider'
 import type { ChatMessage as Message } from '../types'
-import ChatMessageList from './ChatMessageList'
+import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
 
 type ChatState = ReturnType<typeof useChat> & ReturnType<typeof useChatStream>
 
@@ -46,8 +47,10 @@ function rect(top: number, bottom: number): DOMRect {
   return { top, bottom, left: 0, right: 800, width: 800, height: bottom - top } as DOMRect
 }
 
-function renderList(messages = conversation, pinPrompt = true) {
-  render(<ChatMessageList messages={messages} allMessages={messages} pinPrompt={pinPrompt} />)
+function renderList(messages = conversation, pinPrompt = true, ref?: Ref<ChatMessageListHandle>) {
+  render(
+    <ChatMessageList ref={ref} messages={messages} allMessages={messages} pinPrompt={pinPrompt} />,
+  )
   return screen.getByRole('log')
 }
 
@@ -71,11 +74,12 @@ async function nextFrame() {
  *  Frames run on the clock from here, so a test steps through a glide. */
 function pinSecondPrompt() {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
-  const log = renderList()
+  const ref = createRef<ChatMessageListHandle>()
+  const log = renderList(conversation, true, ref)
   log.scrollTop = 1000
   scrollToRows(log, { p1: [-900, -850], p2: [-300, -250] })
   act(() => vi.advanceTimersToNextFrame())
-  return { log, pin: screen.getByRole('button', { name: /Go to message/ }) }
+  return { log, ref, pin: screen.getByRole('button', { name: /Go to message/ }) }
 }
 
 describe('ChatMessageList pinned prompt', () => {
@@ -147,6 +151,21 @@ describe('ChatMessageList pinned prompt', () => {
     act(() => vi.advanceTimersToNextFrame())
 
     fireEvent.wheel(log, { deltaY: 40 })
+    const left = log.scrollTop
+    act(() => vi.advanceTimersByTime(1000))
+
+    expect(log.scrollTop).toBe(left)
+  })
+
+  it.each([
+    ['Jump to latest', (list: ChatMessageListHandle) => list.jumpToLatest()],
+    ["a search's jump to a match", (list: ChatMessageListHandle) => void list.reveal('a2')],
+  ])('leaves the scroll to %s made while it glides', (_, jump) => {
+    const { log, ref, pin } = pinSecondPrompt()
+    fireEvent.click(pin)
+    act(() => vi.advanceTimersToNextFrame())
+
+    act(() => jump(ref.current as ChatMessageListHandle))
     const left = log.scrollTop
     act(() => vi.advanceTimersByTime(1000))
 
