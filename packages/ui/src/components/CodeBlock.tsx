@@ -166,10 +166,13 @@ export function CodeBlock({
     if (!el) {
       return
     }
-    setScrollable(isScrollable(el))
     if (typeof ResizeObserver === 'undefined') {
+      setScrollable(isScrollable(el))
       return
     }
+    // Measured as the page is laid out rather than as the block is drawn: one drawn only to be
+    // read, as a search reads the messages out of sight, is gone before then, and reading its
+    // size here would lay it out, with everything drawn beside it, for nothing.
     const observer = new ResizeObserver(() => setScrollable(isScrollable(el)))
     observer.observe(el)
     if (el.firstElementChild) {

@@ -417,6 +417,37 @@ describe('SessionView find with history the host has not loaded', () => {
     expect(currentRow()).toBe('u2')
   })
 
+  it('keeps stepping back through pages that show no match, from one press', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'A timeout here')}
+        script={[
+          { page: turn(2, 'Read the logs'), more: true },
+          { page: turn(1, 'Ran the tests'), more: true },
+          { page: turn(0, 'The first timeout'), more: false },
+        ]}
+        asked={asked}
+      />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+    await answer(asked, 1)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
+    expect(currentRow()).toBe('u3')
+    // What the pause loaded shows no match, but one shows already: find waits for the reader.
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(1)
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await answer(asked, 2)
+    await answer(asked, 3)
+
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 2$/))
+    expect(currentRow()).toBe('u0')
+    expect(asked).toHaveLength(3)
+  })
+
   it('asks the host nothing without a way to', async () => {
     render(
       <SessionView sessionKey="s1" messages={turn(3, 'Why the timeout?')} onSend={vi.fn()} find />,

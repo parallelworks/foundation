@@ -259,7 +259,10 @@ describe('SessionView find as the reader types', () => {
       />,
     )
     await observed()
-    wait(200)
+    // A reply streaming in is read again at most every 200 ms, not for every token.
+    wait(150)
+    expect(count()).toHaveTextContent('1 of 2')
+    wait(50)
 
     expect(count()).toHaveTextContent('1 of 3')
     expect(seen.length).toBeGreaterThan(0)
@@ -304,18 +307,35 @@ function Rows({ hidden, tail }: { hidden: boolean; tail: string }) {
 }
 
 /** Find over messages the list doesn't draw, whose text the test sets in the index. */
-function Undrawn({ source }: { source: FindSource }) {
+function Undrawn({ source, tail }: { source: FindSource; tail?: string }) {
   const root = useRef<HTMLDivElement>(null)
   const find = useTranscriptFind(root, true, source)
   return (
     <div ref={root}>
       <TranscriptFindBar find={find} />
-      <div data-transcript="" />
+      <div data-transcript="">{tail && <p>{tail}</p>}</div>
     </div>
   )
 }
 
 describe('useTranscriptFind', () => {
+  it('counts what the list reads at once while a reply streams in below', async () => {
+    const index = createTextIndex()
+    const message: Message = { id: 'm1', role: 'assistant', content: 'unread' }
+    index.set(message, 'one timeout')
+    const source: FindSource = { messages: [message], index, reveal: async () => {} }
+    const { rerender } = render(<Undrawn source={source} tail="Still" />)
+    fireEvent.change(openFind(), { target: { value: 'timeout' } })
+    expect(count()).toHaveTextContent('1 of 1')
+
+    rerender(<Undrawn source={source} tail="Still looking" />)
+    await observed()
+    act(() => index.set(message, 'one timeout, two timeouts'))
+    wait(0)
+
+    expect(count()).toHaveTextContent('1 of 2')
+  })
+
   it('reads what the host loaded before asking it for more', async () => {
     const index = createTextIndex()
     const given: Message = { id: 'm2', role: 'assistant', content: 'unread' }
@@ -357,7 +377,8 @@ describe('useTranscriptFind', () => {
     expect(count()).toHaveTextContent('1 of 1')
 
     act(() => index.set(message, 'one timeout, two timeouts'))
-    wait(200)
+    // What the list reads counts at once: a host loading page after page waits on it.
+    wait(0)
     expect(count()).toHaveTextContent('1 of 2')
 
     type(input, 's')

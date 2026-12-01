@@ -278,7 +278,7 @@ export function useTranscriptFind(
   // The earliest match the reader stepped back from, while the host loads those before it.
   const backRef = useRef<Hit | null>(null)
   // Finds again, as the transcript changing does, while find is open on a query.
-  const againRef = useRef<(() => void) | null>(null)
+  const againRef = useRef<((wait?: number) => void) | null>(null)
 
   const show = useCallback(() => {
     if (!inputRef.current) {
@@ -464,7 +464,7 @@ export function useTranscriptFind(
         // The bar's own count, the composer and the rows the list reads change too, but not what matches.
       }
       if (changed) {
-        againRef.current?.()
+        againRef.current?.(200)
       }
     })
     observer.observe(target, {
@@ -543,16 +543,34 @@ export function useTranscriptFind(
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
-    const again = () => {
-      if (timer) {
+    let due = Number.POSITIVE_INFINITY
+    // What the list reads and what the host answers is searched as soon as the task that brought
+    // it ends, since a host loading page after page waits on it; a reply streaming in at most
+    // every 200 ms.
+    const again = (wait = 0) => {
+      const at = performance.now() + wait
+      if (timer && due <= at) {
         return
       }
+      clearTimeout(timer)
+      due = at
       timer = setTimeout(() => {
         timer = undefined
+        due = Number.POSITIVE_INFINITY
         const prev = foundRef.current
         const transcript = transcriptOf(target)
         const next = search(transcript, q, sourceRef.current, memory)
         const back = backRef.current
+        const asked = earlierRef.current
+        // The host's server can match text the view doesn't show, such as a call's folded
+        // output, so what it loaded may hold no match. Once all of it is read, find asks for
+        // the next earlier one, until one shows or the host says none is left. Only after an
+        // answer that loaded earlier pages: one that failed or loaded nothing waits for Previous.
+        const askAgain =
+          !next.more &&
+          asked?.query === q &&
+          asked.state === 'more' &&
+          asked.first !== sourceRef.current?.messages[0]?.id
         if (back) {
           const at = sameHit(next.hits, back)
           // The match before the one the reader stepped back from has arrived.
@@ -561,11 +579,16 @@ export function useTranscriptFind(
             void land(next, at - 1)
             return
           }
+          if (askAgain) {
+            settle({ ...next, current: Math.max(at, 0) })
+            askEarlier()
+            return
+          }
           // The host has answered and every message is read, and none arrived: with no more
           // earlier history to hold one, step back as find does, round to the end.
-          if (earlierRef.current?.state !== 'asking' && !next.more) {
+          if (asked?.state !== 'asking' && !next.more) {
             backRef.current = null
-            if (earlierRef.current?.state === 'none' && next.hits.length > 0) {
+            if (asked?.state === 'none' && next.hits.length > 0) {
               void land(next, next.hits.length - 1)
               return
             }
@@ -587,24 +610,13 @@ export function useTranscriptFind(
           ...next,
           current: at === -1 ? Math.min(prev.current, Math.max(next.hits.length - 1, 0)) : at,
         })
-        // The host's server can match text the view doesn't show, such as a call's folded
-        // output, so what it loaded may hold no match. With all of it read, ask for the next
-        // earlier one, until one shows or the host says none is left. Only after an answer
-        // that loaded earlier pages: one that failed or loaded nothing waits for Previous.
-        const asked = earlierRef.current
-        if (
-          next.hits.length === 0 &&
-          !next.more &&
-          asked?.query === q &&
-          asked.state === 'more' &&
-          asked.first !== sourceRef.current?.messages[0]?.id
-        ) {
+        if (next.hits.length === 0 && askAgain) {
           askEarlier()
         }
-      }, 200)
+      }, wait)
     }
     againRef.current = again
-    const stop = index?.subscribe(again)
+    const stop = index?.subscribe(() => again())
     return () => {
       againRef.current = null
       stop?.()

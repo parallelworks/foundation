@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { code as highlighter } from '@streamdown/code'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CodeBlock } from './CodeBlock'
 import Markdown from './Markdown'
@@ -215,5 +215,45 @@ describe('Markdown fenced code', () => {
       expect(container.querySelector('[data-streamdown="inline-code"]')).not.toBeNull(),
     )
     expect(container.querySelector('[data-code-block]')).toBeNull()
+  })
+})
+
+describe('CodeBlock that scrolls', () => {
+  let observed: ResizeObserverCallback[] = []
+  beforeEach(() => {
+    observed = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observed.push(callback)
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('takes focus once laid out to scroll, without laying itself out as it is drawn', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
+
+    render(<CodeBlock code={YAML} language="yaml" maxHeight={100} />)
+
+    // A block drawn only to be read, as a search reads the messages out of sight, is gone before
+    // the page is laid out: reading its size here would lay it out for nothing.
+    expect(height).not.toHaveBeenCalled()
+    expect(screen.queryByRole('region')).toBeNull()
+    act(() => {
+      for (const callback of observed) {
+        callback([], {} as ResizeObserver)
+      }
+    })
+    expect(screen.getByRole('region', { name: 'yaml code' })).toHaveAttribute('tabindex', '0')
   })
 })
