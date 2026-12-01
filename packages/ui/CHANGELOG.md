@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.155.0](https://github.com/parallelworks/foundation/compare/ui-v0.154.0...ui-v0.155.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a session view can open a long conversation from its end and load what came before as the reader needs it ([#860](https://github.com/parallelworks/foundation/issues/860)) ([b264422](https://github.com/parallelworks/foundation/commit/b264422b1cdd78c992e50546818680fab9f1f5e5))
+
 ## [0.154.0](https://github.com/parallelworks/foundation/compare/ui-v0.153.0...ui-v0.154.0) (2026-11-25)
 
 
