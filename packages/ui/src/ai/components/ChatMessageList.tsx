@@ -765,15 +765,13 @@ export default function ChatMessageList({
         el.addEventListener(type, () => glide.abort(), { passive: true, signal: glide.signal })
       }
       const from = left()
-      const start = performance.now()
+      const began = performance.now()
       const step = () => {
-        if (!row.isConnected) {
+        if (glide.signal.aborted || !row.isConnected) {
           glide.abort()
-        }
-        if (glide.signal.aborted) {
           return
         }
-        const t = Math.min(1, (performance.now() - start) / GLIDE_MS)
+        const t = Math.min(1, (performance.now() - began) / GLIDE_MS)
         el.scrollTop += left() - from * (1 - t) ** 3
         if (t < 1) {
           requestAnimationFrame(step)
