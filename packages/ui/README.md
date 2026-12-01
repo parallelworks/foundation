@@ -309,6 +309,10 @@ A page declares its header in one place, and the shell shows it:
 - **`titleActions`** sit beside the title, for actions on the page's subject.
   **`actions`** sit at the end of the bar, for the page's commands: a detail
   page's Start, Stop or Terminal go here, not in a row of buttons below it.
+  When the bar runs out of room, their labels fold to icons and the trailing
+  ones move into a "…" menu, last first. `primary` on a `PageHeaderAction`,
+  such as an edit page's Save, keeps it in the bar while the others move; it
+  looks as the others do.
   `ActionToolbar` (from `./list`) is for the controls of a panel on the page,
   such as a log's follow and refresh: its buttons are outlined, and `primary`
   fills the one, if any, the panel leads to.

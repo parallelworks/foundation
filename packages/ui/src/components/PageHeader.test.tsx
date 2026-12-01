@@ -581,6 +581,33 @@ describe('actions too wide for their bar', () => {
     expect(archive).toHaveBeenCalledOnce()
   })
 
+  it('keeps the primary action in the bar and moves the others', async () => {
+    layOut()
+    const save = vi.fn()
+    render(
+      <Shell>
+        <PageHeader
+          breadcrumbs={trail}
+          actions={
+            <>
+              <PageHeaderAction icon={Icon} label="Discard" onClick={() => {}} />
+              <PageHeaderAction icon={Icon} label="Refresh" onClick={() => {}} />
+              <PageHeaderAction icon={Icon} label="Save" primary onClick={save} />
+            </>
+          }
+        />
+      </Shell>,
+    )
+    const more = await waitFor(() => bar().getByRole('button', { name: 'More actions' }))
+    expect(bar().queryByRole('button', { name: 'Discard' })).toBeNull()
+    expect(bar().queryByRole('button', { name: 'Refresh' })).toBeNull()
+    fireEvent.click(bar().getByRole('button', { name: 'Save' }))
+    expect(save).toHaveBeenCalledOnce()
+    fireEvent.click(more)
+    expect(screen.getByRole('menuitem', { name: 'Discard' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Save' })).toBeNull()
+  })
+
   it('keeps every action while they fit', () => {
     render(
       <Shell>
@@ -603,6 +630,12 @@ describe('overflowingActions', () => {
 
   it('moves the last ones first, making room for the menu button', () => {
     expect(overflowingActions(items, 308, [], 184)).toEqual(['b', 'c'])
+  })
+
+  it('never moves a primary action, moving the ones before it instead', () => {
+    const withPrimary = items.map((item) => ({ ...item, primary: item.id === 'c' }))
+    expect(overflowingActions(withPrimary, 308, [], 184)).toEqual(['a', 'b'])
+    expect(overflowingActions(withPrimary, 128, ['a', 'b'], 184)).toEqual(['a', 'b'])
   })
 
   it('gives the same answer once they have moved', () => {
