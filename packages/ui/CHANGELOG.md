@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.155.2](https://github.com/parallelworks/foundation/compare/ui-v0.155.1...ui-v0.155.2) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a long session waits for a pause in typing, reads again only what changed, and looks back past history whose matches are folded away ([#864](https://github.com/parallelworks/foundation/issues/864)) ([8541131](https://github.com/parallelworks/foundation/commit/8541131790494a3b428cd81160fd824884a1001f))
+
 ## [0.155.1](https://github.com/parallelworks/foundation/compare/ui-v0.155.0...ui-v0.155.1) (2026-12-01)
 
 
