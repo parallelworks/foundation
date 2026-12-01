@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { userEvent, within } from 'storybook/test'
 import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
 import {
+  type HistoryItem,
+  historyItemText,
+  historyMessages,
+  makeAgentHistory,
   makeAgentTurn,
   makeApprovalPart,
   makeLongConversation,
@@ -523,7 +527,8 @@ type FindInLongSessionArgs = { query: string }
 /** Find in a long session, of which the view draws the last few turns: it
  *  counts the matches in every turn, reading those it doesn't draw a few at a
  *  time, and draws the turn of the match it shows. Until it has read them all,
- *  the count says more may come. */
+ *  the count says more may come. Typed a key at a time, the query is counted
+ *  once the reader pauses, and the view goes to its match then. */
 export const FindInLongSession: StoryObj<FindInLongSessionArgs> = {
   args: { query: 'Shard 3 passed' },
   argTypes: { query: { control: 'text' } },
@@ -652,5 +657,281 @@ export const AnsweredApproval: StoryObj = {
       await userEvent.click(allow)
     }
     await canvas.findByText(/Deleted web-frontend-7d9f/)
+  },
+}
+
+type PagedHistoryArgs = {
+  paged: boolean
+  turns: number
+  calls: number
+  pageItems: number
+  delayMs: number
+  matchesCalls: boolean
+}
+
+/** Whether the host's server finds the query in an item: in what the view shows of it, and with
+ *  `calls`, in what a call ran and returned too, which the view folds away. */
+function matches(item: HistoryItem | undefined, query: string, calls = false): boolean {
+  if (!item) {
+    return false
+  }
+  const text =
+    calls && item.kind === 'part' && item.part.kind === 'tool_call'
+      ? `${item.part.args}\n${item.part.result ?? ''}`
+      : historyItemText(item)
+  return text.toLowerCase().includes(query.toLowerCase())
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(signal.reason)
+    })
+  })
+}
+
+/** A host that opens a long session from its end and keeps the rest on its server, loading a
+ *  page at a time after a short delay: the page above as the reader nears the top, the pages
+ *  back to an earlier match as find asks, and the start of a reply before copying it. */
+function PagedHistoryExample({
+  paged,
+  turns,
+  calls,
+  pageItems,
+  delayMs,
+  matchesCalls,
+}: PagedHistoryArgs) {
+  const items = useMemo(() => {
+    const made = makeAgentHistory(turns, calls)
+    // The one place the view shows a file the calls name everywhere, for a search to find
+    // through the pages whose matches are all folded away.
+    if (matchesCalls) {
+      made[0] = { kind: 'prompt', text: 'Run shard 1 and tell me what failed in server.go.' }
+    }
+    return made
+  }, [turns, calls, matchesCalls])
+  const pages = Math.ceil(items.length / pageItems)
+  // A page's messages keep their identity from one load to the next, as a host's cache keeps them.
+  const pageMessages = useMemo(() => {
+    const kept = new Map<number, ChatMessage[]>()
+    return (page: number) => {
+      const messages =
+        kept.get(page) ?? historyMessages(items, page * pageItems, (page + 1) * pageItems)
+      kept.set(page, messages)
+      return messages
+    }
+  }, [items, pageItems])
+  // The first page loaded: the end at first, or all of it for a host that loads it whole.
+  const [first, setFirst] = useState(paged ? pages - 1 : 0)
+  const firstRef = useRef(first)
+  firstRef.current = first
+  const [loading, setLoading] = useState(false)
+  const messages = useMemo(
+    () => Array.from({ length: pages - first }, (_, i) => pageMessages(first + i)).flat(),
+    [first, pages, pageMessages],
+  )
+  const loadTo = useCallback(
+    async (page: number, signal?: AbortSignal) => {
+      if (page >= firstRef.current) {
+        return
+      }
+      setLoading(true)
+      try {
+        await wait(delayMs, signal)
+        setFirst((f) => Math.min(f, page))
+      } finally {
+        setLoading(false)
+      }
+    },
+    [delayMs],
+  )
+  const pageOf = useCallback((item: number) => Math.floor(item / pageItems), [pageItems])
+  const findEarlier = useCallback(
+    async (query: string, signal: AbortSignal) => {
+      const start = firstRef.current * pageItems
+      const found = (item: HistoryItem) => matches(item, query, matchesCalls)
+      const newest = items.findLastIndex((item, i) => i < start && found(item))
+      if (newest === -1) {
+        return false
+      }
+      await loadTo(pageOf(newest), signal)
+      return items.some((item, i) => i < pageOf(newest) * pageItems && found(item))
+    },
+    [items, pageItems, pageOf, loadTo, matchesCalls],
+  )
+  const loadReply = useCallback(
+    async (messageId: string) => {
+      const at = Number(messageId.replace('item-', ''))
+      let start = at
+      while (start > 0 && items[start - 1]?.kind === 'part') {
+        start--
+      }
+      let end = at
+      while (items[end]?.kind === 'part') {
+        end++
+      }
+      await loadTo(pageOf(start))
+      return items.slice(start, end).map(historyItemText).filter(Boolean).join('\n\n')
+    },
+    [items, pageOf, loadTo],
+  )
+  // The prompt of the turn the first item loaded is in, while it is on a page not loaded.
+  const startItem = first * pageItems
+  const prompt =
+    items[startItem]?.kind === 'prompt'
+      ? undefined
+      : items.findLast((item, i) => i < startItem && item.kind === 'prompt')
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-paged-history"
+          messages={messages}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          find
+          pinPrompt
+          workingIndicator={false}
+          {...(paged
+            ? {
+                onReachStart: first > 0 ? () => void loadTo(first - 1) : undefined,
+                loadingStart: loading,
+                earlierPrompt: prompt ? historyItemText(prompt) : undefined,
+                loadReply,
+                findEarlier,
+              }
+            : {})}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A long session opened from its end, as a host that loads it a page at a time does. Scrolled
+ *  up, the page above arrives after a short delay and the row in view stays where it is; a reply
+ *  a page starts in the middle of reads as one, its run of calls folded once. Find counts what is
+ *  loaded and says more may match until the host has loaded the pages back to each earlier match,
+ *  and stepping back past the earliest waits for the next. Unpaged, the host gives it all at once.
+ *  With `matchesCalls`, the host's server also matches what calls ran and returned, which the view
+ *  folds away: find asks again while what loaded shows no match, so `server.go` finds the first
+ *  prompt, and `partition` ends at "No results". */
+export const PagedHistory: StoryObj<PagedHistoryArgs> = {
+  args: { paged: true, turns: 100, calls: 40, pageItems: 400, delayMs: 600, matchesCalls: false },
+  argTypes: {
+    paged: { control: 'boolean', description: 'Load a page at a time, or all of it at once' },
+    matchesCalls: {
+      control: 'boolean',
+      description: 'The server also matches what calls ran and returned, which the view folds away',
+    },
+    turns: { control: { type: 'range', min: 2, max: 200, step: 1 } },
+    calls: { control: { type: 'range', min: 1, max: 100, step: 1 } },
+    pageItems: {
+      control: { type: 'range', min: 20, max: 1000, step: 20 },
+      description: 'Prompts and parts on each page',
+    },
+    delayMs: {
+      control: { type: 'range', min: 0, max: 3000, step: 100 },
+      description: 'How long the host takes to load a page',
+    },
+  },
+  render: (args) => <PagedHistoryExample key={JSON.stringify(args)} {...args} />,
+}
+
+// The end of a session whose first page starts in the middle of the second turn's reply.
+const loadedEnd = historyMessages(makeAgentHistory(8, 24), 30, 1000)
+
+type LoadingEarlierArgs = { loadingStart: boolean }
+
+/** While the page above loads, a row of a fixed height stands for it above the first message,
+ *  named for assistive technology. */
+export const LoadingEarlier: StoryObj<LoadingEarlierArgs> = {
+  args: { loadingStart: true },
+  argTypes: { loadingStart: { control: 'boolean' } },
+  render: ({ loadingStart }) => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-loading-earlier"
+          messages={loadedEnd}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          workingIndicator={false}
+          loadingStart={loadingStart}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText(/Shard 8 passed/)
+    canvasElement.querySelector('[role="log"]')?.scrollTo({ top: 0 })
+  },
+}
+
+// One reply of 24 calls, split by its host where a page starts after its tenth.
+const splitHistory = makeAgentHistory(1, 24)
+
+type SplitReplyArgs = { continues: boolean }
+
+/** A reply its host split in two where a page of history starts. Continuing, the two read as
+ *  one: no room between them, its calls folded in one run, and one copy for all of it. */
+export const SplitReply: StoryObj<SplitReplyArgs> = {
+  args: { continues: true },
+  argTypes: {
+    continues: { control: 'boolean', description: 'The second message continues the first' },
+  },
+  render: ({ continues }) => {
+    const [head, ...tail] = historyMessages(splitHistory, 11, 100)
+    const messages = [
+      ...historyMessages(splitHistory, 0, 11),
+      ...(head ? [{ ...head, continues }] : []),
+      ...tail,
+    ]
+    return (
+      <StoryChat>
+        <StoryViewport>
+          <SessionView
+            sessionKey="story-split-reply"
+            messages={messages}
+            onSend={async () => true}
+            flush
+            foldEveryRun
+            workingIndicator={false}
+          />
+        </StoryViewport>
+      </StoryChat>
+    )
+  },
+}
+
+type EarlierPromptArgs = { earlierPrompt: string }
+
+/** The end of a session whose first page starts in the middle of a turn: the prompt that
+ *  opened it is not loaded, and the host gives its text for the pin. */
+export const EarlierPrompt: StoryObj<EarlierPromptArgs> = {
+  args: { earlierPrompt: 'Run shard 2 and tell me what failed.' },
+  argTypes: { earlierPrompt: { control: 'text' } },
+  render: ({ earlierPrompt }) => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-earlier-prompt"
+          messages={loadedEnd}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          pinPrompt
+          workingIndicator={false}
+          earlierPrompt={earlierPrompt}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText(/Shard 8 passed/)
+    canvasElement.querySelector('[role="log"]')?.scrollTo({ top: 60 })
   },
 }

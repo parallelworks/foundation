@@ -12,8 +12,10 @@ export interface CopyButtonProps
   extends Omit<ComponentPropsWithRef<'button'>, 'onClick' | 'children' | 'type'> {
   variant?: ButtonVariant | undefined
   size?: ButtonSize | undefined
-  /** What it copies, or a function that reads it when pressed, such as from the page. */
-  text: string | (() => string)
+  /** What it copies, or a function that reads it when pressed, such as from the page. A
+   *  function may return a promise, for text the host loads first: the check shows once
+   *  it has arrived and been written. */
+  text: string | (() => string | Promise<string>)
   /** Names what it copies, such as "email address": the button reads "Copy email
    *  address" and the toast "Copied email address". Without it, both say only "Copy". */
   label?: string | undefined

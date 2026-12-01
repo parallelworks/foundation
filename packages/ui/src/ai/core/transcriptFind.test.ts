@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { mockCheckVisibility } from '../../test/visibility'
 import { findPattern, findRanges, MAX_MATCHES, transcriptOf } from './transcriptFind'
+
+let restoreVisibility: () => void
+beforeAll(() => {
+  restoreVisibility = mockCheckVisibility()
+})
+afterAll(() => restoreVisibility())
 
 function scope(html: string): HTMLElement {
   const el = document.createElement('div')
@@ -33,6 +40,18 @@ describe('findRanges', () => {
       '<span class="sr-only">timeout</span><textarea>timeout</textarea><p>timeout</p>',
     )
     expect(findRanges(el, 'timeout')).toHaveLength(1)
+  })
+
+  it('leaves out all of a scope that sits in text a reader cannot see', () => {
+    const el = scope('<div class="sr-only"><p id="inner">timeout</p></div><p>timeout</p>')
+    expect(findRanges(el.querySelector('#inner') as Element, 'timeout')).toEqual([])
+    expect(findRanges(el, 'timeout')).toHaveLength(1)
+  })
+
+  it('leaves out text under an element the page hides', () => {
+    const el = scope('<div style="display: none"><p>timeout</p></div><p>a timeout</p>')
+    expect(found(el, 'timeout')).toEqual(['timeout'])
+    expect(findRanges(el, 'timeout')[0]?.startContainer.textContent).toBe('a timeout')
   })
 
   it('reads the query as text, not a pattern', () => {

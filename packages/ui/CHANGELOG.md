@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.155.2](https://github.com/parallelworks/foundation/compare/ui-v0.155.1...ui-v0.155.2) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a long session waits for a pause in typing, reads again only what changed, and looks back past history whose matches are folded away ([#864](https://github.com/parallelworks/foundation/issues/864)) ([8541131](https://github.com/parallelworks/foundation/commit/8541131790494a3b428cd81160fd824884a1001f))
+
+## [0.155.1](https://github.com/parallelworks/foundation/compare/ui-v0.155.0...ui-v0.155.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a transcript no longer highlights the code in the messages it reads out of sight ([#862](https://github.com/parallelworks/foundation/issues/862)) ([91bcacc](https://github.com/parallelworks/foundation/commit/91bcacc134ac8a9962654a5ce39e48568e79b1ad))
+
+## [0.155.0](https://github.com/parallelworks/foundation/compare/ui-v0.154.0...ui-v0.155.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a session view can open a long conversation from its end and load what came before as the reader needs it ([#860](https://github.com/parallelworks/foundation/issues/860)) ([b264422](https://github.com/parallelworks/foundation/commit/b264422b1cdd78c992e50546818680fab9f1f5e5))
+
 ## [0.154.0](https://github.com/parallelworks/foundation/compare/ui-v0.153.0...ui-v0.154.0) (2026-11-25)
 
 

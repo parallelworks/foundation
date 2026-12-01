@@ -84,8 +84,18 @@ export interface SessionViewProps {
   pinPrompt?: boolean
   composer?: ComposerProps
   /** Finds text in the transcript: ⌘F, or FIND_IN_TRANSCRIPT_EVENT from the
-   *  host's own control, opens a bar above it. */
+   *  host's own control, opens a bar above it. A query typed a key at a time is
+   *  counted once the reader pauses, and a pasted one at once; the view goes to
+   *  the match at the pause, or on Enter. */
   find?: boolean
+  /** For history the host has not loaded, as FindSource's `earlier`: loads every page back to
+   *  the newest earlier message that matches the query and resolves to whether earlier ones
+   *  may match still. Until it says none do, the count says more may match. */
+  findEarlier?: FindSource['earlier']
+  onReachStart?: ListProps['onReachStart']
+  loadingStart?: ListProps['loadingStart']
+  earlierPrompt?: ListProps['earlierPrompt']
+  loadReply?: ListProps['loadReply']
   ref?: Ref<SessionViewHandle> | undefined
 }
 
@@ -135,6 +145,11 @@ export default function SessionView({
   pinPrompt,
   composer,
   find = false,
+  findEarlier,
+  onReachStart,
+  loadingStart,
+  earlierPrompt,
+  loadReply,
   ref,
 }: SessionViewProps) {
   const inputRef = useRef<ChatInputHandle>(null)
@@ -188,8 +203,16 @@ export default function SessionView({
     : { messages: [], allMessages: [], streamingMessage: null, queuedMessages: [] }
   const reveal = useCallback((id: string) => listRef.current?.reveal(id) ?? Promise.resolve(), [])
   const findSource = useMemo<FindSource | undefined>(
-    () => (find ? { messages: transcript.messages, index: textIndex, reveal } : undefined),
-    [find, transcript.messages, textIndex, reveal],
+    () =>
+      find
+        ? {
+            messages: transcript.messages,
+            index: textIndex,
+            reveal,
+            ...(findEarlier ? { earlier: findEarlier } : {}),
+          }
+        : undefined,
+    [find, transcript.messages, textIndex, reveal, findEarlier],
   )
   const finder = useTranscriptFind(viewRef, find, findSource)
 
@@ -318,6 +341,10 @@ export default function SessionView({
             {...(foldEveryRun ? { foldEveryRun } : {})}
             {...(pinPrompt ? { pinPrompt } : {})}
             {...(find ? { textIndex, indexing: finder.open } : {})}
+            {...(onReachStart ? { onReachStart } : {})}
+            {...(loadingStart ? { loadingStart } : {})}
+            {...(earlierPrompt ? { earlierPrompt } : {})}
+            {...(loadReply ? { loadReply } : {})}
             workingIndicator={workingIndicator ?? !activity}
             inputElement={input}
           />

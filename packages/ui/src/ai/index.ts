@@ -104,9 +104,12 @@ export { KeyboardShortcutsProvider } from './core/KeyboardShortcutsProvider'
 export type { SidebarPresentation, SidebarState } from './core/sidebarState'
 export { default as useDragDrop } from './core/useDragDrop'
 export {
+  type LoadReply,
+  lastAssistantContent,
   replyText,
   useConversationShortcuts,
   useKeyboardShortcuts,
+  wholeReplyText,
 } from './core/useKeyboardShortcuts'
 export * from './headless'
 export { type ChatStrings, defaultChatStrings } from './strings'

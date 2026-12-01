@@ -1068,6 +1068,35 @@ hears which of what `take` answered went into the box, the same objects, so a
 host that puts back parts of a message the box does not hold, such as its
 images, puts back those of the messages placed only.
 
+A long session can open from its end, with the host loading what came before as
+the reader needs it. History stays contiguous: `messages` is always from some
+first message to the end. `onReachStart` asks for the page before the first
+message once the reader is within two screens of it, or as the view opens when
+what was given is shorter than that. It asks once for each first message and
+not while `loadingStart` is set, which draws a row of a fixed height above the
+first message. A host leaves `onReachStart` unset once it has given the first
+message. A page's first message keeps its id as the page above arrives, and the
+row in view stays where it is. Where a page starts in the middle of a reply, the
+page's first message sets `continues`. The view draws it and the message before
+as one reply: no room or actions between them, a run of calls across the split
+folded once and opened or closed as one, and one copy for all of it. While the
+prompt of the first turn is not given, `earlierPrompt` is its text for the
+pinned prompt. `loadReply(messageId)` loads back to the start of a reply that
+continues from before the first message and resolves to its whole text, so a
+copy of it waits for it and copies all of it. For ⌘⇧C, pass
+`lastAssistantContent(messages, loadReply)` as `useConversationShortcuts`'s
+`lastReply`; `wholeReplyText(messages, id)` reads a reply across the messages
+that continue it, for the text `loadReply` resolves to. `findEarlier(query,
+signal)` loads every page back to the newest earlier message that matches the
+query and resolves to whether earlier ones may match still. Until it says none
+do, the find bar counts what is loaded with a `+`, and Previous past the
+earliest loaded match waits for the next rather than wrapping. A server may
+match text the view doesn't show, such as a call's folded output: while what it
+loaded shows no match, find asks again once that is read, until a match shows
+or the host says none is left, and Previous asks again after a load that failed
+or loaded nothing. The signal aborts once the reader changes the query or
+closes find.
+
 A host's own list of conversations or sessions builds on `ConversationSidebar`
 with the same pieces the chat's list uses: `SidebarRow` with `SidebarRowBody`
 inside its link (an optional `leading` mark such as a status dot, the title

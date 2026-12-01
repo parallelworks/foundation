@@ -75,6 +75,10 @@ function useHighlighted(source: string, language: string, streaming: boolean) {
     }
     import('./codeHighlight')
       .then(({ highlightCode }) => {
+        // Gone already, as a block a search draws only to read is: nobody sees its colors.
+        if (!mounted) {
+          return
+        }
         const ready = highlightCode(source, language, streaming, accept)
         if (ready) {
           accept(ready)
