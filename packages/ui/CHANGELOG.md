@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.156.0](https://github.com/parallelworks/foundation/compare/ui-v0.155.2...ui-v0.156.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a page header action marked primary stays in the bar when the others move into its menu ([#866](https://github.com/parallelworks/foundation/issues/866)) ([7bd95b2](https://github.com/parallelworks/foundation/commit/7bd95b2758c59cac4b9db593005f4583957c9f05))
+
+
+### Performance Improvements
+
+* **ui:** a turn of hundreds of tool calls opens and scrolls without drawing all of it at once ([#869](https://github.com/parallelworks/foundation/issues/869)) ([f13528f](https://github.com/parallelworks/foundation/commit/f13528f2f87f9a5aae8f2242bd6f2b03ea3ce8ed))
+
 ## [0.155.2](https://github.com/parallelworks/foundation/compare/ui-v0.155.1...ui-v0.155.2) (2026-12-01)
 
 
