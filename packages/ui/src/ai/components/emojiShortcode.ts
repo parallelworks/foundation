@@ -52,19 +52,6 @@ export function emojiMatches(query: string): EmojiShortcode[] {
   return [...prefix.sort(shorterFirst), ...contains.sort(shorterFirst)].slice(0, MAX_SHOWN)
 }
 
-/** `text` with what was typed from `start` to `caret` replaced by `emoji` and a space, unless
- *  one already follows, and the caret after them. */
-export function insertEmoji(
-  text: string,
-  start: number,
-  caret: number,
-  emoji: string,
-): { text: string; caret: number } {
-  const after = text.slice(caret)
-  const before = text.slice(0, start) + emoji + (/^\s/.test(after) ? '' : ' ')
-  return { text: before + after, caret: before.length }
-}
-
 /** When `next` is `previous` with one colon typed before `caret`, and that colon closes a known
  *  `:shortcode:`, the text with the emoji in its place and the caret just after it. Text that
  *  arrives in one piece, such as a paste, stays as written. */

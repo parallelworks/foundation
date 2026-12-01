@@ -4,6 +4,7 @@ import { ListboxOption, ListboxPanel, useListboxNavigation } from '../../compone
 import { Loader } from '../../components/Loader'
 import { cx } from '../../cx'
 import { useChatConfig } from '../core/config'
+import { replaceTyped } from './typedWord'
 
 export interface SlashCommandOption {
   name: string
@@ -17,7 +18,7 @@ export interface SlashMenuConfig {
   commands: SlashCommandOption[]
   /** Names the listbox for assistive tech. */
   label: string
-  /** Called when the input first reads as a command, so a host can load the list lazily. */
+  /** Called when a command name starts being typed, so a host can load the list lazily. */
   onOpen?: (() => void) | undefined
   /** The host is still loading the list: the menu opens on the slash and says more are coming,
    *  rather than showing the commands it has so far as all there are. */
@@ -37,6 +38,19 @@ export function slashMatches(input: string, commands: SlashCommandOption[]): Sla
   return commands.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, MAX_SHOWN)
 }
 
+// A name being typed where a word starts: at the start of the box, or after a space.
+const TYPING_COMMAND = /(?:^|\s)(\/[\w:-]*)$/
+
+/** The `/name` that ends at `caret`. A caret inside a word reads as editing it, not typing it,
+ *  so it offers nothing. */
+function typingCommand(text: string, caret: number): { typed: string; start: number } | null {
+  if (/\S/.test(text.charAt(caret))) {
+    return null
+  }
+  const typed = TYPING_COMMAND.exec(text.slice(0, caret))?.[1]
+  return typed === undefined ? null : { typed, start: caret - typed.length }
+}
+
 // A whole name, then its arguments on the same line.
 const TYPING_ARGUMENTS = /^\/([\w:-]+)[ \t][^\n]*$/
 
@@ -49,30 +63,44 @@ function slashArgumentsFor(
   return commands.find((c) => c.name === name && c.argumentHint)
 }
 
-/** The palette's open state and keys; the caller owns the input.
+/** The palette for the `/name` typed before the caret, its open state and keys; the caller owns
+ *  the input. `caret` is null while text is selected.
  *  Base UI's Autocomplete drives a single-line input, and its arrow keys would take the caret
  *  from a multi-line composer, so the textarea stays a textbox that points at the list:
  *  spread `inputProps` on it. */
 export function useSlashMenu(
   input: string,
+  caret: number | null,
   config: SlashMenuConfig | undefined,
-  setInput: (value: string) => void,
+  insert: (text: string, caret: number) => void,
 ) {
   const [dismissed, setDismissed] = useState(false)
-  const matches = config ? slashMatches(input, config.commands) : []
-  const exact = matches.length === 1 && `/${matches[0]?.name}` === input
-  const loading = !!config?.loading && TYPING_NAME.test(input)
+  const typing = config && caret !== null ? typingCommand(input, caret) : null
+  const query = typing?.typed ?? null
+  const [shownQuery, setShownQuery] = useState(query)
+  const matches = config && typing ? slashMatches(typing.typed, config.commands) : []
+  const exact = matches.length === 1 && `/${matches[0]?.name}` === typing?.typed
+  const loading = !!config?.loading && !!typing
   const open = (matches.length > 0 || loading) && !dismissed
-  const startsCommand = input.startsWith('/')
+  const typingName = !!typing
   const onOpen = config?.onOpen
 
   useEffect(() => {
-    if (startsCommand) {
+    if (typingName) {
       onOpen?.()
     }
-  }, [startsCommand, onOpen])
+  }, [typingName, onOpen])
 
-  const choose = (name: string) => setInput(`/${name} `)
+  const choose = (name: string) => {
+    if (typing && caret !== null) {
+      const next = replaceTyped(input, typing.start, caret, `/${name}`)
+      insert(next.text, next.caret)
+      // A pick in the middle of text leaves the caret after the whole name, which would list it
+      // again.
+      setShownQuery(`/${name}`)
+      setDismissed(true)
+    }
+  }
   const list = useListboxNavigation({
     items: matches,
     open,
@@ -81,8 +109,6 @@ export function useSlashMenu(
   })
 
   // A new query starts from the top, and typing reopens a dismissed menu.
-  const query = TYPING_NAME.exec(input)?.[1] ?? null
-  const [shownQuery, setShownQuery] = useState(query)
   if (query !== shownQuery) {
     setShownQuery(query)
     list.setActive(0)
@@ -94,7 +120,7 @@ export function useSlashMenu(
   const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) =>
     !(exact && e.key === 'Enter') && list.handleKey(e)
 
-  const typing = config ? slashArgumentsFor(input, config.commands) : undefined
+  const takingArguments = config ? slashArgumentsFor(input, config.commands) : undefined
   const hintId = useId()
 
   return {
@@ -105,10 +131,10 @@ export function useSlashMenu(
     choose,
     handleKey,
     listId: list.listId,
-    inputProps: { ...list.hostProps, 'aria-describedby': typing ? hintId : undefined },
+    inputProps: { ...list.hostProps, 'aria-describedby': takingArguments ? hintId : undefined },
     list,
     /** The command whose arguments are being typed, and the id of its hint. */
-    argumentHint: typing ? { command: typing, id: hintId } : undefined,
+    argumentHint: takingArguments ? { command: takingArguments, id: hintId } : undefined,
   }
 }
 
