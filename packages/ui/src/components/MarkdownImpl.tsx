@@ -230,6 +230,14 @@ export default function MarkdownImpl({
   httpsImagesOnly,
   compact,
 }: MarkdownProps) {
+  // The renderer draws a different tree when streaming than when static, so
+  // switching as a reply finishes would draw every block again, its code
+  // uncolored and scrolled back to the top. Markdown that has streamed stays
+  // in streaming mode, with nothing left to animate or repair.
+  const [streamed, setStreamed] = useState(!!isStreaming)
+  if (isStreaming && !streamed) {
+    setStreamed(true)
+  }
   const needsMermaid = !!children && children.includes('```mermaid')
   const [, setMermaidReady] = useState(() => !!pluginsWithMermaid)
   useEffect(() => {
@@ -264,8 +272,9 @@ export default function MarkdownImpl({
         )}
       >
         <Streamdown
-          mode={isStreaming ? 'streaming' : 'static'}
+          mode={streamed ? 'streaming' : 'static'}
           isAnimating={isStreaming ?? false}
+          parseIncompleteMarkdown={isStreaming ?? false}
           {...(isStreaming ? ({ caret: 'block', className: 'markdown-streaming' } as const) : {})}
           {...(controls === undefined ? {} : { controls })}
           plugins={plugins}

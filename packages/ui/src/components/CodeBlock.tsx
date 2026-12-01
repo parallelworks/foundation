@@ -200,11 +200,14 @@ export function CodeBlock({
   // While code streams in, the end stays in view unless the reader has
   // scrolled up to read.
   const atEnd = useRef(true)
+  const wasStreaming = useRef(streaming)
   useLayoutEffect(() => {
     const el = body.current
-    if (streaming && el && atEnd.current && source) {
+    // The chunk that ends the code usually brings its last lines too.
+    if ((streaming || wasStreaming.current) && el && atEnd.current && source) {
       el.scrollTop = el.scrollHeight
     }
+    wasStreaming.current = streaming
   }, [source, streaming])
 
   const name = label ?? (typeof title === 'string' ? title : t.codeOf(language))

@@ -118,6 +118,28 @@ describe('CodeBlock', () => {
     expect(container.firstElementChild).toHaveClass('h-full')
   })
 
+  it('shows the last lines that arrive as its code ends, unless the reader scrolled up', () => {
+    // 20px a line, in a body 200px tall.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.querySelectorAll('code > span').length * 20
+    })
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    const code = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
+    const { container, rerender } = render(<CodeBlock code={code(30)} streaming />)
+    const body = container.querySelector('[dir="ltr"]') as HTMLElement
+    expect(body.scrollTop).toBe(600)
+    rerender(<CodeBlock code={code(40)} />)
+    expect(body.scrollTop).toBe(800)
+
+    const read = render(<CodeBlock code={code(30)} streaming />)
+    const reading = read.container.querySelector('[dir="ltr"]') as HTMLElement
+    reading.scrollTop = 100
+    fireEvent.scroll(reading)
+    read.rerender(<CodeBlock code={code(40)} />)
+    expect(reading.scrollTop).toBe(100)
+    vi.restoreAllMocks()
+  })
+
   it('breaks long lines only with wrap', () => {
     const { container, rerender } = render(<CodeBlock code="a very long line" />)
     const content = () => container.querySelector('code > span > span') as HTMLElement

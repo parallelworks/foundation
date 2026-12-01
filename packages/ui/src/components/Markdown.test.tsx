@@ -132,6 +132,83 @@ describe('Markdown renderer identity', () => {
   })
 })
 
+describe('Markdown as a reply finishes', () => {
+  const CODE = Array.from({ length: 40 }, (_, i) => `step_${i}: run ${i} # note`).join('\n')
+  const REPLY = `Here is the job:\n\n\`\`\`yaml\n${CODE}\n\`\`\`\n\nThat runs every step.`
+  const block = (container: HTMLElement) => container.querySelector('[data-code-block]')
+  const isColored = (el: Element | null) => !!el?.querySelector('span[style*="--theme-code-"]')
+
+  // Streams the reply to its end, its code colored, and finishes it.
+  async function finish() {
+    const view = render(<Markdown isStreaming>{REPLY}</Markdown>)
+    await waitFor(() => expect(isColored(block(view.container))).toBe(true))
+    const before = block(view.container)
+    const seen: boolean[] = []
+    const observer = new MutationObserver(() => seen.push(isColored(block(view.container))))
+    observer.observe(view.container, { subtree: true, childList: true, characterData: true })
+    view.rerender(<Markdown isStreaming={false}>{REPLY}</Markdown>)
+    const right = isColored(block(view.container))
+    // Long enough for a block drawn again to be colored again from the cache.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    observer.disconnect()
+    return { ...view, before, right, seen }
+  }
+
+  it('keeps each code block, the same element, as the reply finishes', async () => {
+    const { container, before } = await finish()
+    expect(container.querySelector('.markdown-streaming')).toBeNull()
+    expect(block(container)).toBe(before)
+  })
+
+  it('never draws a finished block’s code plain as the reply finishes', async () => {
+    const { container, right, seen } = await finish()
+    expect(right).toBe(true)
+    expect(seen).not.toContain(false)
+    expect(isColored(block(container))).toBe(true)
+  })
+
+  it('keeps a block that followed its end at its end as the reply finishes', async () => {
+    // 20px a line, in a body 200px tall.
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.querySelectorAll('code > span').length * 20
+    })
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    // The code's first 30 lines; the chunk that closes it brings the other 10.
+    const open = REPLY.slice(0, REPLY.indexOf('step_30'))
+    const { container, rerender } = render(<Markdown isStreaming>{open}</Markdown>)
+    await waitFor(() => expect(block(container)).not.toBeNull())
+    const before = block(container)
+    const body = () => block(container)?.querySelector<HTMLElement>('[dir="ltr"]')
+    await waitFor(() => expect(body()?.scrollTop).toBe(600))
+    rerender(<Markdown isStreaming>{REPLY}</Markdown>)
+    expect(body()?.scrollTop).toBe(800)
+    rerender(<Markdown isStreaming={false}>{REPLY}</Markdown>)
+    expect(block(container)).toBe(before)
+    expect(body()?.scrollTop).toBe(800)
+    vi.restoreAllMocks()
+  })
+
+  it('streams text that started out finished as a reply streams, its syntax closed', async () => {
+    const text = 'Run it **now and'
+    const { container, rerender } = render(<Markdown>{'Run it'}</Markdown>)
+    await waitFor(() => expect(container.textContent).toContain('Run it'))
+    rerender(<Markdown isStreaming>{text}</Markdown>)
+    await waitFor(() =>
+      expect(container.querySelector('[data-streamdown="strong"]')).not.toBeNull(),
+    )
+  })
+
+  it('shows a finished reply as written, leaving syntax it never closed open', async () => {
+    const text = 'Run it **now and'
+    const bold = (container: HTMLElement) => container.querySelector('[data-streamdown="strong"]')
+    const { container, rerender } = render(<Markdown isStreaming>{text}</Markdown>)
+    await waitFor(() => expect(bold(container)).not.toBeNull())
+    rerender(<Markdown isStreaming={false}>{text}</Markdown>)
+    await waitFor(() => expect(bold(container)).toBeNull())
+    expect(container.textContent).toContain(text)
+  })
+})
+
 describe('Markdown code line numbers', () => {
   it.each([
     ['', 1],
