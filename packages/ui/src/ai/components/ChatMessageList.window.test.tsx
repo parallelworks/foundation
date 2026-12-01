@@ -364,6 +364,16 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     },
   )
 
+  it('keeps the row in view as a page loads above a list drawn whole, after Jump to latest', () => {
+    const { log, ref, rerender } = renderList(turns(1, 30), { whole: true })
+    act(() => ref.current?.jumpToLatest())
+    scrollWithin(log, 0)
+
+    rerender(turns(1, 30), { whole: true, loadingStart: true })
+
+    expect(rowOf('u1').getBoundingClientRect().top).toBe(0)
+  })
+
   it('takes the foot of what it draws for the latest only once that is the end', () => {
     const { log } = renderList(turns(1, 60))
     for (let i = 0; i < 4; i++) {
