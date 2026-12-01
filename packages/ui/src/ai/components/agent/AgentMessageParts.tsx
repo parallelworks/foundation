@@ -50,6 +50,7 @@ import { thinkingHeading } from '../../agent/transcript'
 import { useChatAttachments } from '../../core/ChatProvider'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
 import { UNFINISHED_CALL_RESULT } from '../../core/parts'
+import { replyOf } from '../../core/replySlices'
 import { ExpandAllContext, useRemembered } from '../../core/rowMemory'
 import type { ChatStrings } from '../../strings'
 import type {
@@ -1892,6 +1893,8 @@ export default function AgentMessageParts({
   seam?: PartsSeam | undefined
 }) {
   const own = message.parts ?? []
+  // A slice of a long reply draws its own parts, but a host is handed the reply it gave.
+  const reply = replyOf(message)
   const { slots } = useChatConfig()
   const toolRenderers = slots.toolRenderers
   const toolPresentation = slots.toolPresentation
@@ -1901,13 +1904,13 @@ export default function AgentMessageParts({
     [own, seam],
   )
   const items = useMemo(() => {
-    const from = (index: number) => seam?.lead[index]?.message ?? message
+    const from = (index: number) => replyOf(seam?.lead[index]?.message ?? message)
     const leadOf = lead > 0 ? new Map(seam?.lead.map((l) => [l.part, l.message])) : undefined
     const built = buildRenderItems(
       parts,
       (name) => !!toolRenderers?.[name],
       (part) => {
-        const p = toolPresentation?.(part, leadOf?.get(part) ?? message)
+        const p = toolPresentation?.(part, replyOf(leadOf?.get(part) ?? message))
         return !!p?.rollup && !p.open
       },
       foldEveryRun,
@@ -1926,14 +1929,14 @@ export default function AgentMessageParts({
           <RollupGroup
             key={key(item.members[0]?.index ?? 0)}
             members={item.members}
-            message={message}
+            message={reply}
             foldEveryRun={foldEveryRun}
           />
         ) : item.kind === 'calls' ? (
           <CallGroup
             key={key(item.members[0]?.index ?? 0)}
             members={item.members}
-            message={message}
+            message={reply}
           />
         ) : item.kind === 'launch' ? (
           <LaunchGroup key={key(item.index)} parts={item.parts} />
@@ -1948,7 +1951,7 @@ export default function AgentMessageParts({
           <PartDispatch
             key={item.index}
             part={item.part}
-            message={message}
+            message={reply}
             isStreaming={(isStreaming ?? false) && item.index === lastIndex}
             {...(onApprovalAnswer ? { onApprovalAnswer } : {})}
           />

@@ -801,6 +801,63 @@ export const PagedHistory: StoryObj<PagedHistoryArgs> = {
   render: (args) => <PagedHistoryExample key={JSON.stringify(args)} {...args} />,
 }
 
+type LongTurnArgs = { calls: number }
+
+/** A session whose last turn made hundreds of calls, narrated as it went, with some code. */
+function longTurn(calls: number): ChatMessage[] {
+  const parts: NonNullable<ChatMessage['parts']> = []
+  for (let i = 1; i <= calls; i++) {
+    if (i % 4 === 1) {
+      parts.push({
+        kind: 'text',
+        text:
+          i % 40 === 1
+            ? `Checked ${i - 1} files so far. The listener closes here:\n\n\`\`\`go\nfunc (s *Server) Shutdown(ctx context.Context) error {\n\ts.draining.Store(true)\n\treturn s.listener.Close()\n}\n\`\`\``
+            : `Checked ${i - 1} files so far.`,
+      })
+    }
+    parts.push(
+      makeToolCallPart({ name: ['ReadFile', 'GrepSearch', 'Bash'][i % 3], resultLines: 2 }),
+    )
+  }
+  parts.push({ kind: 'text', text: 'Every listener now closes after the drain.' })
+  return [
+    ...historyMessages(makeAgentHistory(3, 24), 0, Number.POSITIVE_INFINITY),
+    makeMessage({
+      id: 'long-ask',
+      role: 'user',
+      content: 'Find every listener that outlives a drain.',
+    }),
+    makeMessage({ id: 'long-work', role: 'assistant', content: null, parts }),
+  ]
+}
+
+/** A turn of hundreds of calls is drawn in slices near the view: opening the session draws its
+ *  end, and scrolling up draws the rest as the reader reaches it, while the row in view stays
+ *  put. Its runs fold once across slices, the prompt pins over any of them, find reaches all of
+ *  it, and Copy under its end takes the whole reply. */
+export const LongTurn: StoryObj<LongTurnArgs> = {
+  args: { calls: 880 },
+  argTypes: { calls: { control: { type: 'range', min: 10, max: 2000, step: 10 } } },
+  render: ({ calls }) => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          key={calls}
+          sessionKey="story-long-turn"
+          messages={longTurn(calls)}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          find
+          pinPrompt
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+}
+
 // The end of a session whose first page starts in the middle of the second turn's reply.
 const loadedEnd = historyMessages(makeAgentHistory(8, 24), 30, 1000)
 

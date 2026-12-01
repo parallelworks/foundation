@@ -1101,6 +1101,14 @@ or the host says none is left, and Previous asks again after a load that failed
 or loaded nothing. The signal aborts once the reader changes the query or
 closes find.
 
+A reply of more than 100 parts is drawn in slices of about 50, each a row the
+list draws and lets go of on its own. Opening a session that ends in a turn of
+hundreds of calls draws only its end, and scrolling up draws the rest as the
+reader reaches it. The reply still reads as one: its runs fold once across
+slices, its prompt pins over any of them, find reaches every slice, and Copy
+under its end takes all of it. A host's tool slots are handed the message it
+gave, and `reveal(id)` with its id draws the reply from its first slice.
+
 A host's own list of conversations or sessions builds on `ConversationSidebar`
 with the same pieces the chat's list uses: `SidebarRow` with `SidebarRowBody`
 inside its link (an optional `leading` mark such as a status dot, the title

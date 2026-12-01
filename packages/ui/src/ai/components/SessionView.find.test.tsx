@@ -257,6 +257,28 @@ describe('SessionView find', () => {
     await waitFor(() => expect(current()?.[0]?.startContainer.textContent).toBe('Step 0'))
   })
 
+  it('finds in a slice of a long reply the list does not draw, and draws the slice to show it', async () => {
+    const parts: Message['parts'] = Array.from({ length: 300 }, (_, i) => ({
+      kind: 'text' as const,
+      text: i === 3 ? 'The pelican config sets the retry.' : `note ${i}`,
+    }))
+    render(
+      <Session
+        messages={[
+          { id: 'q1', role: 'user', content: 'Read the configs' },
+          { id: 'r1', role: 'assistant', parts },
+        ]}
+      />,
+    )
+    expect(screen.queryByText(/pelican/)).not.toBeInTheDocument()
+
+    fireEvent.change(openFind(), { target: { value: 'pelican' } })
+
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1$/))
+    await waitFor(() => expect(current()?.map((r) => r.toString())).toEqual(['pelican']))
+    expect(screen.getByText(/pelican/)).toBeInTheDocument()
+  })
+
   it('keeps the query to search again when reopened', () => {
     render(<Session />)
     fireEvent.change(openFind(), { target: { value: 'redirect' } })

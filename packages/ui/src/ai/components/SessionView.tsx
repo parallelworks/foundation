@@ -13,6 +13,7 @@ import { useMarkdownReady } from '../../components/Markdown'
 import { useChat } from '../core/ChatProvider'
 import type { ApprovalAnswerHandler } from '../core/config'
 import { listenWhileShown } from '../core/onScreen'
+import { sliceReplies } from '../core/replySlices'
 import { createTextIndex } from '../core/textIndex'
 import useDragDrop from '../core/useDragDrop'
 import { escapeClosesLayer } from '../core/useKeyboardShortcuts'
@@ -202,17 +203,19 @@ export default function SessionView({
       }
     : { messages: [], allMessages: [], streamingMessage: null, queuedMessages: [] }
   const reveal = useCallback((id: string) => listRef.current?.reveal(id) ?? Promise.resolve(), [])
+  // Find reads the messages as the list draws them: a long reply as its slices.
+  const drawnMessages = useMemo(() => sliceReplies(transcript.messages), [transcript.messages])
   const findSource = useMemo<FindSource | undefined>(
     () =>
       find
         ? {
-            messages: transcript.messages,
+            messages: drawnMessages,
             index: textIndex,
             reveal,
             ...(findEarlier ? { earlier: findEarlier } : {}),
           }
         : undefined,
-    [find, transcript.messages, textIndex, reveal, findEarlier],
+    [find, drawnMessages, textIndex, reveal, findEarlier],
   )
   const finder = useTranscriptFind(viewRef, find, findSource)
 
