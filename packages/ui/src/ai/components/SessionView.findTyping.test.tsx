@@ -316,6 +316,37 @@ function Undrawn({ source }: { source: FindSource }) {
 }
 
 describe('useTranscriptFind', () => {
+  it('reads what the host loaded before asking it for more', async () => {
+    const index = createTextIndex()
+    const given: Message = { id: 'm2', role: 'assistant', content: 'unread' }
+    index.set(given, 'nothing here')
+    const answers: ((more: boolean) => void)[] = []
+    const earlier = vi.fn(() => new Promise<boolean>((resolve) => answers.push(resolve)))
+    const source = (messages: Message[]): FindSource => ({
+      messages,
+      index,
+      reveal: async () => {},
+      earlier,
+    })
+    const { rerender } = render(<Undrawn source={source([given])} />)
+    fireEvent.change(openFind(), { target: { value: 'timeout' } })
+    wait(300)
+    expect(earlier).toHaveBeenCalledTimes(1)
+
+    // The host loads a page the list hasn't read yet, and says more may match.
+    const loaded: Message = { id: 'm1', role: 'assistant', content: 'unread' }
+    rerender(<Undrawn source={source([loaded, given])} />)
+    await act(async () => answers[0]?.(true))
+    wait(1000)
+    expect(earlier).toHaveBeenCalledTimes(1)
+    expect(count()).toHaveTextContent(/^$/)
+
+    act(() => index.set(loaded, 'the timeout'))
+    wait(200)
+    expect(count()).toHaveTextContent('1 of 1+')
+    expect(earlier).toHaveBeenCalledTimes(1)
+  })
+
   it('counts again a message the list read again, and for each query', async () => {
     const index = createTextIndex()
     const message: Message = { id: 'm1', role: 'assistant', content: 'unread' }

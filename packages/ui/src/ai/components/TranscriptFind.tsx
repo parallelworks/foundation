@@ -61,8 +61,8 @@ export interface FindSource {
   /** For history the host has not loaded: loads every page from the first message it gave
    *  back to the newest earlier one that matches the query, adding them to `messages`, and
    *  resolves to whether earlier messages may match still. Find asks once the reader pauses
-   *  on a query, and again as they step back past the earliest match it has; the signal aborts
-   *  once they change the query or close find. */
+   *  on a query, again as they step back past the earliest match it has, and again while what
+   *  the host loaded shows no match; the signal aborts once they change the query or close find. */
   earlier?: ((query: string, signal: AbortSignal) => Promise<boolean>) | undefined
 }
 
@@ -76,6 +76,8 @@ interface Earlier {
   query: string
   state: 'asking' | 'more' | 'none'
   controller: AbortController
+  /** The first message given when find asked: one the host's answer moved has loaded earlier pages. */
+  first: string | undefined
 }
 
 /** What a search read, kept so the next reads only what changed: the text of each element the
@@ -350,7 +352,12 @@ export function useTranscriptFind(
       return
     }
     asked?.controller.abort()
-    const entry: Earlier = { query, state: 'asking', controller: new AbortController() }
+    const entry: Earlier = {
+      query,
+      state: 'asking',
+      controller: new AbortController(),
+      first: sourceRef.current?.messages[0]?.id,
+    }
     earlierRef.current = entry
     setEarlierState('asking')
     const settled = (state: Earlier['state']) => {
@@ -377,15 +384,9 @@ export function useTranscriptFind(
       settledRef.current = true
       const { hits, current } = foundRef.current
       const earlier = earlierRef.current
-      // Back past the earliest match while earlier history may hold more: the host loads the
-      // next, and find lands on it, rather than wrapping round to the end.
-      if (
-        by === -1 &&
-        current === 0 &&
-        hits.length > 0 &&
-        sourceRef.current?.earlier &&
-        earlier?.state !== 'none'
-      ) {
+      // Back past the earliest match, or back from none, while earlier history may hold more: the
+      // host loads the next, and find lands on it, rather than wrapping round to the end.
+      if (by === -1 && current === 0 && sourceRef.current?.earlier && earlier?.state !== 'none') {
         backRef.current = hits[0] ?? null
         askEarlier()
         return
@@ -586,6 +587,20 @@ export function useTranscriptFind(
           ...next,
           current: at === -1 ? Math.min(prev.current, Math.max(next.hits.length - 1, 0)) : at,
         })
+        // The host's server can match text the view doesn't show, such as a call's folded
+        // output, so what it loaded may hold no match. With all of it read, ask for the next
+        // earlier one, until one shows or the host says none is left. Only after an answer
+        // that loaded earlier pages: one that failed or loaded nothing waits for Previous.
+        const asked = earlierRef.current
+        if (
+          next.hits.length === 0 &&
+          !next.more &&
+          asked?.query === q &&
+          asked.state === 'more' &&
+          asked.first !== sourceRef.current?.messages[0]?.id
+        ) {
+          askEarlier()
+        }
       }, 200)
     }
     againRef.current = again
@@ -595,7 +610,7 @@ export function useTranscriptFind(
       stop?.()
       clearTimeout(timer)
     }
-  }, [open, searched, root, index, memory, land, settle])
+  }, [open, searched, root, index, memory, land, settle, askEarlier])
 
   // The highlights are the page's, not this view's: only clear what this view painted,
   // so another view mounting or unmounting leaves an open find's matches alone.
@@ -615,6 +630,8 @@ export function useTranscriptFind(
     },
     [],
   )
+
+  const earlierMayMatch = asksEarlier && !!findPattern(query) && earlierState !== 'none'
 
   const close = useCallback(() => {
     setOpen(false)
@@ -636,7 +653,9 @@ export function useTranscriptFind(
     total: found.hits.length,
     current: found.current,
     // Earlier history may match too until the host says it holds none.
-    more: found.more || (asksEarlier && !!findPattern(query) && earlierState !== 'none'),
+    more: found.more || earlierMayMatch,
+    // Previous asks the host for an earlier match, with none found yet as well.
+    backward: found.hits.length > 0 || earlierMayMatch,
     next,
     previous,
     close,
@@ -719,7 +738,7 @@ export function TranscriptFindBar({ find }: { find: TranscriptFind }) {
           label={t.previous}
           variant="ghost"
           size="sm"
-          disabled={total === 0}
+          disabled={!find.backward}
           onClick={find.previous}
         />
         <IconButton

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockCheckVisibility } from '../../test/visibility'
 import type { ChatMessage as Message } from '../types'
@@ -114,6 +114,56 @@ function Host({
     />
   )
 }
+
+type Answer = { page: Message[]; more: boolean } | 'fail'
+
+/** A host whose server matches text the view doesn't show, such as a call's folded output or its
+ *  arguments: each time it is asked, once the test answers for it, it loads the page the script
+ *  gives that ask, which may hold no match the view shows, or fails to load. */
+function Scripted({
+  loaded,
+  script,
+  asked,
+  newer = [],
+}: {
+  loaded: Message[]
+  script: Answer[]
+  asked: Asked[]
+  /** Messages that arrived since, after those loaded. */
+  newer?: Message[]
+}) {
+  const [earlier, setMessages] = useState(loaded)
+  const messages = useMemo(() => [...earlier, ...newer], [earlier, newer])
+  const findEarlier = useCallback(
+    (query: string, signal: AbortSignal) =>
+      new Promise<boolean>((resolve, reject) => {
+        const step = script[asked.length]
+        const answer = () => {
+          if (!step || step === 'fail') {
+            reject(new Error('could not load'))
+            return
+          }
+          if (step.page.length > 0) {
+            setMessages((m) => [...step.page, ...m])
+          }
+          resolve(step.more)
+        }
+        asked.push({ query, signal, answer })
+      }),
+    [asked, script],
+  )
+  return (
+    <SessionView
+      sessionKey="s1"
+      messages={messages}
+      onSend={vi.fn()}
+      find
+      findEarlier={findEarlier}
+    />
+  )
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function openFind() {
   fireEvent.keyDown(document, { key: 'f', ctrlKey: true })
@@ -249,6 +299,122 @@ describe('SessionView find with history the host has not loaded', () => {
     expect(asked[1]?.query).toBe('timeouts')
     fireEvent.click(screen.getByRole('button', { name: 'Close find' }))
     expect(asked[1]?.signal.aborted).toBe(true)
+  })
+
+  it('asks again while what the host loads shows no match, and lands on the first that does', async () => {
+    const asked: Asked[] = []
+    const script: Answer[] = [
+      { page: turn(2, 'Read the logs'), more: true },
+      { page: turn(1, 'Ran the tests'), more: true },
+      { page: turn(0, 'The timeout was the cause'), more: true },
+    ]
+    const { rerender } = render(
+      <Scripted loaded={turn(3, 'Why so slow?')} script={script} asked={asked} />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+
+    await answer(asked, 1)
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(count()).toHaveTextContent(/^$/)
+    // One ask at a time, however often the reader presses.
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(2)
+
+    await answer(asked, 2)
+    await answer(asked, 3)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
+    expect(currentRow()).toBe('u0')
+    // A match shows, so the host loads nothing more until the reader steps back past it, though
+    // the transcript changing finds again.
+    rerender(
+      <Scripted
+        loaded={turn(3, 'Why so slow?')}
+        script={script}
+        asked={asked}
+        newer={turn(4, 'Anything else?')}
+      />,
+    )
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(3)
+    expect(count()).toHaveTextContent(/^1 of 1\+$/)
+  })
+
+  it('says nothing matches once the host, asked again, says no earlier message does', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'Why so slow?')}
+        script={[
+          { page: turn(2, 'Read the logs'), more: true },
+          { page: turn(1, 'Ran the tests'), more: false },
+        ]}
+        asked={asked}
+      />,
+    )
+    fireEvent.change(openFind(), { target: { value: 'timeout' } })
+
+    await answer(asked, 1)
+    await waitFor(() => expect(asked).toHaveLength(2))
+    expect(count()).toHaveTextContent(/^$/)
+    await answer(asked, 2)
+
+    await waitFor(() => expect(count()).toHaveTextContent('No results'))
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(2)
+    expect(count()).toHaveTextContent('No results')
+  })
+
+  it('asks again on Previous while nothing matches, after a load that failed', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'Why so slow?')}
+        script={['fail', { page: turn(2, 'The timeout was the cause'), more: false }]}
+        asked={asked}
+      />,
+    )
+    fireEvent.change(openFind(), { target: { value: 'timeout' } })
+    await answer(asked, 1)
+
+    // A host that couldn't load is not asked again on its own, round and round.
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(1)
+    expect(count()).toHaveTextContent(/^$/)
+    expect(screen.getByRole('button', { name: 'Next match' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Previous match' }))
+
+    await waitFor(() => expect(asked).toHaveLength(2))
+    await answer(asked, 2)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1$/))
+    expect(currentRow()).toBe('u2')
+  })
+
+  it('asks again on Shift+Enter while nothing matches, after an answer that loaded nothing', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'Why so slow?')}
+        script={[
+          { page: [], more: true },
+          { page: turn(2, 'The timeout was the cause'), more: true },
+        ]}
+        asked={asked}
+      />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+    await answer(asked, 1)
+
+    await act(() => sleep(400))
+    expect(asked).toHaveLength(1)
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+
+    await waitFor(() => expect(asked).toHaveLength(2))
+    await answer(asked, 2)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
+    expect(currentRow()).toBe('u2')
   })
 
   it('asks the host nothing without a way to', async () => {

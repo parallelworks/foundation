@@ -1090,8 +1090,12 @@ that continue it, for the text `loadReply` resolves to. `findEarlier(query,
 signal)` loads every page back to the newest earlier message that matches the
 query and resolves to whether earlier ones may match still. Until it says none
 do, the find bar counts what is loaded with a `+`, and Previous past the
-earliest loaded match waits for the next rather than wrapping. The signal
-aborts once the reader changes the query or closes find.
+earliest loaded match waits for the next rather than wrapping. A server may
+match text the view doesn't show, such as a call's folded output: while what it
+loaded shows no match, find asks again once that is read, until a match shows
+or the host says none is left, and Previous asks again after a load that failed
+or loaded nothing. The signal aborts once the reader changes the query or
+closes find.
 
 A host's own list of conversations or sessions builds on `ConversationSidebar`
 with the same pieces the chat's list uses: `SidebarRow` with `SidebarRowBody`
