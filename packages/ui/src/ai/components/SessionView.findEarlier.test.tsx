@@ -417,6 +417,58 @@ describe('SessionView find with history the host has not loaded', () => {
     expect(currentRow()).toBe('u2')
   })
 
+  it('steps back round to the end past more matches than it counts, once the host says none are earlier', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={[{ id: 'u3', role: 'user', content: 'timeout '.repeat(1001) }]}
+        script={[
+          { page: [], more: true },
+          { page: [], more: false },
+        ]}
+        asked={asked}
+      />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+    await answer(asked, 1)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1,?000\+$/))
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await answer(asked, 2)
+
+    await waitFor(() => expect(count()).toHaveTextContent(/^1,?000 of 1,?000\+$/))
+  })
+
+  it('takes a press that arrives as the host answers as part of the step back under way', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'Timeout three')}
+        script={[
+          { page: turn(2, 'Read the logs'), more: true },
+          { page: turn(1, 'Timeout one'), more: false },
+        ]}
+        asked={asked}
+      />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+    await answer(asked, 1)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await answer(asked, 2)
+    // Pressed again before find has searched what the answer loaded: the step back it is
+    // finishing lands on the match it loaded, rather than this press wrapping round to the end.
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 2$/))
+    expect(currentRow()).toBe('u1')
+    await act(() => sleep(300))
+    expect(currentRow()).toBe('u1')
+  })
+
   it('keeps stepping back through pages that show no match, from one press', async () => {
     const asked: Asked[] = []
     render(

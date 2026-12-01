@@ -47,9 +47,11 @@ interface Found {
   current: number
   /** More may match than counted: a message not read yet, or the cap. */
   more: boolean
+  /** A message the list hasn't read yet. */
+  unread: boolean
 }
 
-const NONE: Found = { hits: [], current: 0, more: false }
+const NONE: Found = { hits: [], current: 0, more: false, unread: false }
 
 /** What find searches beyond what the list draws: every message of the
  *  conversation, the text the list read of those it doesn't draw, and a way
@@ -160,7 +162,7 @@ function search(
   memory: SearchMemory,
 ): Omit<Found, 'current'> {
   if (!findPattern(query)) {
-    return { hits: [], more: false }
+    return { hits: [], more: false, unread: false }
   }
   const counted = new Map<string | null, number>()
   const drawn: Hit[] = []
@@ -183,8 +185,9 @@ function search(
     }
   }
   let more = drawn.length === MAX_MATCHES
+  let unread = false
   if (!source) {
-    return { hits: drawn, more }
+    return { hits: drawn, more, unread }
   }
   const { messages, index } = source
   const first = messages.findIndex((m) => rows.has(m.id))
@@ -198,6 +201,7 @@ function search(
       const text = index.get(message)
       if (text === undefined) {
         more = true
+        unread = true
         continue
       }
       const count = indexCount(memory, message, text, query)
@@ -214,7 +218,7 @@ function search(
   if (hits.length > MAX_MATCHES) {
     more = true
   }
-  return { hits: hits.slice(0, MAX_MATCHES), more }
+  return { hits: hits.slice(0, MAX_MATCHES), more, unread }
 }
 
 /** The first match from the top of what the reader is looking at, as a
@@ -384,6 +388,13 @@ export function useTranscriptFind(
       settledRef.current = true
       const { hits, current } = foundRef.current
       const earlier = earlierRef.current
+      // A step back still under way, the host's answer in, takes the press: the step lands on the
+      // match what it loaded holds, once that is read, rather than this press wrapping round past
+      // it to the end.
+      if (by === -1 && current === 0 && backRef.current && earlier?.state !== 'asking') {
+        againRef.current?.()
+        return
+      }
       // Back past the earliest match, or back from none, while earlier history may hold more: the
       // host loads the next, and find lands on it, rather than wrapping round to the end.
       if (by === -1 && current === 0 && sourceRef.current?.earlier && earlier?.state !== 'none') {
@@ -557,63 +568,66 @@ export function useTranscriptFind(
       timer = setTimeout(() => {
         timer = undefined
         due = Number.POSITIVE_INFINITY
-        const prev = foundRef.current
-        const transcript = transcriptOf(target)
-        const next = search(transcript, q, sourceRef.current, memory)
-        const back = backRef.current
-        const asked = earlierRef.current
-        // The host's server can match text the view doesn't show, such as a call's folded
-        // output, so what it loaded may hold no match. Once all of it is read, find asks for
-        // the next earlier one, until one shows or the host says none is left. Only after an
-        // answer that loaded earlier pages: one that failed or loaded nothing waits for Previous.
-        const askAgain =
-          !next.more &&
-          asked?.query === q &&
-          asked.state === 'more' &&
-          asked.first !== sourceRef.current?.messages[0]?.id
-        if (back) {
-          const at = sameHit(next.hits, back)
-          // The match before the one the reader stepped back from has arrived.
-          if (at > 0) {
-            backRef.current = null
-            void land(next, at - 1)
-            return
-          }
-          if (askAgain) {
-            settle({ ...next, current: Math.max(at, 0) })
-            askEarlier()
-            return
-          }
-          // The host has answered and every message is read, and none arrived: with no more
-          // earlier history to hold one, step back as find does, round to the end.
-          if (asked?.state !== 'asking' && !next.more) {
-            backRef.current = null
-            if (asked?.state === 'none' && next.hits.length > 0) {
-              void land(next, next.hits.length - 1)
-              return
-            }
-          }
-        }
-        // The first matches found while the list reads are shown as find shows any: gone to
-        // once the reader has paused on the query.
-        if (prev.hits.length === 0 && next.hits.length > 0) {
-          const first = fromView(next.hits, transcript)
-          if (settledRef.current) {
-            void land(next, first)
-          } else {
-            settle({ ...next, current: first })
-          }
+        run()
+      }, wait)
+    }
+    const run = () => {
+      const prev = foundRef.current
+      const transcript = transcriptOf(target)
+      const next = search(transcript, q, sourceRef.current, memory)
+      const back = backRef.current
+      const asked = earlierRef.current
+      // The host's server can match text the view doesn't show, such as a call's folded
+      // output, so what it loaded may hold no match. Once all of it is read, find asks for
+      // the next earlier one, until one shows or the host says none is left. Only after an
+      // answer that loaded earlier pages: one that failed or loaded nothing waits for Previous.
+      const askAgain =
+        !next.unread &&
+        asked?.query === q &&
+        asked.state === 'more' &&
+        asked.first !== sourceRef.current?.messages[0]?.id
+      if (back) {
+        const at = sameHit(next.hits, back)
+        // The match before the one the reader stepped back from has arrived.
+        if (at > 0) {
+          backRef.current = null
+          void land(next, at - 1)
           return
         }
-        const at = sameHit(next.hits, prev.hits[prev.current])
-        settle({
-          ...next,
-          current: at === -1 ? Math.min(prev.current, Math.max(next.hits.length - 1, 0)) : at,
-        })
-        if (next.hits.length === 0 && askAgain) {
+        if (askAgain) {
+          settle({ ...next, current: Math.max(at, 0) })
           askEarlier()
+          return
         }
-      }, wait)
+        // The host has answered and every message is read, and none arrived: with no more
+        // earlier history to hold one, step back as find does, round to the end.
+        if (asked?.state !== 'asking' && !next.unread) {
+          backRef.current = null
+          if (asked?.state === 'none' && next.hits.length > 0) {
+            void land(next, next.hits.length - 1)
+            return
+          }
+        }
+      }
+      // The first matches found while the list reads are shown as find shows any: gone to
+      // once the reader has paused on the query.
+      if (prev.hits.length === 0 && next.hits.length > 0) {
+        const first = fromView(next.hits, transcript)
+        if (settledRef.current) {
+          void land(next, first)
+        } else {
+          settle({ ...next, current: first })
+        }
+        return
+      }
+      const at = sameHit(next.hits, prev.hits[prev.current])
+      settle({
+        ...next,
+        current: at === -1 ? Math.min(prev.current, Math.max(next.hits.length - 1, 0)) : at,
+      })
+      if (next.hits.length === 0 && askAgain) {
+        askEarlier()
+      }
     }
     againRef.current = again
     const stop = index?.subscribe(() => again())
