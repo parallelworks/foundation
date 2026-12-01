@@ -1101,6 +1101,17 @@ or the host says none is left, and Previous asks again after a load that failed
 or loaded nothing. The signal aborts once the reader changes the query or
 closes find.
 
+Find reads the messages the list doesn't draw by drawing them out of sight, so
+it finds what the view shows of them. With `findReadsStored`, it draws only
+those whose stored text (what the host gave: text, prompts, pastes, thoughts,
+results, decisions and a call's argument values) holds the query, matched as a
+server's search of the same history matches it, case folded. In a long session
+that is far less work, but a word only the view adds, such as a folded run's
+"Read 3 files" or a tool's label, is found in a message once its row is drawn,
+and not before. Rows on screen are read whole either way. Past 1,000 matches,
+find keeps the 1,000 nearest the reader and counts them as "1,000+"; stepping
+past the last kept moves on to the next.
+
 A reply of more than 100 parts is drawn in slices of about 50, each a row the
 list draws and lets go of on its own. Opening a session that ends in a turn of
 hundreds of calls draws only its end, and scrolling up draws the rest as the

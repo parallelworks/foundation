@@ -93,6 +93,11 @@ export interface SessionViewProps {
    *  the newest earlier message that matches the query and resolves to whether earlier ones
    *  may match still. Until it says none do, the count says more may match. */
   findEarlier?: FindSource['earlier']
+  /** Find reads out of sight only the messages whose stored text holds the query, which a long
+   *  conversation finds far faster with: a match only in text the view adds, such as a folded
+   *  run's line or a tool's label, is then found once its row is drawn, not before. Rows on
+   *  screen are read whole either way. */
+  findReadsStored?: boolean
   onReachStart?: ListProps['onReachStart']
   loadingStart?: ListProps['loadingStart']
   earlierPrompt?: ListProps['earlierPrompt']
@@ -147,6 +152,7 @@ export default function SessionView({
   composer,
   find = false,
   findEarlier,
+  findReadsStored = false,
   onReachStart,
   loadingStart,
   earlierPrompt,
@@ -213,9 +219,10 @@ export default function SessionView({
             index: textIndex,
             reveal,
             ...(findEarlier ? { earlier: findEarlier } : {}),
+            ...(findReadsStored ? { storedOnly: true } : {}),
           }
         : undefined,
-    [find, drawnMessages, textIndex, reveal, findEarlier],
+    [find, drawnMessages, textIndex, reveal, findEarlier, findReadsStored],
   )
   const finder = useTranscriptFind(viewRef, find, findSource)
 
@@ -343,7 +350,16 @@ export default function SessionView({
             {...(flush ? { flush } : {})}
             {...(foldEveryRun ? { foldEveryRun } : {})}
             {...(pinPrompt ? { pinPrompt } : {})}
-            {...(find ? { textIndex, indexing: finder.open } : {})}
+            {...(find
+              ? {
+                  textIndex,
+                  // Reading only what holds the query waits for the reader to pause on one.
+                  indexing: finder.open && (!findReadsStored || finder.searched !== null),
+                  ...(findReadsStored && finder.searched !== null
+                    ? { readsStored: finder.searched }
+                    : {}),
+                }
+              : {})}
             {...(onReachStart ? { onReachStart } : {})}
             {...(loadingStart ? { loadingStart } : {})}
             {...(earlierPrompt ? { earlierPrompt } : {})}

@@ -23,7 +23,7 @@ import { ReaderHoldContext } from '../core/readerHold'
 import { laterSlice, replyOf, sliceReplies } from '../core/replySlices'
 import { createRowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
 import type { TextIndex } from '../core/textIndex'
-import { rowOf, visibleText } from '../core/transcriptFind'
+import { rowOf, storedHolds, visibleText } from '../core/transcriptFind'
 import { type LoadReply, replyText } from '../core/useKeyboardShortcuts'
 import type { ChatMessage as Message, ToolCallPart } from '../types'
 import Markdown from '../ui/Markdown'
@@ -123,8 +123,15 @@ function heldRows(content: Element): HTMLElement[] {
 const READ_PARTS = 50
 
 /** The next messages to read for a search: those the list doesn't draw and
- *  hasn't read, about READ_PARTS parts of them, nearest the window first. */
-function unread(messages: Message[], start: number, end: number, index: TextIndex): Message[] {
+ *  hasn't read, about READ_PARTS parts of them, nearest the window first. With a
+ *  query, only those whose stored text holds it. */
+function unread(
+  messages: Message[],
+  start: number,
+  end: number,
+  index: TextIndex,
+  query: string | undefined,
+): Message[] {
   const picked: number[] = []
   let parts = 0
   let up = start - 1
@@ -134,7 +141,12 @@ function unread(messages: Message[], start: number, end: number, index: TextInde
     const i = (upward && up >= 0) || down >= messages.length ? up-- : down++
     upward = !upward
     const message = messages[i]
-    if (!message || message.pseudo || index.get(message) !== undefined) {
+    if (
+      !message ||
+      message.pseudo ||
+      index.get(message) !== undefined ||
+      (query !== undefined && !storedHolds(messages, i, query))
+    ) {
       continue
     }
     picked.push(i)
@@ -212,6 +224,9 @@ interface ChatMessageListProps {
   textIndex?: TextIndex | undefined
   /** Reads the messages it doesn't draw into textIndex, a few at a time. */
   indexing?: boolean | undefined
+  /** Reads only the messages it doesn't draw whose stored text holds this query, as
+   *  `storedHolds` tells: the others are not drawn to be read. */
+  readsStored?: string | undefined
   /** Asks for the messages before the first one given, once the reader is within two screens
    *  of it, or as the list opens when what it was given is shorter than that. It asks once for
    *  each first message, and not while `loadingStart` is set. Unset once the conversation's
@@ -269,6 +284,7 @@ export default function ChatMessageList({
   whole = false,
   textIndex,
   indexing = false,
+  readsStored,
   onReachStart,
   loadingStart = false,
   earlierPrompt,
@@ -415,13 +431,13 @@ export default function ChatMessageList({
     }
     // The page goes on between batches.
     const timer = setTimeout(() => {
-      const next = unread(messages, start, end, textIndex)
+      const next = unread(messages, start, end, textIndex, readsStored)
       if (next.length > 0) {
         setReading(next)
       }
     }, 0)
     return () => clearTimeout(timer)
-  }, [indexing, textIndex, reading, messages, start, end, memory])
+  }, [indexing, readsStored, textIndex, reading, messages, start, end, memory])
   useLayoutEffect(() => {
     if (reading.length === 0 || !textIndex) {
       return

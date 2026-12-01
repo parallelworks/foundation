@@ -23,6 +23,7 @@ import {
   MAX_MATCHES,
   rangesIn,
   revealRange,
+  storedHolds,
   transcriptOf,
 } from '../core/transcriptFind'
 import type { ChatMessage as Message } from '../types'
@@ -45,13 +46,18 @@ interface Hit {
 interface Found {
   hits: Hit[]
   current: number
-  /** More may match than counted: a message not read yet, or the cap. */
+  /** More may match than counted: a message not read yet, or past MAX_MATCHES. */
   more: boolean
   /** A message the list hasn't read yet. */
   unread: boolean
+  /** Where the first of hits is among every match counted: past MAX_MATCHES, those kept are the
+   *  ones nearest the reader. */
+  offset: number
+  /** How many matches were counted, hits among them. */
+  total: number
 }
 
-const NONE: Found = { hits: [], current: 0, more: false, unread: false }
+const NONE: Found = { hits: [], current: 0, more: false, unread: false, offset: 0, total: 0 }
 
 /** What find searches beyond what the list draws: every message of the
  *  conversation, the text the list read of those it doesn't draw, and a way
@@ -66,6 +72,9 @@ export interface FindSource {
    *  on a query, again as they step back past the earliest match it has, and again while what
    *  the host loaded shows no match; the signal aborts once they change the query or close find. */
   earlier?: ((query: string, signal: AbortSignal) => Promise<boolean>) | undefined
+  /** Counts a message the list doesn't draw as holding no match when what the host stored of
+   *  it doesn't hold the query (`storedHolds`), rather than waiting for the list to read it. */
+  storedOnly?: boolean | undefined
 }
 
 // How long the reader pauses on a query typed a key at a time before find searches for it, goes
@@ -152,99 +161,166 @@ function paint({ hits, current }: Pick<Found, 'hits' | 'current'>) {
   CSS.highlights.set(CURRENT, highlight)
 }
 
-/** Every match of the query, in reading order: in the messages above those
- *  drawn, in those drawn, and in those below, up to MAX_MATCHES. Each row is
- *  read in one pass, and only once until it changes. */
-function search(
+/** The matches in one message the list doesn't draw, counted in the text it read, or in one
+ *  element the transcript draws. */
+interface Segment {
+  id: string | null
+  where: Hit['where']
+  count: number
+  ranges: Range[] | null
+}
+
+/** Every match of the query, in reading order: in the messages above those drawn, in those
+ *  drawn, and in those below. Each row is read in one pass, and only once until it changes. */
+interface Scan {
+  segments: Segment[]
+  total: number
+  more: boolean
+  unread: boolean
+}
+
+function scan(
   transcript: Element | null,
   query: string,
   source: FindSource | undefined,
   memory: SearchMemory,
-): Omit<Found, 'current'> {
+): Scan {
   if (!findPattern(query)) {
-    return { hits: [], more: false, unread: false }
+    return { segments: [], total: 0, more: false, unread: false }
   }
-  const counted = new Map<string | null, number>()
-  const drawn: Hit[] = []
+  const drawn: Segment[] = []
   const rows = new Set<string>()
+  // One element or message holds more than are counted of it.
+  let capped = false
   for (const unit of transcript?.children ?? []) {
     const id = unit instanceof HTMLElement ? (unit.dataset['row'] ?? null) : null
     if (id !== null) {
       rows.add(id)
     }
-    if (drawn.length === MAX_MATCHES) {
-      continue
-    }
-    for (const range of unitRanges(memory, unit, query)) {
-      if (drawn.length === MAX_MATCHES) {
-        break
-      }
-      const k = counted.get(id) ?? 0
-      counted.set(id, k + 1)
-      drawn.push({ id, k, range, where: 'drawn' })
+    const ranges = unitRanges(memory, unit, query)
+    capped ||= ranges.length === MAX_MATCHES
+    if (ranges.length > 0) {
+      drawn.push({ id, where: 'drawn', count: ranges.length, ranges })
     }
   }
-  let more = drawn.length === MAX_MATCHES
   let unread = false
-  if (!source) {
-    return { hits: drawn, more, unread }
-  }
-  const { messages, index } = source
-  const first = messages.findIndex((m) => rows.has(m.id))
-  const last = messages.findLastIndex((m) => rows.has(m.id))
-  const read = (from: number, to: number, where: Hit['where']) => {
-    const hits: Hit[] = []
-    for (const message of messages.slice(from, to)) {
-      if (message.pseudo) {
-        continue
+  let segments = drawn
+  if (source) {
+    const { messages, index, storedOnly } = source
+    const first = messages.findIndex((m) => rows.has(m.id))
+    const last = messages.findLastIndex((m) => rows.has(m.id))
+    const read = (from: number, to: number, where: Hit['where']) => {
+      const counted: Segment[] = []
+      for (let i = from; i < to; i++) {
+        const message = messages[i]
+        if (!message || message.pseudo) {
+          continue
+        }
+        const text = index.get(message)
+        if (text === undefined) {
+          unread ||= !storedOnly || storedHolds(messages, i, query)
+          continue
+        }
+        const count = indexCount(memory, message, text, query)
+        capped ||= count === MAX_MATCHES
+        if (count > 0) {
+          counted.push({ id: message.id, where, count, ranges: null })
+        }
       }
-      const text = index.get(message)
-      if (text === undefined) {
-        more = true
-        unread = true
-        continue
-      }
-      const count = indexCount(memory, message, text, query)
-      for (let k = 0; k < count; k++) {
-        hits.push({ id: message.id, k, range: null, where })
-      }
+      return counted
     }
-    return hits
+    segments =
+      first === -1
+        ? read(0, messages.length, 'after')
+        : [...read(0, first, 'before'), ...drawn, ...read(last + 1, messages.length, 'after')]
   }
-  const hits =
-    first === -1
-      ? read(0, messages.length, 'after')
-      : [...read(0, first, 'before'), ...drawn, ...read(last + 1, messages.length, 'after')]
-  if (hits.length > MAX_MATCHES) {
-    more = true
-  }
-  return { hits: hits.slice(0, MAX_MATCHES), more, unread }
+  const total = segments.reduce((sum, s) => sum + s.count, 0)
+  return { segments, total, more: capped || unread || total > MAX_MATCHES, unread }
 }
 
-/** The first match from the top of what the reader is looking at, as a
- *  browser's find starts from where the page is scrolled to. */
-function fromView(hits: Hit[], transcript: Element | null): number {
-  const top = transcript?.closest('[role="log"]')?.getBoundingClientRect().top
-  const index = hits.findIndex(
-    (hit) =>
-      hit.where === 'after' ||
-      (hit.where === 'drawn' &&
-        (top === undefined ||
-          !hit.range ||
-          typeof hit.range.getBoundingClientRect !== 'function' ||
-          hit.range.getBoundingClientRect().top >= top)),
-  )
-  return index === -1 ? Math.max(hits.length - 1, 0) : index
-}
-
-/** Where hit is among hits found again, or for a message that matches fewer
- *  times now, its last match there. */
-function sameHit(hits: Hit[], hit: Hit | undefined): number {
+/** Where a match found before is among those found again, or for a message that matches fewer
+ *  times now, its last match there; -1 when gone. */
+function positionOf({ segments }: Scan, hit: Pick<Hit, 'id' | 'k'> | undefined): number {
   if (!hit) {
     return -1
   }
-  const at = hits.findIndex((h) => h.id === hit.id && h.k === hit.k)
-  return at !== -1 || hit.id === null ? at : hits.findLastIndex((h) => h.id === hit.id)
+  let at = 0
+  let seen = 0
+  let last = -1
+  for (const s of segments) {
+    if (s.id === hit.id) {
+      if (hit.k < seen + s.count) {
+        return at + hit.k - seen
+      }
+      seen += s.count
+      last = at + s.count - 1
+    }
+    at += s.count
+  }
+  return hit.id === null ? -1 : last
+}
+
+/** The first match from the top of what the reader is looking at, as a browser's find starts
+ *  from where the page is scrolled to. */
+function viewPosition({ segments, total }: Scan, transcript: Element | null): number {
+  const top = transcript?.closest('[role="log"]')?.getBoundingClientRect().top
+  let at = 0
+  for (const s of segments) {
+    if (s.where === 'after') {
+      return at
+    }
+    if (s.where === 'drawn') {
+      const j = (s.ranges ?? []).findIndex(
+        (range) =>
+          top === undefined ||
+          typeof range.getBoundingClientRect !== 'function' ||
+          range.getBoundingClientRect().top >= top,
+      )
+      if (j !== -1) {
+        return at + j
+      }
+    }
+    at += s.count
+  }
+  return Math.max(total - 1, 0)
+}
+
+/** The matches found, with the one at position `at` current: past MAX_MATCHES, those around it.
+ *  The window starts at `keep` while that still holds `at`, so it moves only as the reader steps
+ *  out of it. */
+function place(found: Scan, at: number, keep = -1): Found {
+  const { segments, total } = found
+  const length = Math.min(total, MAX_MATCHES)
+  const current = Math.min(Math.max(at, 0), Math.max(total - 1, 0))
+  const around =
+    keep >= 0 && keep <= current && current < keep + length ? keep : current - (length >> 1)
+  const offset = Math.min(Math.max(around, 0), total - length)
+  const hits: Hit[] = []
+  const counted = new Map<string | null, number>()
+  let position = 0
+  for (const s of segments) {
+    const k = counted.get(s.id) ?? 0
+    counted.set(s.id, k + s.count)
+    for (
+      let j = Math.max(offset - position, 0);
+      j < s.count && position + j < offset + length;
+      j++
+    ) {
+      hits.push({ id: s.id, k: k + j, range: s.ranges?.[j] ?? null, where: s.where })
+    }
+    position += s.count
+    if (position >= offset + length) {
+      break
+    }
+  }
+  return {
+    hits,
+    current: current - offset,
+    more: found.more,
+    unread: found.unread,
+    offset,
+    total,
+  }
 }
 
 /** Find in the transcript under root: ⌘F or FIND_IN_TRANSCRIPT_EVENT opens it,
@@ -308,17 +384,17 @@ export function useTranscriptFind(
   const find = useCallback(
     (q: string) => {
       const transcript = transcriptOf(root.current)
-      const base = search(transcript, q, sourceRef.current, memory)
+      const found = scan(transcript, q, sourceRef.current, memory)
       searchedRef.current = q
       setSearched(q)
-      settle({ ...base, current: fromView(base.hits, transcript) })
+      settle(place(found, viewPosition(found, transcript)))
     },
     [root, memory, settle],
   )
 
   // Shows the match at target: one in a message the list doesn't draw is drawn first.
   const land = useCallback(
-    async (base: Omit<Found, 'current'>, target: number) => {
+    async (base: Found, target: number) => {
       const ticket = ++landing.current
       const hit = base.hits[target]
       settle({ ...base, current: target })
@@ -327,17 +403,20 @@ export function useTranscriptFind(
         if (ticket !== landing.current) {
           return
         }
-        const again = search(
+        const again = scan(
           transcriptOf(root.current),
           searchedRef.current ?? '',
           sourceRef.current,
           memory,
         )
-        const at = sameHit(again.hits, hit)
-        settle({
-          ...again,
-          current: at === -1 ? Math.min(target, Math.max(again.hits.length - 1, 0)) : at,
-        })
+        const at = positionOf(again, hit)
+        settle(
+          place(
+            again,
+            at === -1 ? Math.min(base.offset + target, Math.max(again.total - 1, 0)) : at,
+            positionOf(again, base.hits[0]),
+          ),
+        )
       }
       const range = foundRef.current.hits[foundRef.current.current]?.range
       if (range) {
@@ -386,28 +465,51 @@ export function useTranscriptFind(
         find(queryRef.current)
       }
       settledRef.current = true
-      const { hits, current } = foundRef.current
+      const found = foundRef.current
+      const { hits, current, offset, total } = found
       const earlier = earlierRef.current
       // A step back still under way, the host's answer in, takes the press: the step lands on the
       // match what it loaded holds, once that is read, rather than this press wrapping round past
       // it to the end.
-      if (by === -1 && current === 0 && backRef.current && earlier?.state !== 'asking') {
+      if (by === -1 && offset + current === 0 && backRef.current && earlier?.state !== 'asking') {
         againRef.current?.()
         return
       }
       // Back past the earliest match, or back from none, while earlier history may hold more: the
       // host loads the next, and find lands on it, rather than wrapping round to the end.
-      if (by === -1 && current === 0 && sourceRef.current?.earlier && earlier?.state !== 'none') {
+      if (
+        by === -1 &&
+        offset + current === 0 &&
+        sourceRef.current?.earlier &&
+        earlier?.state !== 'none'
+      ) {
         backRef.current = hits[0] ?? null
         askEarlier()
         return
       }
-      if (hits.length > 0) {
-        backRef.current = null
-        void land(foundRef.current, (current + by + hits.length) % hits.length)
+      if (hits.length === 0) {
+        return
       }
+      backRef.current = null
+      const target = current + by
+      if (target >= 0 && target < hits.length) {
+        void land(found, target)
+        return
+      }
+      // Past the last match kept, or the first: the next of all those counted, or round to the
+      // other end.
+      const at = (offset + target + total) % total
+      if (hits.length === total) {
+        void land(found, at)
+        return
+      }
+      const placed = place(
+        scan(transcriptOf(root.current), searchedRef.current ?? '', sourceRef.current, memory),
+        at,
+      )
+      void land(placed, placed.current)
     },
-    [find, land, askEarlier],
+    [find, land, askEarlier, root, memory],
   )
   useEffect(() => {
     if (!enabled) {
@@ -566,9 +668,11 @@ export function useTranscriptFind(
     const run = () => {
       const prev = foundRef.current
       const transcript = transcriptOf(target)
-      const next = search(transcript, q, sourceRef.current, memory)
+      const next = scan(transcript, q, sourceRef.current, memory)
       const back = backRef.current
       const asked = earlierRef.current
+      // Matches arriving or going leave the window on the matches it held.
+      const keep = positionOf(next, prev.hits[0])
       // The host's server can match text the view doesn't show, such as a call's folded
       // output, so what it loaded may hold no match. Once all of it is read, find asks for
       // the next earlier one, until one shows or the host says none is left. Only after an
@@ -579,15 +683,16 @@ export function useTranscriptFind(
         asked.state === 'more' &&
         asked.first !== sourceRef.current?.messages[0]?.id
       if (back) {
-        const at = sameHit(next.hits, back)
+        const at = positionOf(next, back)
         // The match before the one the reader stepped back from has arrived.
         if (at > 0) {
           backRef.current = null
-          void land(next, at - 1)
+          const placed = place(next, at - 1, keep)
+          void land(placed, placed.current)
           return
         }
         if (askAgain) {
-          settle({ ...next, current: Math.max(at, 0) })
+          settle(place(next, Math.max(at, 0), keep))
           askEarlier()
           return
         }
@@ -595,29 +700,33 @@ export function useTranscriptFind(
         // earlier history to hold one, step back as find does, round to the end.
         if (asked?.state !== 'asking' && !next.unread) {
           backRef.current = null
-          if (asked?.state === 'none' && next.hits.length > 0) {
-            void land(next, next.hits.length - 1)
+          if (asked?.state === 'none' && next.total > 0) {
+            const placed = place(next, next.total - 1)
+            void land(placed, placed.current)
             return
           }
         }
       }
       // The first matches found while the list reads are shown as find shows any: gone to
       // once the reader has paused on the query.
-      if (prev.hits.length === 0 && next.hits.length > 0) {
-        const first = fromView(next.hits, transcript)
+      if (prev.hits.length === 0 && next.total > 0) {
+        const placed = place(next, viewPosition(next, transcript))
         if (settledRef.current) {
-          void land(next, first)
+          void land(placed, placed.current)
         } else {
-          settle({ ...next, current: first })
+          settle(placed)
         }
         return
       }
-      const at = sameHit(next.hits, prev.hits[prev.current])
-      settle({
-        ...next,
-        current: at === -1 ? Math.min(prev.current, Math.max(next.hits.length - 1, 0)) : at,
-      })
-      if (next.hits.length === 0 && askAgain) {
+      const at = positionOf(next, prev.hits[prev.current])
+      settle(
+        place(
+          next,
+          at === -1 ? Math.min(prev.offset + prev.current, Math.max(next.total - 1, 0)) : at,
+          keep,
+        ),
+      )
+      if (next.total === 0 && askAgain) {
         askEarlier()
       }
     }
@@ -668,6 +777,8 @@ export function useTranscriptFind(
     setQuery,
     // Typed a key at a time, the query waits for the reader to pause before find counts it.
     pending: open && !!findPattern(query) && searched !== query,
+    // The query the matches are for, once the reader has paused on it.
+    searched,
     total: found.hits.length,
     current: found.current,
     // Earlier history may match too until the host says it holds none.

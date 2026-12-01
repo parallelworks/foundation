@@ -628,6 +628,7 @@ type PagedHistoryArgs = {
   pageItems: number
   delayMs: number
   matchesCalls: boolean
+  findReadsStored: boolean
 }
 
 /** Whether the host's server finds the query in an item: in what the view shows of it, and with
@@ -663,6 +664,7 @@ function PagedHistoryExample({
   pageItems,
   delayMs,
   matchesCalls,
+  findReadsStored,
 }: PagedHistoryArgs) {
   const items = useMemo(() => {
     const made = makeAgentHistory(turns, calls)
@@ -754,6 +756,7 @@ function PagedHistoryExample({
           flush
           foldEveryRun
           find
+          findReadsStored={findReadsStored}
           pinPrompt
           workingIndicator={false}
           {...(paged
@@ -778,14 +781,28 @@ function PagedHistoryExample({
  *  and stepping back past the earliest waits for the next. Unpaged, the host gives it all at once.
  *  With `matchesCalls`, the host's server also matches what calls ran and returned, which the view
  *  folds away: find asks again while what loaded shows no match, so `server.go` finds the first
- *  prompt, and `partition` ends at "No results". */
+ *  prompt, and `partition` ends at "No results". With `findReadsStored`, find reads out of sight
+ *  only the messages whose stored text holds the query: `Shard 3 passed` reads one turn's reply
+ *  rather than all of them, and `Searched for` (a folded run's line) counts only the runs drawn. */
 export const PagedHistory: StoryObj<PagedHistoryArgs> = {
-  args: { paged: true, turns: 100, calls: 40, pageItems: 400, delayMs: 600, matchesCalls: false },
+  args: {
+    paged: true,
+    turns: 100,
+    calls: 40,
+    pageItems: 400,
+    delayMs: 600,
+    matchesCalls: false,
+    findReadsStored: false,
+  },
   argTypes: {
     paged: { control: 'boolean', description: 'Load a page at a time, or all of it at once' },
     matchesCalls: {
       control: 'boolean',
       description: 'The server also matches what calls ran and returned, which the view folds away',
+    },
+    findReadsStored: {
+      control: 'boolean',
+      description: 'Find reads out of sight only the messages whose stored text holds the query',
     },
     turns: { control: { type: 'range', min: 2, max: 200, step: 1 } },
     calls: { control: { type: 'range', min: 1, max: 100, step: 1 } },
