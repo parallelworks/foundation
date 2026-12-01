@@ -1207,3 +1207,65 @@ export const resumeHeldCall: ChatAdapter['streamCompletion'] = async (req, handl
     responsesOutput: [],
   }
 }
+
+// ---- History a host loads a page at a time ---------------------------------
+
+/** One entry of a long agent session as its server keeps it: a prompt, or one part of a reply. */
+export type HistoryItem = { kind: 'prompt'; text: string } | { kind: 'part'; part: MessagePart }
+
+const HISTORY_TOOLS = ['ReadFile', 'GrepSearch', 'Bash'] as const
+
+/** A long agent session: `turns` prompts, each answered by `calls` tool calls and a line saying
+ *  what they found. Each item is named from its position, as a server that pages it names it. */
+export function makeAgentHistory(turns: number, calls: number): HistoryItem[] {
+  const items: HistoryItem[] = []
+  for (let n = 1; n <= turns; n++) {
+    items.push({ kind: 'prompt', text: `Run shard ${n} and tell me what failed.` })
+    for (let i = 0; i < calls; i++) {
+      const part = makeToolCallPart({
+        name: HISTORY_TOOLS[i % HISTORY_TOOLS.length],
+        resultLines: 2,
+      })
+      items.push({ kind: 'part', part: { ...part, id: `call-${items.length}` } })
+    }
+    items.push({
+      kind: 'part',
+      part: { kind: 'text', text: `Shard ${n} passed once the flaky wait was retried.` },
+    })
+  }
+  return items
+}
+
+/** The messages of items [from, to), as a host draws one page of history: a message for each
+ *  prompt, and one for each run of a reply's parts, named from the position of its first item so
+ *  it keeps its name as the pages above arrive. A page that starts in the middle of a reply
+ *  starts with a message that continues it. */
+export function historyMessages(items: HistoryItem[], from: number, to: number): ChatMessage[] {
+  const messages: ChatMessage[] = []
+  let reply: ChatMessage | null = null
+  for (let i = from; i < Math.min(to, items.length); i++) {
+    const item = items[i] as HistoryItem
+    if (item.kind === 'prompt') {
+      reply = null
+      messages.push({ id: `item-${i}`, role: 'user', content: item.text })
+      continue
+    }
+    if (!reply) {
+      reply = {
+        id: `item-${i}`,
+        role: 'assistant',
+        content: null,
+        parts: [],
+        ...(i === from && items[i - 1]?.kind === 'part' ? { continues: true } : {}),
+      }
+      messages.push(reply)
+    }
+    reply.parts?.push(item.part)
+  }
+  return messages
+}
+
+/** The text a find of the server's copy of history reads in an item. */
+export function historyItemText(item: HistoryItem): string {
+  return item.kind === 'prompt' ? item.text : item.part.kind === 'text' ? item.part.text : ''
+}
