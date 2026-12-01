@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.155.1](https://github.com/parallelworks/foundation/compare/ui-v0.155.0...ui-v0.155.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a transcript no longer highlights the code in the messages it reads out of sight ([#862](https://github.com/parallelworks/foundation/issues/862)) ([91bcacc](https://github.com/parallelworks/foundation/commit/91bcacc134ac8a9962654a5ce39e48568e79b1ad))
+
 ## [0.155.0](https://github.com/parallelworks/foundation/compare/ui-v0.154.0...ui-v0.155.0) (2026-12-01)
 
 
