@@ -84,7 +84,9 @@ export interface SessionViewProps {
   pinPrompt?: boolean
   composer?: ComposerProps
   /** Finds text in the transcript: ⌘F, or FIND_IN_TRANSCRIPT_EVENT from the
-   *  host's own control, opens a bar above it. */
+   *  host's own control, opens a bar above it. A query typed a key at a time is
+   *  counted once the reader pauses, and a pasted one at once; the view goes to
+   *  the match at the pause, or on Enter. */
   find?: boolean
   /** For history the host has not loaded, as FindSource's `earlier`: loads every page back to
    *  the newest earlier message that matches the query and resolves to whether earlier ones

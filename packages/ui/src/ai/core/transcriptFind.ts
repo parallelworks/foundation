@@ -11,10 +11,20 @@ const BLOCKS =
 // Text a reader can't see on screen: a form field's value isn't the DOM's
 // text, and sr-only text is rendered but clipped away.
 const SKIP = 'script,style,noscript,textarea,input,select,svg,.sr-only'
+// The same by tag name, read as the walk passes each element rather than looked up from each
+// text node: a long turn holds thousands of them.
+const BLOCK_TAGS = new Set(BLOCKS.split(','))
+const SKIP_TAGS = new Set(SKIP.split(',').filter((s) => !s.startsWith('.')))
 
 interface TextSegment {
   node: Text
   start: number
+}
+
+/** The text a reader sees in an element, with where each of its text nodes starts in it. */
+export interface CollectedText {
+  text: string
+  segments: TextSegment[]
 }
 
 /** The query's words in order, across any run of whitespace, in any case. */
@@ -26,35 +36,40 @@ export function findPattern(query: string): RegExp | null {
   return new RegExp(words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'giu')
 }
 
-// One string of the visible text, with a line break between blocks so a word
-// can't run from one paragraph into the next.
-function collectText(scope: Element): { text: string; segments: TextSegment[] } {
-  const shown = new Map<Element, boolean>()
-  const isShown = (el: Element) => {
-    let visible = shown.get(el)
-    if (visible === undefined) {
-      visible = !el.closest(SKIP) && (el.checkVisibility?.({ visibilityProperty: true }) ?? true)
-      shown.set(el, visible)
-    }
-    return visible
-  }
-  const walker = scope.ownerDocument.createTreeWalker(scope, NodeFilter.SHOW_TEXT)
+/** One string of the visible text, with a line break between blocks so a word
+ *  can't run from one paragraph into the next. */
+export function collectText(scope: Element): CollectedText {
   const segments: TextSegment[] = []
   let text = ''
   let lastBlock: Element | null = null
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const textNode = node as Text
-    const parent = textNode.parentElement
-    if (!parent || !textNode.data || !isShown(parent)) {
-      continue
+  const visit = (el: Element, block: Element | null) => {
+    let shown: boolean | undefined
+    for (let node = el.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const child = node as Element
+        if (!SKIP_TAGS.has(child.localName) && !child.classList.contains('sr-only')) {
+          visit(child, BLOCK_TAGS.has(child.localName) ? child : block)
+        }
+        continue
+      }
+      const data = node.nodeType === Node.TEXT_NODE ? (node as Text).data : ''
+      if (!data) {
+        continue
+      }
+      shown ??= el.checkVisibility?.({ visibilityProperty: true }) ?? true
+      if (!shown) {
+        continue
+      }
+      if (segments.length > 0 && block !== lastBlock) {
+        text += '\n'
+      }
+      lastBlock = block
+      segments.push({ node: node as Text, start: text.length })
+      text += data
     }
-    const block = parent.closest(BLOCKS)
-    if (segments.length > 0 && block !== lastBlock) {
-      text += '\n'
-    }
-    lastBlock = block
-    segments.push({ node: textNode, start: text.length })
-    text += textNode.data
+  }
+  if (!scope.closest(SKIP)) {
+    visit(scope, scope.closest(BLOCKS))
   }
   return { text, segments }
 }
@@ -73,17 +88,16 @@ function locate(segments: TextSegment[], offset: number): TextSegment | undefine
   return segments[lo]
 }
 
-/** Each place the query appears in scope's visible text, in reading order,
- *  up to MAX_MATCHES. */
-export function findRanges(scope: Element, query: string): Range[] {
+/** Each place the query appears in collected text, in reading order, up to max. */
+export function rangesIn({ text, segments }: CollectedText, query: string, max: number): Range[] {
   const pattern = findPattern(query)
-  if (!pattern) {
+  const doc = segments[0]?.node.ownerDocument
+  if (!pattern || !doc) {
     return []
   }
-  const { text, segments } = collectText(scope)
   const ranges: Range[] = []
   for (const match of text.matchAll(pattern)) {
-    if (ranges.length === MAX_MATCHES) {
+    if (ranges.length >= max) {
       break
     }
     const start = match.index
@@ -94,12 +108,18 @@ export function findRanges(scope: Element, query: string): Range[] {
     if (!first || !last) {
       continue
     }
-    const range = scope.ownerDocument.createRange()
+    const range = doc.createRange()
     range.setStart(first.node, start - first.start)
     range.setEnd(last.node, end - last.start)
     ranges.push(range)
   }
   return ranges
+}
+
+/** Each place the query appears in scope's visible text, in reading order,
+ *  up to MAX_MATCHES. */
+export function findRanges(scope: Element, query: string): Range[] {
+  return rangesIn(collectText(scope), query, MAX_MATCHES)
 }
 
 /** The text a reader sees in scope, as find reads it. */

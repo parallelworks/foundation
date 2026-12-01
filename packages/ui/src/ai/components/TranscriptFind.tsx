@@ -16,12 +16,13 @@ import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
 import { listenWhileShown, onScreen } from '../core/onScreen'
 import type { TextIndex } from '../core/textIndex'
 import {
+  type CollectedText,
+  collectText,
   countMatches,
   findPattern,
-  findRanges,
   MAX_MATCHES,
+  rangesIn,
   revealRange,
-  rowOf,
   transcriptOf,
 } from '../core/transcriptFind'
 import type { ChatMessage as Message } from '../types'
@@ -65,14 +66,64 @@ export interface FindSource {
   earlier?: ((query: string, signal: AbortSignal) => Promise<boolean>) | undefined
 }
 
-// How long the reader pauses on a query before find asks the host about earlier history.
-const ASK_EARLIER_MS = 300
+// How long the reader pauses on a query typed a key at a time before find searches for it, goes
+// to its match and asks the host about earlier history: each key would otherwise search a long
+// transcript and draw the turn of a match the next key moves away from.
+const PAUSE_MS = 300
 
 /** What the host said of earlier history for a query: still asking, may hold more matches, or holds none. */
 interface Earlier {
   query: string
   state: 'asking' | 'more' | 'none'
   controller: AbortController
+}
+
+/** What a search read, kept so the next reads only what changed: the text of each element the
+ *  transcript holds, with its matches for the last query, until something in it changes; and
+ *  how often the query appears in the text the list read of each message it doesn't draw. */
+interface SearchMemory {
+  units: WeakMap<Element, { text: CollectedText; query?: string; ranges?: Range[] }>
+  counts: { query: string; of: WeakMap<Message, { text: string; count: number }> }
+}
+
+function createSearchMemory(): SearchMemory {
+  return { units: new WeakMap(), counts: { query: '', of: new WeakMap() } }
+}
+
+/** The matches of the query in one element the transcript holds, read again only once it changed. */
+function unitRanges(memory: SearchMemory, unit: Element, query: string): Range[] {
+  let read = memory.units.get(unit)
+  if (!read) {
+    read = { text: collectText(unit) }
+    memory.units.set(unit, read)
+  }
+  if (read.query !== query || !read.ranges) {
+    read.query = query
+    read.ranges = rangesIn(read.text, query, MAX_MATCHES)
+  }
+  return read.ranges
+}
+
+function indexCount(memory: SearchMemory, message: Message, text: string, query: string): number {
+  if (memory.counts.query !== query) {
+    memory.counts = { query, of: new WeakMap() }
+  }
+  const known = memory.counts.of.get(message)
+  if (known?.text === text) {
+    return known.count
+  }
+  const count = countMatches(text, query, MAX_MATCHES)
+  memory.counts.of.set(message, { text, count })
+  return count
+}
+
+/** The element of those the transcript holds that node is in. */
+function unitOf(node: Node, transcript: Element): Node {
+  let at = node
+  while (at.parentNode && at.parentNode !== transcript) {
+    at = at.parentNode
+  }
+  return at
 }
 
 // Painted with the CSS Custom Highlight API, so the transcript's DOM, which
@@ -98,32 +149,42 @@ function paint({ hits, current }: Pick<Found, 'hits' | 'current'>) {
 }
 
 /** Every match of the query, in reading order: in the messages above those
- *  drawn, in those drawn, and in those below, up to MAX_MATCHES. */
+ *  drawn, in those drawn, and in those below, up to MAX_MATCHES. Each row is
+ *  read in one pass, and only once until it changes. */
 function search(
   transcript: Element | null,
   query: string,
   source: FindSource | undefined,
+  memory: SearchMemory,
 ): Omit<Found, 'current'> {
   if (!findPattern(query)) {
     return { hits: [], more: false }
   }
   const counted = new Map<string | null, number>()
-  const drawn = (transcript ? findRanges(transcript, query) : []).map((range): Hit => {
-    const id = transcript ? (rowOf(range.startContainer, transcript)?.dataset['row'] ?? null) : null
-    const k = counted.get(id) ?? 0
-    counted.set(id, k + 1)
-    return { id, k, range, where: 'drawn' }
-  })
+  const drawn: Hit[] = []
+  const rows = new Set<string>()
+  for (const unit of transcript?.children ?? []) {
+    const id = unit instanceof HTMLElement ? (unit.dataset['row'] ?? null) : null
+    if (id !== null) {
+      rows.add(id)
+    }
+    if (drawn.length === MAX_MATCHES) {
+      continue
+    }
+    for (const range of unitRanges(memory, unit, query)) {
+      if (drawn.length === MAX_MATCHES) {
+        break
+      }
+      const k = counted.get(id) ?? 0
+      counted.set(id, k + 1)
+      drawn.push({ id, k, range, where: 'drawn' })
+    }
+  }
   let more = drawn.length === MAX_MATCHES
   if (!source) {
     return { hits: drawn, more }
   }
   const { messages, index } = source
-  const rows = new Set(
-    [...(transcript?.querySelectorAll<HTMLElement>('[data-row]') ?? [])].map(
-      (row) => row.dataset['row'],
-    ),
-  )
   const first = messages.findIndex((m) => rows.has(m.id))
   const last = messages.findLastIndex((m) => rows.has(m.id))
   const read = (from: number, to: number, where: Hit['where']) => {
@@ -137,7 +198,7 @@ function search(
         more = true
         continue
       }
-      const count = countMatches(text, query, MAX_MATCHES)
+      const count = indexCount(memory, message, text, query)
       for (let k = 0; k < count; k++) {
         hits.push({ id: message.id, k, range: null, where })
       }
@@ -189,18 +250,25 @@ export function useTranscriptFind(
   source?: FindSource,
 ) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
+  const [query, setTyped] = useState('')
+  // The query the matches are for: one typed a key at a time waits for the reader to pause.
+  const [searched, setSearched] = useState<string | null>(null)
   const [found, setFound] = useState<Found>(NONE)
   const [focusTick, setFocusTick] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const foundRef = useRef(found)
   const queryRef = useRef(query)
+  const searchedRef = useRef<string | null>(null)
   const sourceRef = useRef(source)
   useLayoutEffect(() => {
-    queryRef.current = query
     sourceRef.current = source
   })
+  // The query arrived whole, as a paste does, rather than a key at a time: it is searched at once.
+  const wholeRef = useRef(true)
+  // The reader paused on the query, or stepped through its matches: find goes to a match it shows.
+  const settledRef = useRef(false)
+  const [memory] = useState(createSearchMemory)
   // Each landing on a match; one that finishes after a newer one began does nothing.
   const landing = useRef(0)
   const earlierRef = useRef<Earlier | null>(null)
@@ -219,10 +287,28 @@ export function useTranscriptFind(
     setFocusTick((n) => n + 1)
   }, [])
 
+  const setQuery = useCallback((next: string) => {
+    wholeRef.current = next.length > queryRef.current.length + 1
+    queryRef.current = next
+    setTyped(next)
+  }, [])
+
   const settle = useCallback((next: Found) => {
     foundRef.current = next
     setFound(next)
   }, [])
+
+  // Counts the query's matches and picks the first from the view, without going to it.
+  const find = useCallback(
+    (q: string) => {
+      const transcript = transcriptOf(root.current)
+      const base = search(transcript, q, sourceRef.current, memory)
+      searchedRef.current = q
+      setSearched(q)
+      settle({ ...base, current: fromView(base.hits, transcript) })
+    },
+    [root, memory, settle],
+  )
 
   // Shows the match at target: one in a message the list doesn't draw is drawn first.
   const land = useCallback(
@@ -235,7 +321,12 @@ export function useTranscriptFind(
         if (ticket !== landing.current) {
           return
         }
-        const again = search(transcriptOf(root.current), queryRef.current, sourceRef.current)
+        const again = search(
+          transcriptOf(root.current),
+          searchedRef.current ?? '',
+          sourceRef.current,
+          memory,
+        )
         const at = sameHit(again.hits, hit)
         settle({
           ...again,
@@ -247,7 +338,7 @@ export function useTranscriptFind(
         revealRange(range)
       }
     },
-    [root, settle],
+    [root, memory, settle],
   )
 
   // Asks the host for the earlier history that matches the query, unless it is already asking.
@@ -279,6 +370,11 @@ export function useTranscriptFind(
 
   const step = useCallback(
     (by: 1 | -1) => {
+      // Before the pause, a step finds what the pause would have, and steps from there.
+      if (searchedRef.current !== queryRef.current) {
+        find(queryRef.current)
+      }
+      settledRef.current = true
       const { hits, current } = foundRef.current
       const earlier = earlierRef.current
       // Back past the earliest match while earlier history may hold more: the host loads the
@@ -299,7 +395,7 @@ export function useTranscriptFind(
         void land(foundRef.current, (current + by + hits.length) % hits.length)
       }
     },
-    [land, askEarlier],
+    [find, land, askEarlier],
   )
   useEffect(() => {
     if (!enabled) {
@@ -343,29 +439,89 @@ export function useTranscriptFind(
     }
   }, [open, focusTick])
 
+  // What a search read of an element the transcript holds stands until something in it changes,
+  // shows or hides; the transcript changing finds again.
   useEffect(() => {
+    const target = root.current
+    if (!open || !target) {
+      return
+    }
+    memory.units = new WeakMap()
+    const observer = new MutationObserver((records) => {
+      const transcript = transcriptOf(target)
+      let changed = !transcript
+      for (const r of records) {
+        if (!transcript || r.target === transcript) {
+          changed = true
+        } else if (transcript.contains(r.target)) {
+          memory.units.delete(unitOf(r.target, transcript) as Element)
+          changed ||= r.type !== 'attributes'
+        } else if (r.type !== 'attributes' && r.target.contains(transcript)) {
+          // A remount above the messages.
+          changed = true
+        }
+        // The bar's own count, the composer and the rows the list reads change too, but not what matches.
+      }
+      if (changed) {
+        againRef.current?.()
+      }
+    })
+    observer.observe(target, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ['class', 'style', 'hidden', 'open'],
+    })
+    // A width can show or hide what a breakpoint does.
+    const forget = () => {
+      memory.units = new WeakMap()
+    }
+    window.addEventListener('resize', forget)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', forget)
+    }
+  }, [open, root, memory])
+
+  // A query that arrives whole is counted at once; one typed a key at a time, once the reader
+  // pauses. At the pause find goes to the match and asks the host about earlier history.
+  const asksEarlier = !!source?.earlier
+  useEffect(() => {
+    landing.current++
+    settledRef.current = false
     if (!open) {
-      landing.current++
+      searchedRef.current = null
+      setSearched(null)
       settle(NONE)
       return
     }
-    const transcript = transcriptOf(root.current)
-    const base = search(transcript, query, sourceRef.current)
-    void land(base, fromView(base.hits, transcript))
-  }, [open, query, root, land, settle])
-
-  // Once the reader pauses on a query, asks the host whether earlier history holds it too.
-  const asksEarlier = !!source?.earlier
-  useEffect(() => {
-    if (!open || !asksEarlier || !findPattern(query)) {
+    const whole = wholeRef.current
+    // Find opening again on the query it kept searches at once.
+    wholeRef.current = true
+    if (whole || !findPattern(query)) {
+      find(query)
+    } else {
+      searchedRef.current = null
+      setSearched(null)
+      settle(NONE)
+    }
+    if (!findPattern(query)) {
       return
     }
-    // A step back may have asked already.
     const timer = setTimeout(() => {
-      if (earlierRef.current?.query !== query) {
+      if (searchedRef.current !== query) {
+        find(query)
+      }
+      if (!settledRef.current) {
+        settledRef.current = true
+        void land(foundRef.current, foundRef.current.current)
+      }
+      // A step back may have asked already.
+      if (asksEarlier && earlierRef.current?.query !== query) {
         askEarlier()
       }
-    }, ASK_EARLIER_MS)
+    }, PAUSE_MS)
     return () => {
       clearTimeout(timer)
       earlierRef.current?.controller.abort()
@@ -373,7 +529,7 @@ export function useTranscriptFind(
       backRef.current = null
       setEarlierState(null)
     }
-  }, [open, query, asksEarlier, askEarlier])
+  }, [open, query, asksEarlier, askEarlier, find, land, settle])
 
   // Streaming adds text, a remount replaces it, and the list reads the messages
   // it doesn't draw. Find again, keeping the reader's place rather than
@@ -381,7 +537,8 @@ export function useTranscriptFind(
   const index = source?.index
   useEffect(() => {
     const target = root.current
-    if (!open || !query.trim() || !target) {
+    const q = searched
+    if (!open || q === null || !findPattern(q) || !target) {
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -393,7 +550,7 @@ export function useTranscriptFind(
         timer = undefined
         const prev = foundRef.current
         const transcript = transcriptOf(target)
-        const next = search(transcript, query, sourceRef.current)
+        const next = search(transcript, q, sourceRef.current, memory)
         const back = backRef.current
         if (back) {
           const at = sameHit(next.hits, back)
@@ -413,9 +570,15 @@ export function useTranscriptFind(
             }
           }
         }
-        // The first matches found while the list reads are shown as find shows any.
+        // The first matches found while the list reads are shown as find shows any: gone to
+        // once the reader has paused on the query.
         if (prev.hits.length === 0 && next.hits.length > 0) {
-          void land(next, fromView(next.hits, transcript))
+          const first = fromView(next.hits, transcript)
+          if (settledRef.current) {
+            void land(next, first)
+          } else {
+            settle({ ...next, current: first })
+          }
           return
         }
         const at = sameHit(next.hits, prev.hits[prev.current])
@@ -426,27 +589,13 @@ export function useTranscriptFind(
       }, 200)
     }
     againRef.current = again
-    const observer = new MutationObserver((records) => {
-      const transcript = transcriptOf(target)
-      // The bar's own count, the composer and the rows the list reads change
-      // too; only the messages, or a remount above them, can change what matches.
-      if (
-        records.some(
-          (r) => !transcript || transcript.contains(r.target) || r.target.contains(transcript),
-        )
-      ) {
-        again()
-      }
-    })
-    observer.observe(target, { childList: true, subtree: true, characterData: true })
     const stop = index?.subscribe(again)
     return () => {
       againRef.current = null
-      observer.disconnect()
       stop?.()
       clearTimeout(timer)
     }
-  }, [open, query, root, index, land, settle])
+  }, [open, searched, root, index, memory, land, settle])
 
   // The highlights are the page's, not this view's: only clear what this view painted,
   // so another view mounting or unmounting leaves an open find's matches alone.
@@ -482,6 +631,8 @@ export function useTranscriptFind(
     open: enabled && open,
     query,
     setQuery,
+    // Typed a key at a time, the query waits for the reader to pause before find counts it.
+    pending: open && !!findPattern(query) && searched !== query,
     total: found.hits.length,
     current: found.current,
     // Earlier history may match too until the host says it holds none.
@@ -503,14 +654,16 @@ export function TranscriptFindBar({ find }: { find: TranscriptFind }) {
     return null
   }
   const { total, current, more } = find
-  // While the list still reads the messages it doesn't draw, the count says more may come.
-  const count = !find.query.trim()
-    ? ''
-    : total === 0
-      ? more
-        ? ''
-        : t.none
-      : (more ? t.countCapped : t.count)(current + 1, total)
+  // While the list still reads the messages it doesn't draw, the count says more may come; while
+  // the reader types, it says nothing until they pause.
+  const count =
+    !find.query.trim() || find.pending
+      ? ''
+      : total === 0
+        ? more
+          ? ''
+          : t.none
+        : (more ? t.countCapped : t.count)(current + 1, total)
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {

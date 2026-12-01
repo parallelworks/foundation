@@ -527,7 +527,8 @@ type FindInLongSessionArgs = { query: string }
 /** Find in a long session, of which the view draws the last few turns: it
  *  counts the matches in every turn, reading those it doesn't draw a few at a
  *  time, and draws the turn of the match it shows. Until it has read them all,
- *  the count says more may come. */
+ *  the count says more may come. Typed a key at a time, the query is counted
+ *  once the reader pauses, and the view goes to its match then. */
 export const FindInLongSession: StoryObj<FindInLongSessionArgs> = {
   args: { query: 'Shard 3 passed' },
   argTypes: { query: { control: 'text' } },
