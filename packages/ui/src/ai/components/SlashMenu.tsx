@@ -80,7 +80,9 @@ export function useSlashMenu(
   const [shownQuery, setShownQuery] = useState(query)
   const matches = config && typing ? slashMatches(typing.typed, config.commands) : []
   const exact = matches.length === 1 && `/${matches[0]?.name}` === typing?.typed
-  const loading = !!config?.loading && !!typing
+  // After other text a slash may start a path, so only a name some loaded command starts with
+  // opens the menu there.
+  const loading = !!config?.loading && !!typing && (typing.start === 0 || matches.length > 0)
   const open = (matches.length > 0 || loading) && !dismissed
   const typingName = !!typing
   const onOpen = config?.onOpen

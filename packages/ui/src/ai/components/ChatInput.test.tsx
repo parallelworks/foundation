@@ -606,6 +606,20 @@ describe('ChatInput slash commands', () => {
     )
     fireEvent.change(textarea(), { target: { value: '/status of the build?' } })
     expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.change(textarea(), { target: { value: 'look at /etc' } })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('lists what has loaded for a slash after text, and says more are coming', () => {
+    render(
+      <ChatInput
+        onSend={vi.fn()}
+        slash={{ ...slash(), commands: [commands[2]!], loading: true }}
+      />,
+    )
+    typeInBox('first /mo')
+    expect(options().map((o) => o.textContent)).toEqual(['/modelShow or change the current model'])
+    expect(screen.getByRole('status')).toHaveTextContent('Loading commands…')
   })
 
   it('stays out of the way for a host without commands and for prose', () => {
