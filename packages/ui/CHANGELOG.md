@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.157.0](https://github.com/parallelworks/foundation/compare/ui-v0.156.1...ui-v0.157.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** find can read out of sight only what a long session's stored text says may match, and past 1,000 matches keeps those near the reader ([#874](https://github.com/parallelworks/foundation/issues/874)) ([451b1e8](https://github.com/parallelworks/foundation/commit/451b1e83a799274bb8df609b8a64e7385ba468b9))
+
+
+### Bug Fixes
+
+* **ui:** comments in code blocks are drawn in italics, as the code theme sets them ([#872](https://github.com/parallelworks/foundation/issues/872)) ([e138845](https://github.com/parallelworks/foundation/commit/e1388455c22cc96a48edcd4b7d089f14af7e0a14))
+
 ## [0.156.1](https://github.com/parallelworks/foundation/compare/ui-v0.156.0...ui-v0.156.1) (2026-12-01)
 
 
