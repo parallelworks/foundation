@@ -282,7 +282,7 @@ export function useTranscriptFind(
   // The earliest match the reader stepped back from, while the host loads those before it.
   const backRef = useRef<Hit | null>(null)
   // Finds again, as the transcript changing does, while find is open on a query.
-  const againRef = useRef<((wait?: number) => void) | null>(null)
+  const againRef = useRef<(() => void) | null>(null)
 
   const show = useCallback(() => {
     if (!inputRef.current) {
@@ -475,7 +475,7 @@ export function useTranscriptFind(
         // The bar's own count, the composer and the rows the list reads change too, but not what matches.
       }
       if (changed) {
-        againRef.current?.(200)
+        againRef.current?.()
       }
     })
     observer.observe(target, {
@@ -554,22 +554,14 @@ export function useTranscriptFind(
       return
     }
     let timer: ReturnType<typeof setTimeout> | undefined
-    let due = Number.POSITIVE_INFINITY
-    // What the list reads and what the host answers is searched as soon as the task that brought
-    // it ends, since a host loading page after page waits on it; a reply streaming in at most
-    // every 200 ms.
-    const again = (wait = 0) => {
-      const at = performance.now() + wait
-      if (timer && due <= at) {
+    const again = () => {
+      if (timer) {
         return
       }
-      clearTimeout(timer)
-      due = at
       timer = setTimeout(() => {
         timer = undefined
-        due = Number.POSITIVE_INFINITY
         run()
-      }, wait)
+      }, 200)
     }
     const run = () => {
       const prev = foundRef.current
@@ -630,7 +622,7 @@ export function useTranscriptFind(
       }
     }
     againRef.current = again
-    const stop = index?.subscribe(() => again())
+    const stop = index?.subscribe(again)
     return () => {
       againRef.current = null
       stop?.()
