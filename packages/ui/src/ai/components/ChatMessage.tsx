@@ -18,12 +18,25 @@ import { replyText } from '../core/useKeyboardShortcuts'
 import type { AttachmentRef, ChatUser, ChatMessage as Message } from '../types'
 import Markdown from '../ui/Markdown'
 import { chatProseClasses } from '../ui/prose'
-import AgentMessageParts from './agent/AgentMessageParts'
+import AgentMessageParts, { type PartsSeam } from './agent/AgentMessageParts'
 import BranchNavigator from './BranchNavigator'
 import CommandAnswer from './CommandAnswer'
 import MessageAttachments from './MessageAttachments'
 import { UserMessageText } from './PastedText'
 import { Reasoning } from './Reasoning'
+
+/** Where a message stands in a reply that continues across messages, such as one a host split
+ *  where a page of history starts. */
+export interface ReplySeam {
+  /** It continues the message above: no room above it, and no header of its own. */
+  continues: boolean
+  /** The next message continues it: no room below it, and no actions of its own. */
+  continued: boolean
+  /** Its share of the reply's parts, when a group of them crosses into or out of it. */
+  parts: PartsSeam | undefined
+  /** What its copy copies: the whole reply, or a load of it while its start isn't here. */
+  said: string | (() => Promise<string>) | undefined
+}
 
 interface ChatMessageProps {
   message: Message
@@ -61,6 +74,7 @@ interface ChatMessageProps {
   /** Sits just under the message before it, as one of a stack of queued
    *  messages, instead of opening a new turn. */
   stacked?: boolean | undefined
+  seam?: ReplySeam | undefined
 }
 
 /** A message action: the chat's square, tinted from the ink on hover. */
@@ -125,6 +139,7 @@ function ChatMessage({
   status,
   actions = true,
   stacked = false,
+  seam,
 }: ChatMessageProps) {
   const isUser = message.role === 'user'
   const isTool = message.role === 'tool'
@@ -152,7 +167,7 @@ function ChatMessage({
   const hasPastes = !!message.pastes?.length
   const hasReasoning = !!message.reasoning
   const toolCallCount = message.parts?.filter((p) => p.kind === 'tool_call').length ?? 0
-  const showReasoningButton = !isUser && !isStreaming && hasReasoning
+  const showReasoningButton = !isUser && !isStreaming && hasReasoning && !seam?.continues
   // A reply that narrated its calls already reads as a sequence of steps; a
   // bare count above it adds nothing and would appear only once it finished.
   const narrated = !!message.parts?.some((p) => p.kind === 'text')
@@ -160,6 +175,7 @@ function ChatMessage({
     !isUser &&
     !isStreaming &&
     !hasReasoning &&
+    !seam?.continues &&
     (!!message.reasoningDuration || (toolCallCount > 0 && (!narrated || !!askerName)))
 
   const { messageMeta: t, thinking: tThinking } = useChatConfig().strings
@@ -175,8 +191,10 @@ function ChatMessage({
   // Long finished assistant replies clamp with a fade; streaming replies never
   // clamp so the tail stays readable while it grows, and the latest reply never
   // clamps so the thread, scrolled to its end, ends on the answer's last line.
+  const inSeam = !!seam
   useEffect(() => {
-    if (isUser || isStreaming || !contentRef.current) {
+    // Part of a reply that continues across messages, which folds as one or not at all.
+    if (isUser || isStreaming || inSeam || !contentRef.current) {
       return
     }
     const el = contentRef.current
@@ -188,7 +206,7 @@ function ChatMessage({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [isUser, isStreaming])
+  }, [isUser, isStreaming, inSeam])
 
   // Focus and select text when entering edit mode
   useEffect(() => {
@@ -269,16 +287,21 @@ function ChatMessage({
     </span>
   )
 
+  // A reply that continues across messages has room only around all of it.
+  const replyRoom = seam
+    ? cx(seam.continues ? 'pt-0' : 'pt-3', seam.continued ? 'pb-0' : 'pb-3')
+    : 'py-3'
   const hasParts = !!message.parts?.length
   if (hasParts && !message.content) {
-    const said = replyText(message)
+    const said = seam?.said ?? replyText(message)
     return (
-      <div className={cx('group py-3 w-full', !flush && 'sm:px-4')}>
+      <div className={cx('group w-full', replyRoom, !flush && 'sm:px-4')}>
         <AgentMessageParts
           message={partsMessage}
           isStreaming={isStreaming}
           onApprovalAnswer={approvalAnswer}
           foldEveryRun={foldEveryRun}
+          seam={seam?.parts}
         />
         {hasError && (
           <Callout tone="error" size="sm" className="mt-2">
@@ -287,7 +310,7 @@ function ChatMessage({
           </Callout>
         )}
         {isStreaming && !isUser && <div aria-hidden className="mt-2 h-7" />}
-        {!isUser && !isStreaming && (said || onRegenerate || meta) && (
+        {!isUser && !isStreaming && !seam?.continued && (said || onRegenerate || meta) && (
           <div className="chat-actions -ml-1.5 mt-2 flex items-center gap-0.5">
             {said && (
               <CopyButton
@@ -341,7 +364,7 @@ function ChatMessage({
       // the room below it holds its hover actions clear of the reply.
       className={cx(
         'group w-full',
-        isUser ? cx(stacked ? 'pt-2' : 'pt-8', actions && 'pb-5') : 'py-3',
+        isUser ? cx(stacked ? 'pt-2' : 'pt-8', actions && 'pb-5') : replyRoom,
         !flush && 'sm:px-4',
       )}
     >
@@ -428,6 +451,7 @@ function ChatMessage({
                   isStreaming={isStreaming}
                   onApprovalAnswer={approvalAnswer}
                   foldEveryRun={foldEveryRun}
+                  seam={seam?.parts}
                 />
               </div>
             )}
@@ -540,7 +564,7 @@ function ChatMessage({
             {isStreaming && !isUser && <div aria-hidden className="mt-2 h-7" />}
 
             {/* Actions */}
-            {actions && !isStreaming && !isEditing && (
+            {actions && !isStreaming && !isEditing && !seam?.continued && (
               <div
                 className={cx(
                   'chat-actions flex items-center gap-0.5 transition-opacity duration-150',
@@ -554,7 +578,7 @@ function ChatMessage({
                 {/* Copy */}
                 {message.content && (
                   <CopyButton
-                    text={message.content ?? ''}
+                    text={seam?.said ?? message.content ?? ''}
                     label={t.copyLabel}
                     quiet
                     size="md"

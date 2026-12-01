@@ -57,6 +57,22 @@ export interface FindSource {
   messages: Message[]
   index: TextIndex
   reveal: (messageId: string) => Promise<void>
+  /** For history the host has not loaded: loads every page from the first message it gave
+   *  back to the newest earlier one that matches the query, adding them to `messages`, and
+   *  resolves to whether earlier messages may match still. Find asks once the reader pauses
+   *  on a query, and again as they step back past the earliest match it has; the signal aborts
+   *  once they change the query or close find. */
+  earlier?: ((query: string, signal: AbortSignal) => Promise<boolean>) | undefined
+}
+
+// How long the reader pauses on a query before find asks the host about earlier history.
+const ASK_EARLIER_MS = 300
+
+/** What the host said of earlier history for a query: still asking, may hold more matches, or holds none. */
+interface Earlier {
+  query: string
+  state: 'asking' | 'more' | 'none'
+  controller: AbortController
 }
 
 // Painted with the CSS Custom Highlight API, so the transcript's DOM, which
@@ -187,6 +203,12 @@ export function useTranscriptFind(
   })
   // Each landing on a match; one that finishes after a newer one began does nothing.
   const landing = useRef(0)
+  const earlierRef = useRef<Earlier | null>(null)
+  const [earlierState, setEarlierState] = useState<Earlier['state'] | null>(null)
+  // The earliest match the reader stepped back from, while the host loads those before it.
+  const backRef = useRef<Hit | null>(null)
+  // Finds again, as the transcript changing does, while find is open on a query.
+  const againRef = useRef<(() => void) | null>(null)
 
   const show = useCallback(() => {
     if (!inputRef.current) {
@@ -228,14 +250,56 @@ export function useTranscriptFind(
     [root, settle],
   )
 
+  // Asks the host for the earlier history that matches the query, unless it is already asking.
+  const askEarlier = useCallback(() => {
+    const ask = sourceRef.current?.earlier
+    const query = queryRef.current
+    const asked = earlierRef.current
+    if (!ask || !findPattern(query) || (asked?.query === query && asked.state === 'asking')) {
+      return
+    }
+    asked?.controller.abort()
+    const entry: Earlier = { query, state: 'asking', controller: new AbortController() }
+    earlierRef.current = entry
+    setEarlierState('asking')
+    const settled = (state: Earlier['state']) => {
+      if (earlierRef.current !== entry) {
+        return
+      }
+      entry.state = state
+      setEarlierState(state)
+      againRef.current?.()
+    }
+    ask(query, entry.controller.signal).then(
+      (more) => settled(more ? 'more' : 'none'),
+      // A host that failed to load may still hold more.
+      () => settled('more'),
+    )
+  }, [])
+
   const step = useCallback(
     (by: 1 | -1) => {
       const { hits, current } = foundRef.current
+      const earlier = earlierRef.current
+      // Back past the earliest match while earlier history may hold more: the host loads the
+      // next, and find lands on it, rather than wrapping round to the end.
+      if (
+        by === -1 &&
+        current === 0 &&
+        hits.length > 0 &&
+        sourceRef.current?.earlier &&
+        earlier?.state !== 'none'
+      ) {
+        backRef.current = hits[0] ?? null
+        askEarlier()
+        return
+      }
       if (hits.length > 0) {
+        backRef.current = null
         void land(foundRef.current, (current + by + hits.length) % hits.length)
       }
     },
-    [land],
+    [land, askEarlier],
   )
   useEffect(() => {
     if (!enabled) {
@@ -290,6 +354,27 @@ export function useTranscriptFind(
     void land(base, fromView(base.hits, transcript))
   }, [open, query, root, land, settle])
 
+  // Once the reader pauses on a query, asks the host whether earlier history holds it too.
+  const asksEarlier = !!source?.earlier
+  useEffect(() => {
+    if (!open || !asksEarlier || !findPattern(query)) {
+      return
+    }
+    // A step back may have asked already.
+    const timer = setTimeout(() => {
+      if (earlierRef.current?.query !== query) {
+        askEarlier()
+      }
+    }, ASK_EARLIER_MS)
+    return () => {
+      clearTimeout(timer)
+      earlierRef.current?.controller.abort()
+      earlierRef.current = null
+      backRef.current = null
+      setEarlierState(null)
+    }
+  }, [open, query, asksEarlier, askEarlier])
+
   // Streaming adds text, a remount replaces it, and the list reads the messages
   // it doesn't draw. Find again, keeping the reader's place rather than
   // scrolling them away from what they are reading.
@@ -309,6 +394,25 @@ export function useTranscriptFind(
         const prev = foundRef.current
         const transcript = transcriptOf(target)
         const next = search(transcript, query, sourceRef.current)
+        const back = backRef.current
+        if (back) {
+          const at = sameHit(next.hits, back)
+          // The match before the one the reader stepped back from has arrived.
+          if (at > 0) {
+            backRef.current = null
+            void land(next, at - 1)
+            return
+          }
+          // The host has answered and every message is read, and none arrived: with no more
+          // earlier history to hold one, step back as find does, round to the end.
+          if (earlierRef.current?.state !== 'asking' && !next.more) {
+            backRef.current = null
+            if (earlierRef.current?.state === 'none' && next.hits.length > 0) {
+              void land(next, next.hits.length - 1)
+              return
+            }
+          }
+        }
         // The first matches found while the list reads are shown as find shows any.
         if (prev.hits.length === 0 && next.hits.length > 0) {
           void land(next, fromView(next.hits, transcript))
@@ -321,6 +425,7 @@ export function useTranscriptFind(
         })
       }, 200)
     }
+    againRef.current = again
     const observer = new MutationObserver((records) => {
       const transcript = transcriptOf(target)
       // The bar's own count, the composer and the rows the list reads change
@@ -336,6 +441,7 @@ export function useTranscriptFind(
     observer.observe(target, { childList: true, subtree: true, characterData: true })
     const stop = index?.subscribe(again)
     return () => {
+      againRef.current = null
       observer.disconnect()
       stop?.()
       clearTimeout(timer)
@@ -378,7 +484,8 @@ export function useTranscriptFind(
     setQuery,
     total: found.hits.length,
     current: found.current,
-    more: found.more,
+    // Earlier history may match too until the host says it holds none.
+    more: found.more || (asksEarlier && !!findPattern(query) && earlierState !== 'none'),
     next,
     previous,
     close,

@@ -163,6 +163,8 @@ export interface ChatStrings {
     label: string
     /** Names the pinned prompt, which returns to the message it shows. */
     jumpToPrompt: (text: string) => string
+    /** Names the row above the first message while the messages before it load. */
+    loadingEarlier: string
   }
   /** The bar that finds text in the transcript. */
   find: {
@@ -574,6 +576,7 @@ export const defaultChatStrings: ChatStrings = {
     viewOnly: 'You have view only access',
     label: 'Conversation',
     jumpToPrompt: (text) => `Go to message: ${text}`,
+    loadingEarlier: 'Loading earlier messages',
   },
   find: {
     label: 'Find in conversation',

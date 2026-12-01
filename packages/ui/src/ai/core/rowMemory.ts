@@ -39,25 +39,40 @@ export function useExpandAll(): boolean | undefined {
   return useContext(ExpandAllContext)
 }
 
+type Owner = object | string
+
 /** A block's open state, starting as the reader left it when its row was
- *  drawn before. Outside a list that keeps rows' memory, plain state. */
+ *  drawn before. Outside a list that keeps rows' memory, plain state. A block
+ *  known by several owners, such as a run of calls that crosses from one
+ *  message into the next, starts as the first of them remembers it and is
+ *  remembered by all of them. */
 export function useRemembered(
-  owner: object | string | undefined,
+  owner: Owner | readonly Owner[] | undefined,
   slot: string,
   initial: boolean,
 ): [boolean, (value: boolean) => void] {
   const memory = useContext(RowMemoryContext)
-  const [value, setValue] = useState(
-    () => (owner === undefined ? undefined : memory?.get(owner, slot)) ?? initial,
-  )
+  const [value, setValue] = useState(() => {
+    for (const o of owners(owner)) {
+      const remembered = memory?.get(o, slot)
+      if (remembered !== undefined) {
+        return remembered
+      }
+    }
+    return initial
+  })
   const set = useCallback(
     (next: boolean) => {
       setValue(next)
-      if (owner !== undefined) {
-        memory?.set(owner, slot, next)
+      for (const o of owners(owner)) {
+        memory?.set(o, slot, next)
       }
     },
     [memory, owner, slot],
   )
   return [value, set]
+}
+
+function owners(owner: Owner | readonly Owner[] | undefined): readonly Owner[] {
+  return owner === undefined ? [] : Array.isArray(owner) ? owner : [owner as Owner]
 }

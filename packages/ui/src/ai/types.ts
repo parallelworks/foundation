@@ -337,6 +337,9 @@ export interface ChatMessage {
   pastes?: MessagePaste[] | null | undefined
   /** What a command the person ran answered, drawn under their message rather than as a reply. */
   commandAnswer?: CommandAnswer | undefined
+  /** Continues the message before it: one reply a host split, such as where a page of
+   *  history starts. The two are drawn as one reply, and a run of calls across them folds once. */
+  continues?: boolean | undefined
 }
 
 /** A command's answer: a line, more behind it, and a document it showed. */
