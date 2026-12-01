@@ -627,10 +627,20 @@ type PagedHistoryArgs = {
   calls: number
   pageItems: number
   delayMs: number
+  matchesCalls: boolean
 }
 
-function matches(item: HistoryItem | undefined, query: string): boolean {
-  return !!item && historyItemText(item).toLowerCase().includes(query.toLowerCase())
+/** Whether the host's server finds the query in an item: in what the view shows of it, and with
+ *  `calls`, in what a call ran and returned too, which the view folds away. */
+function matches(item: HistoryItem | undefined, query: string, calls = false): boolean {
+  if (!item) {
+    return false
+  }
+  const text =
+    calls && item.kind === 'part' && item.part.kind === 'tool_call'
+      ? `${item.part.args}\n${item.part.result ?? ''}`
+      : historyItemText(item)
+  return text.toLowerCase().includes(query.toLowerCase())
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
@@ -646,8 +656,23 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 /** A host that opens a long session from its end and keeps the rest on its server, loading a
  *  page at a time after a short delay: the page above as the reader nears the top, the pages
  *  back to an earlier match as find asks, and the start of a reply before copying it. */
-function PagedHistoryExample({ paged, turns, calls, pageItems, delayMs }: PagedHistoryArgs) {
-  const items = useMemo(() => makeAgentHistory(turns, calls), [turns, calls])
+function PagedHistoryExample({
+  paged,
+  turns,
+  calls,
+  pageItems,
+  delayMs,
+  matchesCalls,
+}: PagedHistoryArgs) {
+  const items = useMemo(() => {
+    const made = makeAgentHistory(turns, calls)
+    // The one place the view shows a file the calls name everywhere, for a search to find
+    // through the pages whose matches are all folded away.
+    if (matchesCalls) {
+      made[0] = { kind: 'prompt', text: 'Run shard 1 and tell me what failed in server.go.' }
+    }
+    return made
+  }, [turns, calls, matchesCalls])
   const pages = Math.ceil(items.length / pageItems)
   // A page's messages keep their identity from one load to the next, as a host's cache keeps them.
   const pageMessages = useMemo(() => {
@@ -687,14 +712,15 @@ function PagedHistoryExample({ paged, turns, calls, pageItems, delayMs }: PagedH
   const findEarlier = useCallback(
     async (query: string, signal: AbortSignal) => {
       const start = firstRef.current * pageItems
-      const newest = items.findLastIndex((item, i) => i < start && matches(item, query))
+      const found = (item: HistoryItem) => matches(item, query, matchesCalls)
+      const newest = items.findLastIndex((item, i) => i < start && found(item))
       if (newest === -1) {
         return false
       }
       await loadTo(pageOf(newest), signal)
-      return items.some((item, i) => i < pageOf(newest) * pageItems && matches(item, query))
+      return items.some((item, i) => i < pageOf(newest) * pageItems && found(item))
     },
-    [items, pageItems, pageOf, loadTo],
+    [items, pageItems, pageOf, loadTo, matchesCalls],
   )
   const loadReply = useCallback(
     async (messageId: string) => {
@@ -749,11 +775,18 @@ function PagedHistoryExample({ paged, turns, calls, pageItems, delayMs }: PagedH
  *  up, the page above arrives after a short delay and the row in view stays where it is; a reply
  *  a page starts in the middle of reads as one, its run of calls folded once. Find counts what is
  *  loaded and says more may match until the host has loaded the pages back to each earlier match,
- *  and stepping back past the earliest waits for the next. Unpaged, the host gives it all at once. */
+ *  and stepping back past the earliest waits for the next. Unpaged, the host gives it all at once.
+ *  With `matchesCalls`, the host's server also matches what calls ran and returned, which the view
+ *  folds away: find asks again while what loaded shows no match, so `server.go` finds the first
+ *  prompt, and `partition` ends at "No results". */
 export const PagedHistory: StoryObj<PagedHistoryArgs> = {
-  args: { paged: true, turns: 100, calls: 40, pageItems: 400, delayMs: 600 },
+  args: { paged: true, turns: 100, calls: 40, pageItems: 400, delayMs: 600, matchesCalls: false },
   argTypes: {
     paged: { control: 'boolean', description: 'Load a page at a time, or all of it at once' },
+    matchesCalls: {
+      control: 'boolean',
+      description: 'The server also matches what calls ran and returned, which the view folds away',
+    },
     turns: { control: { type: 'range', min: 2, max: 200, step: 1 } },
     calls: { control: { type: 'range', min: 1, max: 100, step: 1 } },
     pageItems: {
