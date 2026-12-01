@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.156.1](https://github.com/parallelworks/foundation/compare/ui-v0.156.0...ui-v0.156.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** a code block streaming into an answer draws again only the line still arriving ([#870](https://github.com/parallelworks/foundation/issues/870)) ([4827a82](https://github.com/parallelworks/foundation/commit/4827a82394b89e6b0767ac6888f4c984ab3d0f0d))
+
 ## [0.156.0](https://github.com/parallelworks/foundation/compare/ui-v0.155.2...ui-v0.156.0) (2026-12-01)
 
 
