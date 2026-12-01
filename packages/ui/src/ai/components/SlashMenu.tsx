@@ -38,7 +38,7 @@ export function slashMatches(input: string, commands: SlashCommandOption[]): Sla
   return commands.filter((c) => c.name.toLowerCase().startsWith(query)).slice(0, MAX_SHOWN)
 }
 
-// A name being typed where a word starts: at the start of the box, or after a space.
+// A name being typed at the start of a word.
 const TYPING_COMMAND = /(?:^|\s)(\/[\w:-]*)$/
 
 /** The `/name` that ends at `caret`. A caret inside a word reads as editing it, not typing it,
@@ -122,7 +122,8 @@ export function useSlashMenu(
   const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) =>
     !(exact && e.key === 'Enter') && list.handleKey(e)
 
-  const takingArguments = config ? slashArgumentsFor(input, config.commands) : undefined
+  // Both sit above the box, so the hint gives way to the menu.
+  const takingArguments = config && !open ? slashArgumentsFor(input, config.commands) : undefined
   const hintId = useId()
 
   return {

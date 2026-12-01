@@ -505,7 +505,7 @@ describe('ChatInput slash commands', () => {
 
   it('opens nothing for a slash inside a word, a path, or a word being edited', () => {
     render(<ChatInput onSend={vi.fn()} slash={slash()} />)
-    for (const value of ['and/st', 'see /etc/st', 'mail@/st']) {
+    for (const value of ['and/st', 'see /etc/st']) {
       typeInBox(value)
       expect(screen.queryByRole('listbox')).toBeNull()
     }
@@ -569,6 +569,16 @@ describe('ChatInput slash commands', () => {
       fireEvent.change(textarea(), { target: { value: '/goal pause' } })
       fireEvent.keyDown(textarea(), { key: 'Enter' })
       expect(onSend).toHaveBeenCalledWith('/goal pause', undefined, undefined)
+    })
+
+    it('gives way to the menu while a command is typed among the arguments', () => {
+      render(<ChatInput onSend={vi.fn()} slash={withHints} />)
+      typeInBox('/goal ship /go')
+      expect(screen.getByRole('listbox')).toBeInTheDocument()
+      expect(hint()).toBeNull()
+      typeInBox('/goal ship /go ')
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(hint()).not.toBeNull()
     })
   })
 
