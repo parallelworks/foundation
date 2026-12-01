@@ -21,17 +21,13 @@ export function CodeLine({ text, tokens, numbered, wrap }: CodeLineProps) {
     >
       <span className={cx('min-w-0', wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>
         {tokens
-          ? tokens.map((token, j) => (
+          ? tokens.map(({ content, ...style }, j) => (
               <span
                 // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional
                 key={j}
-                style={
-                  token.color || token.fontStyle
-                    ? { color: token.color, fontStyle: token.fontStyle }
-                    : undefined
-                }
+                style={Object.keys(style).length > 0 ? style : undefined}
               >
-                {token.content}
+                {content}
               </span>
             ))
           : text}

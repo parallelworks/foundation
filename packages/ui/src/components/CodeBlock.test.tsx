@@ -176,6 +176,17 @@ describe('CodeBlock highlighting', () => {
     await waitFor(() => expect(isColored(lines(container)[2])).toBe(true))
   })
 
+  it('draws a comment in italics, as the code theme sets it, and the code around it upright', async () => {
+    const { container } = render(<CodeBlock code={'const a = 1 // a note\n'} language="ts" />)
+    const token = (text: string) =>
+      [...container.querySelectorAll<HTMLElement>('code span[style]')].find((span) =>
+        span.textContent?.includes(text),
+      )
+    await waitFor(() => expect(token('const')).toBeDefined())
+    expect(token('a note')?.style.fontStyle).toBe('italic')
+    expect(token('const')?.style.fontStyle).toBe('')
+  })
+
   it('colors a block drawn again from the highlighting it already did', async () => {
     const code = 'cached: true\n'
     const first = render(<CodeBlock code={code} language="yaml" />)

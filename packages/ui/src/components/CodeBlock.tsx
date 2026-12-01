@@ -1,3 +1,4 @@
+import { dequal } from 'dequal'
 import {
   type CSSProperties,
   memo,
@@ -64,17 +65,6 @@ interface Highlighted {
 // streams in redraws the line still arriving, not every line above it.
 const Line = memo(CodeLine)
 
-const sameRow = (a: CodeToken[], b: CodeToken[]) =>
-  a.length === b.length &&
-  a.every((token, i) => {
-    const other = b[i]
-    return (
-      other?.content === token.content &&
-      other.color === token.color &&
-      other.fontStyle === token.fontStyle
-    )
-  })
-
 // Every result comes back as new rows; one that reads as the row before keeps
 // that row, so its line isn't drawn again.
 function keepRows(before: CodeToken[][] | undefined, lines: CodeToken[][]) {
@@ -83,7 +73,7 @@ function keepRows(before: CodeToken[][] | undefined, lines: CodeToken[][]) {
   }
   return lines.map((row, i) => {
     const old = before[i]
-    return old && sameRow(old, row) ? old : row
+    return old && dequal(old, row) ? old : row
   })
 }
 
