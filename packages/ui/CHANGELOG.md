@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.157.1](https://github.com/parallelworks/foundation/compare/ui-v0.157.0...ui-v0.157.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **ui:** a code block in a reply keeps its colors and its place at the end when the reply finishes ([#875](https://github.com/parallelworks/foundation/issues/875)) ([0c106af](https://github.com/parallelworks/foundation/commit/0c106afe54c385831919b243a191ee9d8f17d1c1))
+
 ## [0.157.0](https://github.com/parallelworks/foundation/compare/ui-v0.156.1...ui-v0.157.0) (2026-12-01)
 
 
