@@ -60,6 +60,8 @@ export interface MenuPopupProps {
   /** Rows under the scrolling ones, ruled off from them and always in view, such as "See all".
    *  The arrow keys reach them last. */
   footer?: ReactNode
+  /** Stays where it opened while its trigger moves, so rows don't slide under the pointer. */
+  disableAnchorTracking?: boolean | undefined
 }
 
 /** The portal, positioner and popup every menu needs. */
@@ -77,6 +79,7 @@ export function MenuPopup({
   label,
   header,
   footer,
+  disableAnchorTracking,
 }: MenuPopupProps) {
   const portal = usePopupContainer()
   const inherited = use(MenuLookContext)
@@ -93,6 +96,7 @@ export function MenuPopup({
           align={align}
           anchor={anchor}
           sideOffset={4}
+          disableAnchorTracking={disableAnchorTracking}
           className={positionerClassName}
         >
           <BaseMenu.Popup

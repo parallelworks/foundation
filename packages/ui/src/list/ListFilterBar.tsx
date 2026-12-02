@@ -1068,7 +1068,8 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
       }}
     >
       <Menu.Trigger render={trigger} />
-      <MenuPopup align={align} className="w-56">
+      {/* Checking a value adds a chip before the trigger, moving it. */}
+      <MenuPopup align={align} className="w-56" disableAnchorTracking>
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
           {t.addFilter}
         </div>
