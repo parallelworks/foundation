@@ -1060,6 +1060,24 @@ function headerStyle(col: ColumnDef, tiers: Tiers | undefined): CSSProperties | 
   return Object.keys(style).length > 0 ? (style as CSSProperties) : undefined
 }
 
+/** A column's title in its header: its label, after its mark when it has one. */
+function columnTitle(col: ColumnDef): ReactNode {
+  const { mark, label } = col
+  if (mark === null || mark === undefined || mark === false) {
+    return label
+  }
+  // The mark is hidden from a screen reader, so the label alone still names the column and its
+  // sort button.
+  return (
+    <span className="inline-flex items-center gap-1.5 align-middle">
+      <span aria-hidden="true" className="inline-flex shrink-0">
+        {mark}
+      </span>
+      {label}
+    </span>
+  )
+}
+
 /** Name column min-width is by role, not position, so a leading checkbox
  *  doesn't shift it. A column with an `orderBy` the view offers sorts by it.
  *  While the view's column headers are off, the header row collapses: its
@@ -1080,6 +1098,7 @@ export function ListColumns<T>({ view }: { view: ListView<T> }) {
         // A column naming an order the view doesn't offer stays a plain title.
         const orderBy = view.orderBys.some((o) => o.value === col.orderBy) ? col.orderBy : undefined
         const narrowSort = sortMenu && i === 0
+        const title = columnTitle(col)
         return (
           <Table.Header
             key={col.key}
@@ -1109,9 +1128,9 @@ export function ListColumns<T>({ view }: { view: ListView<T> }) {
             }
           >
             {narrowSort && orderBy === undefined ? (
-              <span className="hidden @[36rem]:inline">{col.label}</span>
+              <span className="hidden @[36rem]:inline">{title}</span>
             ) : (
-              col.label
+              title
             )}
           </Table.Header>
         )
