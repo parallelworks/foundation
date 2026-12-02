@@ -1,4 +1,4 @@
-import { closeShortcode, emojiMatches, insertEmoji, typingShortcode } from './emojiShortcode'
+import { closeShortcode, emojiMatches, typingShortcode } from './emojiShortcode'
 
 describe('typingShortcode', () => {
   it.each([
@@ -51,22 +51,6 @@ describe('emojiMatches', () => {
 
   it('finds nothing for a name no emoji has', () => {
     expect(emojiMatches('notanemoji')).toEqual([])
-  })
-})
-
-describe('insertEmoji', () => {
-  it('replaces the shortcode with the emoji and a space', () => {
-    expect(insertEmoji('look :ey', 5, 8, '👀')).toEqual({
-      text: 'look 👀 ',
-      caret: 'look 👀 '.length,
-    })
-  })
-
-  it('keeps what follows the caret, and adds no second space', () => {
-    expect(insertEmoji('look :ey later', 5, 8, '👀')).toEqual({
-      text: 'look 👀 later',
-      caret: 'look 👀'.length,
-    })
   })
 })
 

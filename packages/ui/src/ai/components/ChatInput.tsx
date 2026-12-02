@@ -287,8 +287,8 @@ export default function ChatInput({
   ref,
 }: ChatInputProps) {
   const [input, setInput] = useState(() => readDraft(conversationId))
-  // For the emoji menu, which offers what is typed just before the caret; null while text is
-  // selected.
+  // For the emoji and slash menus, which offer what is typed just before the caret; null while
+  // text is selected.
   const [caret, setCaret] = useState<number | null>(null)
   // Messages taken back together share the box, so one to forget can be on any line.
   const forgets = (value: string) => {
@@ -461,9 +461,9 @@ export default function ChatInput({
   const readCaret = (el: HTMLTextAreaElement) =>
     setCaret(el.selectionStart === el.selectionEnd ? el.selectionStart : null)
 
-  // Written to the box itself so the caret stays beside the emoji instead of jumping to the end
-  // when React applies the new value.
-  const putEmoji = (el: HTMLTextAreaElement, text: string, at: number) => {
+  // Written to the box itself so the caret stays beside what was put in instead of jumping to the
+  // end when React applies the new value.
+  const putText = (el: HTMLTextAreaElement, text: string, at: number) => {
     el.value = text
     el.setSelectionRange(at, at)
   }
@@ -479,7 +479,7 @@ export default function ChatInput({
     const composing = 'isComposing' in e.nativeEvent && e.nativeEvent.isComposing === true
     const emoji = composing ? null : closeShortcode(input, el.value, el.selectionStart)
     if (emoji) {
-      putEmoji(el, emoji.text, emoji.caret)
+      putText(el, emoji.text, emoji.caret)
     }
     readCaret(el)
     setInputAndPersist(el.value)
@@ -625,26 +625,24 @@ export default function ChatInput({
     )
   }
 
-  // A recalled command is being looked at, not typed, so it opens no menu.
+  const putChoice = (text: string, at: number) => {
+    const el = textareaRef.current
+    if (el) {
+      putText(el, text, at)
+      el.focus()
+    }
+    setCaret(at)
+    setInputAndPersist(text)
+  }
+  // A recalled command is being looked at, not typed, and a slash in a shell command starts a
+  // path, so neither opens a menu.
   const slashMenu = useSlashMenu(
     input,
-    composerHistory.recalled ? undefined : slash,
-    setInputAndPersist,
-  )
-  const emojiMenu = useEmojiMenu(
-    input,
     caret,
-    !composerHistory.recalled && !shellMode,
-    (text, at) => {
-      const el = textareaRef.current
-      if (el) {
-        putEmoji(el, text, at)
-        el.focus()
-      }
-      setCaret(at)
-      setInputAndPersist(text)
-    },
+    composerHistory.recalled || shellMode ? undefined : slash,
+    putChoice,
   )
+  const emojiMenu = useEmojiMenu(input, caret, !composerHistory.recalled && !shellMode, putChoice)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (shellMode && leavesShell(e, boxText)) {
@@ -763,14 +761,7 @@ export default function ChatInput({
 
           <div className="relative">
             {slash && slashMenu.open && (
-              <SlashMenu
-                label={slash.label}
-                menu={slashMenu}
-                onChoose={(name) => {
-                  slashMenu.choose(name)
-                  textareaRef.current?.focus()
-                }}
-              />
+              <SlashMenu label={slash.label} menu={slashMenu} onChoose={slashMenu.choose} />
             )}
             {emojiMenu.open ? (
               <EmojiMenu label={t.emoji} menu={emojiMenu} />

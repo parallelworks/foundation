@@ -277,6 +277,13 @@ export const SlashCommandTyped: StoryObj<SlashStoryArgs> = {
   args: { typed: '/recap', loading: false },
 }
 
+// A slash that starts a word after other text lists the commands too, and a pick replaces only
+// the name typed after it.
+export const SlashCommandAfterText: StoryObj<SlashStoryArgs> = {
+  ...SlashCommands,
+  args: { typed: 'Before you push, run /re', loading: false },
+}
+
 // Past the name, the menu gives way to what the command takes, which stays up
 // while its arguments are typed on the first line.
 export const SlashCommandArguments: StoryObj<SlashStoryArgs> = {
