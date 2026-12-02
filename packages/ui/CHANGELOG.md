@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.159.0](https://github.com/parallelworks/foundation/compare/ui-v0.158.0...ui-v0.159.0) (2026-12-02)
+
+
+### Features
+
+* **ui:** a list column's header can show a mark before its label ([#880](https://github.com/parallelworks/foundation/issues/880)) ([19fa0c0](https://github.com/parallelworks/foundation/commit/19fa0c0197decdd092c3fbe6f0c689cb2857a667))
+
 ## [0.158.0](https://github.com/parallelworks/foundation/compare/ui-v0.157.1...ui-v0.158.0) (2026-12-02)
 
 
