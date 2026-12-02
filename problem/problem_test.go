@@ -153,7 +153,7 @@ func TestWriteSendsProblemJSON(t *testing.T) {
 func TestHandlerServesEveryTypeURI(t *testing.T) {
 	h := problem.Handler(testRegistry)
 	uris := []string{"/problems/", problem.Validation.URI(), nameTaken.URI()}
-	for _, r := range problem.Rules {
+	for _, r := range append(problem.Rules, problem.Others...) {
 		uris = append(uris, r.URI())
 	}
 	for _, uri := range uris {
@@ -195,7 +195,7 @@ func TestSharedCatalogsCoverSharedCodes(t *testing.T) {
 	for _, c := range problem.StatusCodes {
 		params[string(c)] = nil
 	}
-	for _, typ := range append([]*problem.Type{problem.Validation}, problem.Rules...) {
+	for _, typ := range append(append([]*problem.Type{problem.Validation}, problem.Rules...), problem.Others...) {
 		params[string(typ.Code)] = typ.Params
 	}
 

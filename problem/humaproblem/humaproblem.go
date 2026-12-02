@@ -92,6 +92,8 @@ func NewError(status int, msg string, errs ...error) huma.StatusError {
 	var p *problem.Problem
 	if fields := FieldErrors(errs); status == http.StatusUnprocessableEntity && len(fields) > 0 {
 		p = problem.ValidationFailed(fields...)
+	} else if limit, ok := bodyLimit(status, msg); ok {
+		p = problem.ContentTooLarge.New("").With("size", byteSize(limit))
 	} else {
 		p = problem.Status(status, "")
 	}
@@ -323,4 +325,34 @@ func classify(msg string) classification {
 		}
 	}
 	return classification{rule: problem.Invalid}
+}
+
+// tooLarge is how huma reports a body over an operation's MaxBodyBytes.
+var tooLarge = regexp.MustCompile(`\blimit=(\d+) bytes\b`)
+
+// bodyLimit is the limit a 413 from huma names, if it names one.
+func bodyLimit(status int, msg string) (int64, bool) {
+	if status != http.StatusRequestEntityTooLarge {
+		return 0, false
+	}
+	m := tooLarge.FindStringSubmatch(msg)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	return n, err == nil && n > 0
+}
+
+// byteSize writes n bytes in the largest binary unit that holds it whole,
+// such as "5 MiB" or "1536 KiB", so the limit reads as it was set.
+func byteSize(n int64) string {
+	for _, u := range []struct {
+		size int64
+		name string
+	}{{1 << 30, "GiB"}, {1 << 20, "MiB"}, {1 << 10, "KiB"}} {
+		if n%u.size == 0 {
+			return strconv.FormatInt(n/u.size, 10) + " " + u.name
+		}
+	}
+	return strconv.FormatInt(n, 10) + " B"
 }

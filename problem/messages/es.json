@@ -22,5 +22,6 @@
   "invalid_choice": "Debe ser uno de estos valores: {allowed}.",
   "invalid_type": "Este valor es de un tipo incorrecto.",
   "unexpected_field": "Este campo no se admite.",
-  "duplicate_items": "Cada elemento debe ser único."
+  "duplicate_items": "Cada elemento debe ser único.",
+  "content_too_large": "Es demasiado grande. Puede ocupar como máximo {size}."
 }

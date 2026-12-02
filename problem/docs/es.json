@@ -56,5 +56,6 @@
   "invalid_choice": {"title": "Valor no permitido", "why": "El valor no es uno de los que permite el campo; params.allowed los enumera.", "fix": ["Usa uno de los valores de params.allowed."]},
   "invalid_type": {"title": "Tipo incorrecto", "why": "El valor tiene un tipo JSON incorrecto, como una cadena donde se espera un número.", "fix": ["Envía el valor con el tipo que indica la referencia de la API."]},
   "unexpected_field": {"title": "Campo desconocido", "why": "La solicitud tiene un campo que esta operación no conoce. Puede estar mal escrito o pertenecer a otra operación o versión de la API.", "fix": ["Comprueba cómo se escribe el campo.", "Quita los campos que la operación no documenta."]},
-  "duplicate_items": {"title": "Elementos duplicados", "why": "La lista contiene el mismo elemento más de una vez, y el campo exige que cada elemento sea único.", "fix": ["Quita los elementos repetidos."]}
+  "duplicate_items": {"title": "Elementos duplicados", "why": "La lista contiene el mismo elemento más de una vez, y el campo exige que cada elemento sea único.", "fix": ["Quita los elementos repetidos."]},
+  "content_too_large": {"title": "Contenido demasiado grande", "why": "El cuerpo de la solicitud supera lo que esta operación acepta, como un archivo por encima de su límite. params.size es lo máximo que admite.", "fix": ["Envía algo menor que params.size: reduce o comprime el archivo, o divide el contenido.", "Si el límite es demasiado bajo para tu caso, pregunta al administrador del servicio si se puede ampliar."]}
 }
