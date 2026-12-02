@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.158.0](https://github.com/parallelworks/foundation/compare/ui-v0.157.1...ui-v0.158.0) (2026-12-02)
+
+
+### Features
+
+* **ui:** NavigationProgress runs a thin bar along the top while the next page loads, and AppFrame takes navigating ([#878](https://github.com/parallelworks/foundation/issues/878)) ([9b83ca8](https://github.com/parallelworks/foundation/commit/9b83ca89d005619440af1e2f8c90418067e72e29))
+
 ## [0.157.1](https://github.com/parallelworks/foundation/compare/ui-v0.157.0...ui-v0.157.1) (2026-12-01)
 
 
