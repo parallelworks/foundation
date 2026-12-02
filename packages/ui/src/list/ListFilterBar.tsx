@@ -612,8 +612,8 @@ function OptionValuePicker({
   for (const option of loaded.options) {
     seen.set(option.value, option)
   }
-  const searchable = field.searchable ?? true
-  const long = Boolean(field.loadOptions) || (field.options?.length ?? 0) > 8
+  const searchable =
+    field.searchable ?? (Boolean(field.loadOptions) || (field.options?.length ?? 0) > 8)
   const needle = query.trim()
   const selected = filter.values
   // Keep chosen values available to untick, but let Enter take a match for the search.
@@ -696,7 +696,7 @@ function OptionValuePicker({
       {rows}
     </Menu.RadioGroup>
   )
-  if (searchable && long && !submenu) {
+  if (searchable && !submenu) {
     return (
       <SearchablePicker
         options={options}
@@ -975,6 +975,8 @@ export interface AddFilterMenuProps {
   trigger: ReactElement
   /** Where it opens against its trigger. */
   align?: 'start' | 'end'
+  /** Whether the field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 function FilterMenuField({ filters, field }: { filters: ListFilters; field: Field }) {
@@ -1047,11 +1049,17 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
 }
 
 /** Fields with their value pickers alongside, keeping a complete edit in the menu. */
-export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMenuProps) {
+export function AddFilterMenu({
+  filters,
+  trigger,
+  align = 'start',
+  searchableFields,
+}: AddFilterMenuProps) {
   const strings = useStrings()
   const t = strings.filters
   const matches = useQueryMatch()
   const [query, setQuery] = useState('')
+  const searchable = searchableFields ?? filters.fields.length > 8
   const needle = query.trim()
   const fields = needle ? filters.fields.filter((f) => matches(needle, f.label)) : filters.fields
   const showReset = filters.hasDefaults && !filters.isDefault
@@ -1072,14 +1080,20 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
           {t.addFilter}
         </div>
-        <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
-          <Menu.Input
-            placeholder={t.searchFields}
-            aria-label={t.searchFields}
-            className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
-          />
-        </div>
-        <Menu.List>{rows}</Menu.List>
+        {searchable ? (
+          <>
+            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
+              <Menu.Input
+                placeholder={t.searchFields}
+                aria-label={t.searchFields}
+                className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
+              />
+            </div>
+            <Menu.List>{rows}</Menu.List>
+          </>
+        ) : (
+          rows
+        )}
         {fields.length === 0 && (
           <div className="px-3 py-1.5 text-[13px] text-(--theme-muted-text-color)">
             {strings.dropdown.noOptionsFound}
@@ -1095,10 +1109,12 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
       </MenuPopup>
     </Menu.Root>
   )
-  return (
+  return searchable ? (
     <Menu.FilterProvider autoHighlight filter={null} value={query} onValueChange={setQuery}>
       {menu}
     </Menu.FilterProvider>
+  ) : (
+    menu
   )
 }
 
@@ -1325,6 +1341,8 @@ export interface ListFilterBarProps {
   /** On the row. With `end`, on the line it shares with the controls, which stays while no
    *  chip shows, so a margin set here keeps its space either way. */
   className?: string | undefined
+  /** Whether "+"'s field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 /** The chips that say what narrows a list, under its toolbar: one per filter, each editable in
@@ -1461,6 +1479,7 @@ function FilterRow({
   trailingReach = 0,
   label,
   className,
+  searchableFields,
 }: Omit<ListFilterBarProps, 'end'> & {
   /** How far the trailing slot reaches past the row's end, under controls beside the row's
    *  first line, so it ends flush with the edge they end at. */
@@ -1610,6 +1629,7 @@ function FilterRow({
   const addButton = (
     <AddFilterMenu
       filters={filters}
+      searchableFields={searchableFields}
       trigger={
         <button
           type="button"
