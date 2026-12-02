@@ -230,10 +230,12 @@ function IssuesDemo({
   link,
   width,
   fields = ISSUE_FIELDS,
+  searchableFields,
 }: {
   link: string
   width?: number
   fields?: FilterField<Issue>[]
+  searchableFields?: boolean
 }) {
   const [search, setSearch] = useState(() => new URLSearchParams(link))
   const store = useMemo(
@@ -261,7 +263,7 @@ function IssuesDemo({
         count={{ noun: 'issue', nounPlural: 'issues', filterActive: filters.count > 0 }}
         toolbar={
           <ListToolbar>
-            <ListFilterMenu filters={filters} />
+            <ListFilterMenu filters={filters} searchableFields={searchableFields} />
           </ListToolbar>
         }
         filterBar={
@@ -417,7 +419,33 @@ export const SearchValuesInMenu: StoryObj<IssuesArgs> = {
   render: (args) => <IssuesDemo link={args.link} />,
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
-    await userEvent.type(await screen.findByRole('searchbox', { name: 'Search options…' }), 'Priya')
+    await userEvent.type(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+      'Priya',
+    )
+  },
+}
+
+/** A searchable list's search box as it opens: empty, focused, saying what it searches. */
+export const SearchBoxInMenu: StoryObj<IssuesArgs> = {
+  args: { link: '' },
+  render: (args) => <IssuesDemo link={args.link} />,
+  play: async ({ canvasElement }) => {
+    await openFilterField(canvasElement, 'Assignee')
+    await expect(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+    ).toHaveFocus()
+  },
+}
+
+/** The field list searched, as a bar with `searchableFields` offers it. */
+export const SearchFieldsInMenu: StoryObj<IssuesArgs> = {
+  args: { link: '' },
+  render: (args) => <IssuesDemo link={args.link} searchableFields />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Filter' }))
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Filter by…' }), 'pri')
   },
 }
 
@@ -427,7 +455,7 @@ export const NoMatchingValuesInMenu: StoryObj<IssuesArgs> = {
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
     await userEvent.type(
-      await screen.findByRole('searchbox', { name: 'Search options…' }),
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
       'Nobody',
     )
     await expect(await screen.findByText('No options found')).toBeVisible()

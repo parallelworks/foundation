@@ -465,6 +465,8 @@ export interface UIStrings {
     addFilter: string
     /** Names the Filter menu's search over the fields. */
     searchFields: string
+    /** Names the search over one field's values, such as "Filter by assignee…". */
+    searchValues: (field: string) => string
     /** Names the chip row. */
     activeFilters: string
     /** The toolbar's Filter button, saying how many filters are on, since its dot is only seen. */
@@ -975,6 +977,7 @@ const DEFAULT_STRINGS: UIStrings = {
   filters: {
     addFilter: 'Filter',
     searchFields: 'Filter by…',
+    searchValues: (field) => `Filter by ${field.toLocaleLowerCase()}…`,
     activeFilters: 'Active filters',
     filterButton: (count) => (count > 0 ? `Filter, ${count} on` : 'Filter'),
     any: 'Any',
