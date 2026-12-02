@@ -135,6 +135,26 @@ describe('the filter row', () => {
     expect(screen.getByRole('menuitemcheckbox', { name: 'bob' })).toBeInTheDocument()
   })
 
+  it("shows a searchable dropdown's search as a field, focused on open, that its button clears", async () => {
+    render(<Harness searchable searchableFields storageKey="search-field" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByRole('searchbox', { name: 'Filter by…' })
+    expect(fields).toHaveAttribute('placeholder', 'Filter by…')
+    await waitFor(() => expect(fields).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }))
+    await waitFor(() => expect(fields).toHaveValue(''))
+    expect(fields).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'Status' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByRole('searchbox', { name: 'Search options…' })
+    expect(values).toHaveAttribute('placeholder', 'Search options…')
+    await waitFor(() => expect(values).toHaveFocus())
+  })
+
   it('searches a long list of people, Enter taking the first match, chosen ones kept listed', async () => {
     render(<Harness searchable />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))

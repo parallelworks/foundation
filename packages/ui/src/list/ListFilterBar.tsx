@@ -12,6 +12,7 @@ import { buttonClasses } from '../components/buttonClasses'
 import { Combobox, type ComboboxGroup, type ComboboxItem } from '../components/Combobox'
 import { Calendar } from '../components/DatePicker'
 import { Drawer } from '../components/Drawer'
+import { fieldBox } from '../components/fieldBox'
 import { Input } from '../components/Input'
 import {
   MenuCheckboxItem,
@@ -27,7 +28,7 @@ import { useLocale, useStrings } from '../components/Provider'
 import { useQueryMatch } from '../components/search'
 import { ToggleGroup, type ToggleGroupOption } from '../components/ToggleGroup'
 import { cx } from '../cx'
-import { AddIcon, CheckIcon, CloseIcon } from '../icons'
+import { AddIcon, CheckIcon, CloseIcon, SearchIcon } from '../icons'
 import {
   type ActiveFilter,
   DATE_PRESETS,
@@ -728,10 +729,10 @@ function OptionValuePicker({
       className="w-64 max-w-[min(28rem,var(--available-width))]"
       header={
         searchable ? (
-          <Menu.Input
-            placeholder={strings.list.searchOptions}
-            aria-label={strings.list.searchOptions}
-            className="w-full bg-transparent text-[13px] outline-none placeholder:text-(--theme-placeholder)"
+          <MenuSearchField
+            label={strings.list.searchOptions}
+            query={query}
+            onClear={() => setQuery('')}
           />
         ) : undefined
       }
@@ -1082,12 +1083,8 @@ export function AddFilterMenu({
         </div>
         {searchable ? (
           <>
-            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
-              <Menu.Input
-                placeholder={t.searchFields}
-                aria-label={t.searchFields}
-                className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
-              />
+            <div className="sticky top-0 z-[1] -mx-1 mb-1 bg-(--theme-app-bg) px-2 pt-0.5 pb-1.5">
+              <MenuSearchField label={t.searchFields} query={query} onClear={() => setQuery('')} />
             </div>
             <Menu.List>{rows}</Menu.List>
           </>
@@ -1768,4 +1765,47 @@ function orderedChips(filters: ListFilters): { filter: ActiveFilter; field: Fiel
   // A filter the toggles say alone has them as its control; it shows a chip only for what they
   // can't say, such as "is not".
   return out.filter(({ filter }) => !saidByToggles(filters, filter))
+}
+
+/** A searchable dropdown's search box, in the field style of the rest of the UI: a magnifier,
+ *  the placeholder saying what it searches, and a clear button once something is typed. */
+function MenuSearchField({
+  label,
+  query,
+  onClear,
+}: {
+  label: string
+  query: string
+  onClear: () => void
+}) {
+  const { common } = useStrings()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="relative flex items-center">
+      <SearchIcon
+        aria-hidden="true"
+        className="pointer-events-none absolute left-2 size-3 text-(--theme-muted-text-color)"
+      />
+      <Menu.Input
+        ref={input}
+        placeholder={label}
+        aria-label={label}
+        autoComplete="off"
+        className={cx(fieldBox({ size: 'sm' }), 'w-full pl-6', query && 'pr-7')}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label={common.clearSearch}
+          onClick={() => {
+            onClear()
+            input.current?.focus()
+          }}
+          className="absolute right-1 flex size-5 cursor-pointer items-center justify-center rounded text-(--theme-muted-text-color) hover:text-(--theme-app)"
+        >
+          <CloseIcon aria-hidden="true" className="size-3" />
+        </button>
+      )}
+    </div>
+  )
 }
