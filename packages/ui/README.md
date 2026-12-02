@@ -151,6 +151,7 @@ Each need has one component. Reach for it before styling markup by hand.
 | Another component's trigger that looks like a button                                                                   | `buttonClasses()`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | A link out of the app                                                                                                  | `ExternalLink`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Work under way                                                                                                         | `Loader`; `Skeleton` in a `LoadingRegion` for the shape of content still loading                                                                                                                                                                                                                                                                                                                                                                                        |
+| The next page loading                                                                                                  | `AppFrame`'s `navigating`; `NavigationProgress` outside the frame                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Nothing to show yet, or nothing matches                                                                                | `EmptyState`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | A page, card or section that couldn't show what it was asked for, such as a 404                                        | `ErrorPage`, its words chosen by the status                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | A list page's toolbar and its loading, error, empty and no-match states                                                | `ListToolbar` in `ListPage` with `total`, `matches`, `empty` and `noMatches` (from `./list`)                                                                                                                                                                                                                                                                                                                                                                            |
@@ -623,6 +624,15 @@ by hand. A pressed toggle
 
 `Loader` is the one spinner. Inside a button, or beside text that already
 says what is happening, use `<Loader inline decorative />`.
+
+`NavigationProgress` is the thin bar along the top while the next page loads.
+It shows once a load outlasts its `delay` (150ms), so a page already at hand
+doesn't flash it, grows fast and then slows without reaching the end, and runs
+to the end and fades when the load is done. It is hidden from assistive
+technology, since the page's title and route announcement say when the page
+arrives, and it stands still under reduced motion. `placement="window"` pins it
+to the top of the window; `"container"` to the top of the nearest positioned
+box. Inside `AppFrame`, pass `navigating` instead.
 
 ## Links
 
@@ -1555,6 +1565,11 @@ import '@parallelworks/ui/app-frame.css'
   <ProjectList />
 </AppFrame>
 ```
+
+`navigating` runs a `NavigationProgress` bar along the top of the content
+surface, over its header, while the next page loads: pass the router's loading
+state, such as whether it is still loading the next route's data. A frame
+without `navigating` holds no bar.
 
 `PageTools` can use `useAppFrame().isMobile` to show an `AppFrameToggle` on small
 screens. The drawer supplies its own close button, traps focus, closes on Escape

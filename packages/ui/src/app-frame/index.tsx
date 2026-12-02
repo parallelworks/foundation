@@ -17,6 +17,7 @@ import {
 } from 'react'
 import { AppLink, isPlainClick, type LinkTarget } from '../components/AppLink'
 import { collapsePanelClassName } from '../components/Disclosure'
+import { NavigationProgress } from '../components/NavigationProgress'
 import { Popover, useClosePopover } from '../components/Popover'
 import { Tooltip } from '../components/Tooltip'
 import { cx } from '../cx'
@@ -74,6 +75,9 @@ export interface AppFrameProps extends Omit<HTMLAttributes<HTMLDivElement>, 'chi
   header?: ReactNode
   /** Optional notice above both navigation and content. */
   banner?: ReactNode
+  /** Whether the next page is loading, such as while the router loads a route's data. A thin
+   *  bar runs along the top of the content once a load outlasts a moment (NavigationProgress). */
+  navigating?: boolean | undefined
   expanded?: boolean
   defaultExpanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
@@ -130,6 +134,7 @@ export function AppFrame({
   footer,
   header,
   banner,
+  navigating,
   expanded: controlledExpanded,
   defaultExpanded = true,
   onExpandedChange,
@@ -361,6 +366,11 @@ export function AppFrame({
           )}
           <div className="pw-frame-surface-wrap">
             <div className="pw-frame-surface">
+              {navigating !== undefined && (
+                <div className="pw-frame-progress">
+                  <NavigationProgress active={navigating} placement="container" />
+                </div>
+              )}
               {header && <div className="pw-frame-header">{header}</div>}
               <main id={mainId} tabIndex={-1} className={cx('pw-frame-main', mainClassName)}>
                 {children}

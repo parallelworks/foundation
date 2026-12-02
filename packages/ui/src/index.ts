@@ -238,6 +238,10 @@ export {
   ModalTitle,
   modalPanelClassName,
 } from './components/Modal'
+export {
+  NavigationProgress,
+  type NavigationProgressProps,
+} from './components/NavigationProgress'
 export { NumberInput, type NumberInputProps } from './components/NumberInput'
 export { OneTimeCodeInput, type OneTimeCodeInputProps } from './components/OneTimeCodeInput'
 export { Overview, type OverviewProps } from './components/Overview'

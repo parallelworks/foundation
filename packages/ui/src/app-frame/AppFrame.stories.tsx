@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { type ReactNode, useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ContextMenuProvider, useOpenMenu } from '../components/ContextMenu'
 import { Modal } from '../components/Modal'
 import { SearchInput } from '../components/SearchInput'
@@ -49,12 +49,26 @@ function Header() {
     </header>
   )
 }
-function Demo(args: AppFrameProps) {
+/** `loadMs` makes each page take that long to load, with `navigating` set meanwhile. */
+function Demo({ loadMs, ...args }: AppFrameProps & { loadMs?: number }) {
   const [active, setActive] = useState('Projects')
   const [pinned, setPinned] = useState(['Climate research', 'Materials lab'])
+  const [loading, setLoading] = useState(false)
+  const go = (label: string) => {
+    if (loadMs === undefined) {
+      setActive(label)
+      return
+    }
+    setLoading(true)
+    setTimeout(() => {
+      setActive(label)
+      setLoading(false)
+    }, loadMs)
+  }
   return (
     <AppFrame
       {...args}
+      navigating={loadMs === undefined ? args.navigating : loading}
       navigationKey={active}
       brand={
         args.brand ??
@@ -78,7 +92,7 @@ function Demo(args: AppFrameProps) {
               label={label}
               icon={<Icon />}
               selected={active === label}
-              onClick={() => setActive(label)}
+              onClick={() => go(label)}
             />
           ))}
           <AppFrameNavGroup
@@ -93,7 +107,7 @@ function Demo(args: AppFrameProps) {
                 label={label}
                 icon={<ListViewIcon />}
                 selected={active === label}
-                onClick={() => setActive(label)}
+                onClick={() => go(label)}
                 action={
                   <button
                     type="button"
@@ -175,6 +189,7 @@ const meta = {
     className: { control: 'text' },
     style: { control: 'object' },
     banner: { control: 'text' },
+    navigating: { control: 'boolean' },
     brand: { control: false },
     navigation: { control: false },
     header: { control: false },
@@ -635,6 +650,17 @@ export const ShortSidebar: Story = {
   args: { ...NarrowLabels.args, style: { height: 200 } },
 }
 export const FullBleed: Story = { args: { fullBleed: true } }
+/** While the next page loads, `navigating` runs a thin bar along the top of the content, over
+ *  the header. Here each page in the navigation takes 1.5 seconds to load. */
+export const Navigating: Story = {
+  render: (args) => <Demo {...args} loadMs={1500} />,
+  play: async ({ canvasElement }) => {
+    const bar = () => canvasElement.querySelector('.pw-frame-surface [data-navigation-progress]')
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Settings' }))
+    await waitFor(() => expect(bar()).not.toBeNull())
+    await waitFor(() => expect(bar()).toBeNull(), { timeout: 4000 })
+  },
+}
 export const FixedWidth: Story = { args: { resizable: false } }
 export const ControlledResize: Story = {
   render: (args) => {

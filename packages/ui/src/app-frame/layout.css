@@ -153,6 +153,14 @@
   .pw-frame-banner {
     flex-shrink: 0;
   }
+  /* The navigation bar's anchor: it runs along the surface's top edge, over the header, and
+   * takes no room, so the page doesn't shift as it comes and goes. */
+  .pw-frame-progress {
+    position: relative;
+    z-index: var(--layer-header, 20);
+    flex-shrink: 0;
+    height: 0;
+  }
   .pw-frame-main {
     flex: 1;
     min-width: 0;

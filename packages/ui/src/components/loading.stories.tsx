@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ListSkeleton } from '../list/ListTable'
+import { Button } from './Button'
 import { Loader, type LoaderProps } from './Loader'
+import { NavigationProgress, type NavigationProgressProps } from './NavigationProgress'
 import { RefreshButton, type RefreshButtonProps } from './RefreshButton'
 import { LoadingRegion, Skeleton } from './Skeleton'
 
@@ -205,4 +208,78 @@ export const RefreshBusy: StoryObj = {
       <RefreshButton refreshing onRefresh={() => {}} />
     </div>
   ),
+}
+
+/** A page in a panel, the bar running along its top edge while the next one loads. */
+function NavigationDemo({
+  loading,
+  ...props
+}: Omit<NavigationProgressProps, 'active'> & { loading: boolean }) {
+  return (
+    // Positioned, so `placement="container"` runs the bar along its top. Sizes are inline: the
+    // package's stylesheet doesn't scan stories.
+    <div
+      className="relative overflow-hidden rounded-xl border border-(--theme-border) bg-(--theme-app-bg)"
+      style={{ maxWidth: 640 }}
+    >
+      <NavigationProgress {...props} active={loading} placement="container" />
+      <div className="flex flex-col gap-2 p-6 text-sm">
+        <span className="text-base font-semibold">Clusters</span>
+        <span className="theme-muted-text">4 clusters in this workspace</span>
+      </div>
+    </div>
+  )
+}
+
+/** While the next page loads: a thin bar in the theme's accent along the top, which grows fast
+ *  at first and then barely moves, so a slow load still looks under way. It shows only once a
+ *  load outlasts `delay`, finishes to the end when the load is done, and fades. It is hidden
+ *  from assistive technology, and stands still under reduced motion. */
+export const NavigationProgressRunning: StoryObj<Omit<NavigationProgressProps, 'active'>> = {
+  name: 'Navigation progress',
+  args: { delay: 0 },
+  argTypes: { delay: { control: { type: 'range', min: 0, max: 1000, step: 50 } } },
+  render: (args) => <NavigationDemo {...args} loading />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-navigation-progress="run"]')).not.toBeNull(),
+    )
+  },
+}
+
+/** Load the next page, here for `loadMs`: the bar comes once the load outlasts `delay`, and
+ *  leaves when it's done. A load shorter than `delay` shows nothing. */
+export const NavigationProgressLoads: StoryObj<
+  Omit<NavigationProgressProps, 'active'> & { loadMs: number }
+> = {
+  name: 'Navigation progress, loading a page',
+  args: { delay: 150, loadMs: 1500 },
+  argTypes: {
+    delay: { control: { type: 'range', min: 0, max: 1000, step: 50 } },
+    loadMs: { control: { type: 'range', min: 0, max: 5000, step: 100 } },
+  },
+  render: function Render({ loadMs, ...args }) {
+    const [loading, setLoading] = useState(false)
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <Button
+          variant="outline"
+          disabled={loading}
+          onClick={() => {
+            setLoading(true)
+            setTimeout(() => setLoading(false), loadMs)
+          }}
+        >
+          Load the next page
+        </Button>
+        <NavigationDemo {...args} loading={loading} />
+      </div>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const bar = () => canvasElement.querySelector('[data-navigation-progress]')
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Load the next page' }))
+    await waitFor(() => expect(bar()).not.toBeNull())
+    await waitFor(() => expect(bar()).toBeNull(), { timeout: 4000 })
+  },
 }
