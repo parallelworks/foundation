@@ -17,6 +17,7 @@ import { useElapsed } from '../../components/relativeTime'
 import { cx } from '../../cx'
 import { formatDuration } from '../../format'
 import { CheckIcon, ClockIcon } from '../../icons'
+import { prefersReducedMotion } from '../../reducedMotion'
 import { useChat, useChatStream } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
 import { ReaderHoldContext } from '../core/readerHold'
@@ -34,6 +35,8 @@ import { Reasoning, ReasoningBody } from './Reasoning'
 // How long after a click or key press inside the thread its growth counts as
 // the reader's own.
 const READER_GROWTH_MS = 600
+
+const GLIDE_MS = 300
 
 const NO_MESSAGES: Message[] = []
 
@@ -405,10 +408,28 @@ export default function ChatMessageList({
   const [conversations, setConversations] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new memory for each, not read from them
   const memory = useMemo(() => createRowMemory(), [expandAll, conversations])
-  const windowRef = useRef({ messages, indexOf, start, end, whole, editingMessageId, textIndex })
+  const windowRef = useRef({
+    messages,
+    indexOf,
+    start,
+    end,
+    endStart,
+    whole,
+    editingMessageId,
+    textIndex,
+  })
   const startRef = useRef({ onReachStart, loadingStart })
   useLayoutEffect(() => {
-    windowRef.current = { messages, indexOf, start, end, whole, editingMessageId, textIndex }
+    windowRef.current = {
+      messages,
+      indexOf,
+      start,
+      end,
+      endStart,
+      whole,
+      editingMessageId,
+      textIndex,
+    }
     startRef.current = { onReachStart, loadingStart }
   })
   // The first message the list last asked for the messages before.
@@ -455,6 +476,8 @@ export default function ChatMessageList({
   const jumpedRef = useRef(false)
   // A message reveal is drawing, and what to call once it shows.
   const revealRef = useRef<{ id: string; done: () => void } | null>(null)
+  // The glide to a pinned prompt under way, which the reader's own scroll or another jump stops.
+  const glideRef = useRef<AbortController | null>(null)
 
   // Draws the turns beyond either edge of the window once the reader is
   // within DRAW_SCREENS of it, or the window doesn't fill the view, and lets
@@ -594,6 +617,7 @@ export default function ChatMessageList({
 
   // Assigned, not animated: smooth scroll is throttled to nothing in a hidden tab.
   const jumpToLatest = useCallback(() => {
+    glideRef.current?.abort()
     const el = containerRef.current
     if (el) {
       el.scrollTop = el.scrollHeight
@@ -601,8 +625,12 @@ export default function ChatMessageList({
       isNearBottomRef.current = true
       setPinned(true)
     }
-    // A window that had let go of the end draws it, and goes to it once drawn.
-    jumpedRef.current = windowRef.current.end < windowRef.current.messages.length
+    // A window that moves to the end goes to it once drawn, and takes the
+    // position as its own: as the turns above go, the view would be carried
+    // back to where the reader was, or moved in a way read as the reader
+    // scrolling up, and the list would stop following the end.
+    const { messages: all, start: first, end: last, whole: every } = windowRef.current
+    jumpedRef.current = !every && (last < all.length || first !== windowRef.current.endStart)
     setFrom(null)
     setTo(null)
   }, [])
@@ -610,6 +638,7 @@ export default function ChatMessageList({
   const reveal = useCallback(
     (id: string) =>
       new Promise<void>((resolve) => {
+        glideRef.current?.abort()
         const { messages: all, indexOf: at, start: first, end: last } = windowRef.current
         const i = at.get(id)
         if (i === undefined || (i >= first && i < last)) {
@@ -754,8 +783,36 @@ export default function ChatMessageList({
     }
     isNearBottomRef.current = false
     setPinned(false)
-    const top = el.scrollTop + row.getBoundingClientRect().top - el.getBoundingClientRect().top
-    el.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    glideRef.current?.abort()
+    const left = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top
+    if (prefersReducedMotion()) {
+      el.scrollTop += left()
+    } else {
+      // Aimed at the prompt each frame, not at where it was: the turns drawn
+      // above on the way move it down, and a smooth scroll to an offset would
+      // go on into them.
+      const glide = new AbortController()
+      glideRef.current = glide
+      for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        el.addEventListener(type, () => glide.abort(), { passive: true, signal: glide.signal })
+      }
+      const from = left()
+      const began = performance.now()
+      const step = () => {
+        if (glide.signal.aborted || !row.isConnected) {
+          glide.abort()
+          return
+        }
+        const t = Math.min(1, (performance.now() - began) / GLIDE_MS)
+        el.scrollTop += left() - from * (1 - t) ** 3
+        if (t < 1) {
+          requestAnimationFrame(step)
+        } else {
+          glide.abort()
+        }
+      }
+      requestAnimationFrame(step)
+    }
     // The pin goes once its prompt shows, so focus moves to the prompt rather than to the page.
     row.focus({ preventScroll: true })
   }, [anchor, reveal])
@@ -1327,10 +1384,6 @@ function PinnedPrompt({
       </div>
     </div>
   )
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 function QueueAction({

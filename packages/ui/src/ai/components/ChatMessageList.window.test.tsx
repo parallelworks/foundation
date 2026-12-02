@@ -144,6 +144,41 @@ function scrollTo(log: HTMLElement, top: number) {
   fireEvent.scroll(log)
 }
 
+/** Lays the list out from where it is scrolled, holding its height until `measure`, as the floor
+ *  under the rows holds it until they are next measured. A browser that anchors its scroll keeps
+ *  the first row in view where it is as rows above it come and go. */
+function holdHeight(log: HTMLElement, anchors: boolean) {
+  const rows = () => [...(log.querySelector('[data-transcript]')?.children ?? [])]
+  const offset = (row: Element) => rows().indexOf(row) * ROW
+  let held = rows().length * ROW
+  let at = log.scrollTop
+  let anchor: { row: Element; top: number } | null = null
+  const height = () => Math.max(rows().length * ROW, held)
+  const place = (y: number) => {
+    at = Math.max(0, Math.min(y, height() - VIEW))
+    const row = rows().find((r) => offset(r) + ROW > at)
+    anchor = anchors && row ? { row, top: offset(row) - at } : null
+    return at
+  }
+  place(at)
+  Object.defineProperty(log, 'scrollHeight', { configurable: true, get: height })
+  Object.defineProperty(log, 'scrollTop', {
+    configurable: true,
+    get: () => place(anchor?.row.isConnected ? offset(anchor.row) - anchor.top : at),
+    set: place,
+  })
+  return {
+    // The list takes the rows' height; a browser reports the position only when that moves it.
+    measure: () => {
+      const before = at
+      held = 0
+      if (log.scrollTop !== before) {
+        fireEvent.scroll(log)
+      }
+    },
+  }
+}
+
 describe('ChatMessageList in a long conversation', () => {
   it('draws only its end, from the prompt of the turn it reaches into', () => {
     renderList(turns(1, 10))
@@ -230,7 +265,10 @@ describe('ChatMessageList in a long conversation', () => {
 })
 
 describe('ChatMessageList scrolled through a long conversation', () => {
-  afterEach(() => document.getSelection()?.removeAllRanges())
+  afterEach(() => {
+    document.getSelection()?.removeAllRanges()
+    vi.useRealTimers()
+  })
 
   // Read up from the end to the turns two batches back: u22 to a30, with u28,
   // where the reader started, at the top of the view.
@@ -305,6 +343,35 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     expect(drawnIds()).toEqual([...turns(26, 31).map((m) => m.id), 'streaming'])
     expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
     expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['keeps the rows in view in place', true],
+    ['leaves the position where it is', false],
+  ])(
+    'follows the end after a jump from a few screens above it, where the browser %s as rows above go',
+    (_, anchors) => {
+      const { log, ref } = renderList(turns(1, 30))
+      readUp(log)
+      const layout = holdHeight(log, anchors)
+
+      act(() => ref.current?.jumpToLatest())
+      fireEvent.scroll(log)
+      layout.measure()
+
+      expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
+      expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
+    },
+  )
+
+  it('keeps the row in view as a page loads above a list drawn whole, after Jump to latest', () => {
+    const { log, ref, rerender } = renderList(turns(1, 30), { whole: true })
+    act(() => ref.current?.jumpToLatest())
+    scrollWithin(log, 0)
+
+    rerender(turns(1, 30), { whole: true, loadingStart: true })
+
+    expect(rowOf('u1').getBoundingClientRect().top).toBe(0)
   })
 
   it('takes the foot of what it draws for the latest only once that is the end', () => {
@@ -450,6 +517,27 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     scrollWithin(log, 15 * ROW)
 
     expect(drawnIds()[0]).toBe('u22')
+  })
+
+  it('glides to a pinned prompt, drawing the turns above it on the way without carrying it off', async () => {
+    const { log } = renderList(turns(1, 30), { pinPrompt: true })
+    readUp(log)
+    // Two screens of a taller view reach below u25, so the list draws the turns above on the way to it.
+    Object.defineProperty(log, 'clientHeight', { configurable: true, value: VIEW + 100 })
+    // In a25, with its prompt just above the view.
+    scrollWithin(log, 7 * ROW + 50)
+    const pin = await screen.findByRole('button', { name: 'Go to message: Question 25' })
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+
+    fireEvent.click(pin)
+    // A browser tells the list of each frame's scroll.
+    for (let i = 0; i < 30; i++) {
+      act(() => vi.advanceTimersToNextFrame())
+      fireEvent.scroll(log)
+    }
+
+    expect(drawnIds()[0]).toBe('u19')
+    expect(rowOf('u25').getBoundingClientRect().top).toBe(0)
   })
 })
 
