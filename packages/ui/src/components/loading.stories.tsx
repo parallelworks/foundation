@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ListSkeleton } from '../list/ListTable'
 import { Button } from './Button'
@@ -210,9 +210,11 @@ export const RefreshBusy: StoryObj = {
   ),
 }
 
-/** A page in a panel, the bar running along its top edge while the next one loads. */
+/** A page in a panel, the bar running along its top edge while the next one loads, or along
+ *  the top of the window with `placement="window"`. */
 function NavigationDemo({
   loading,
+  placement = 'container',
   ...props
 }: Omit<NavigationProgressProps, 'active'> & { loading: boolean }) {
   return (
@@ -222,7 +224,7 @@ function NavigationDemo({
       className="relative overflow-hidden rounded-xl border border-(--theme-border) bg-(--theme-app-bg)"
       style={{ maxWidth: 640 }}
     >
-      <NavigationProgress {...props} active={loading} placement="container" />
+      <NavigationProgress {...props} active={loading} placement={placement} />
       <div className="flex flex-col gap-2 p-6 text-sm">
         <span className="text-base font-semibold">Clusters</span>
         <span className="theme-muted-text">4 clusters in this workspace</span>
@@ -237,12 +239,29 @@ function NavigationDemo({
  *  from assistive technology, and stands still under reduced motion. */
 export const NavigationProgressRunning: StoryObj<Omit<NavigationProgressProps, 'active'>> = {
   name: 'Navigation progress',
-  args: { delay: 0 },
-  argTypes: { delay: { control: { type: 'range', min: 0, max: 1000, step: 50 } } },
+  args: { delay: 0, placement: 'container' },
+  argTypes: {
+    delay: { control: { type: 'range', min: 0, max: 1000, step: 50 } },
+    placement: { control: 'inline-radio', options: ['container', 'window'] },
+  },
   render: (args) => <NavigationDemo {...args} loading />,
   play: async ({ canvasElement }) => {
     await waitFor(() =>
       expect(canvasElement.querySelector('[data-navigation-progress="run"]')).not.toBeNull(),
+    )
+  },
+}
+
+/** `placement="window"` pins the bar along the top of the window, over whatever is there, for
+ *  an app without a frame to hold it. */
+export const NavigationProgressInTheWindow: StoryObj<Omit<NavigationProgressProps, 'active'>> = {
+  ...NavigationProgressRunning,
+  name: 'Navigation progress, in the window',
+  args: { delay: 0, placement: 'window' },
+  parameters: { layout: 'fullscreen' },
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(canvasElement.querySelector('[data-navigation-progress="run"]')).toHaveClass('fixed'),
     )
   },
 }
@@ -253,13 +272,16 @@ export const NavigationProgressLoads: StoryObj<
   Omit<NavigationProgressProps, 'active'> & { loadMs: number }
 > = {
   name: 'Navigation progress, loading a page',
-  args: { delay: 150, loadMs: 1500 },
+  args: { delay: 150, loadMs: 1500, placement: 'container' },
   argTypes: {
     delay: { control: { type: 'range', min: 0, max: 1000, step: 50 } },
     loadMs: { control: { type: 'range', min: 0, max: 5000, step: 100 } },
+    placement: { control: 'inline-radio', options: ['container', 'window'] },
   },
   render: function Render({ loadMs, ...args }) {
     const [loading, setLoading] = useState(false)
+    const load = useRef<ReturnType<typeof setTimeout>>(undefined)
+    useEffect(() => () => clearTimeout(load.current), [])
     return (
       <div className="flex flex-col items-start gap-4">
         <Button
@@ -267,7 +289,7 @@ export const NavigationProgressLoads: StoryObj<
           disabled={loading}
           onClick={() => {
             setLoading(true)
-            setTimeout(() => setLoading(false), loadMs)
+            load.current = setTimeout(() => setLoading(false), loadMs)
           }}
         >
           Load the next page

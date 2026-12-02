@@ -154,10 +154,11 @@
     flex-shrink: 0;
   }
   /* The navigation bar's anchor: it runs along the surface's top edge, over the header, and
-   * takes no room, so the page doesn't shift as it comes and goes. */
+   * takes no room, so the page doesn't shift as it comes and goes. A step above the header's
+   * layer, so a page header that sticks at that layer, later in the page, doesn't cover it. */
   .pw-frame-progress {
     position: relative;
-    z-index: var(--layer-header, 20);
+    z-index: calc(var(--layer-header, 20) + 1);
     flex-shrink: 0;
     height: 0;
   }

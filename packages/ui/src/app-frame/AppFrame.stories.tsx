@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ContextMenuProvider, useOpenMenu } from '../components/ContextMenu'
 import { Modal } from '../components/Modal'
@@ -54,13 +54,17 @@ function Demo({ loadMs, ...args }: AppFrameProps & { loadMs?: number }) {
   const [active, setActive] = useState('Projects')
   const [pinned, setPinned] = useState(['Climate research', 'Materials lab'])
   const [loading, setLoading] = useState(false)
+  // The page on its way: a later choice replaces it, as a router drops a navigation it overtakes.
+  const load = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(load.current), [])
   const go = (label: string) => {
     if (loadMs === undefined) {
       setActive(label)
       return
     }
+    clearTimeout(load.current)
     setLoading(true)
-    setTimeout(() => {
+    load.current = setTimeout(() => {
       setActive(label)
       setLoading(false)
     }, loadMs)

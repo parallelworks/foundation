@@ -89,8 +89,10 @@ export function NavigationProgress({
     <div
       aria-hidden="true"
       data-navigation-progress={phase}
+      // A step above the page header's layer: a header that sticks to the top at that layer and
+      // comes later in the page would otherwise draw over the bar.
       className={cx(
-        'pointer-events-none inset-x-0 top-0 z-(--layer-header) h-0.75',
+        'pointer-events-none inset-x-0 top-0 z-[calc(var(--layer-header)+1)] h-0.75',
         placement === 'window' ? 'fixed' : 'absolute',
         className,
       )}

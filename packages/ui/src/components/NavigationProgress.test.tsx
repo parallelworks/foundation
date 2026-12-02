@@ -81,10 +81,10 @@ describe('NavigationProgress', () => {
     expect(bar(container)).toBeNull()
   })
 
-  it('pins to the window, or to the top of its container', () => {
+  it('pins to the window, or to the top of its container, above a sticky page header', () => {
     const { container, rerender } = render(<NavigationProgress active delay={0} />)
     wait(1)
-    expect(bar(container)).toHaveClass('fixed')
+    expect(bar(container)).toHaveClass('fixed', 'z-[calc(var(--layer-header)+1)]')
     rerender(<NavigationProgress active delay={0} placement="container" />)
     expect(bar(container)).toHaveClass('absolute')
   })
