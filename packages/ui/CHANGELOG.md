@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.157.1](https://github.com/parallelworks/foundation/compare/ui-v0.157.0...ui-v0.157.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **ui:** a code block in a reply keeps its colors and its place at the end when the reply finishes ([#875](https://github.com/parallelworks/foundation/issues/875)) ([0c106af](https://github.com/parallelworks/foundation/commit/0c106afe54c385831919b243a191ee9d8f17d1c1))
+
+## [0.157.0](https://github.com/parallelworks/foundation/compare/ui-v0.156.1...ui-v0.157.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** find can read out of sight only what a long session's stored text says may match, and past 1,000 matches keeps those near the reader ([#874](https://github.com/parallelworks/foundation/issues/874)) ([451b1e8](https://github.com/parallelworks/foundation/commit/451b1e83a799274bb8df609b8a64e7385ba468b9))
+
+
+### Bug Fixes
+
+* **ui:** comments in code blocks are drawn in italics, as the code theme sets them ([#872](https://github.com/parallelworks/foundation/issues/872)) ([e138845](https://github.com/parallelworks/foundation/commit/e1388455c22cc96a48edcd4b7d089f14af7e0a14))
+
+## [0.156.1](https://github.com/parallelworks/foundation/compare/ui-v0.156.0...ui-v0.156.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** a code block streaming into an answer draws again only the line still arriving ([#870](https://github.com/parallelworks/foundation/issues/870)) ([4827a82](https://github.com/parallelworks/foundation/commit/4827a82394b89e6b0767ac6888f4c984ab3d0f0d))
+
+## [0.156.0](https://github.com/parallelworks/foundation/compare/ui-v0.155.2...ui-v0.156.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a page header action marked primary stays in the bar when the others move into its menu ([#866](https://github.com/parallelworks/foundation/issues/866)) ([7bd95b2](https://github.com/parallelworks/foundation/commit/7bd95b2758c59cac4b9db593005f4583957c9f05))
+
+
+### Performance Improvements
+
+* **ui:** a turn of hundreds of tool calls opens and scrolls without drawing all of it at once ([#869](https://github.com/parallelworks/foundation/issues/869)) ([f13528f](https://github.com/parallelworks/foundation/commit/f13528f2f87f9a5aae8f2242bd6f2b03ea3ce8ed))
+
+## [0.155.2](https://github.com/parallelworks/foundation/compare/ui-v0.155.1...ui-v0.155.2) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a long session waits for a pause in typing, reads again only what changed, and looks back past history whose matches are folded away ([#864](https://github.com/parallelworks/foundation/issues/864)) ([8541131](https://github.com/parallelworks/foundation/commit/8541131790494a3b428cd81160fd824884a1001f))
+
+## [0.155.1](https://github.com/parallelworks/foundation/compare/ui-v0.155.0...ui-v0.155.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a transcript no longer highlights the code in the messages it reads out of sight ([#862](https://github.com/parallelworks/foundation/issues/862)) ([91bcacc](https://github.com/parallelworks/foundation/commit/91bcacc134ac8a9962654a5ce39e48568e79b1ad))
+
+## [0.155.0](https://github.com/parallelworks/foundation/compare/ui-v0.154.0...ui-v0.155.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a session view can open a long conversation from its end and load what came before as the reader needs it ([#860](https://github.com/parallelworks/foundation/issues/860)) ([b264422](https://github.com/parallelworks/foundation/commit/b264422b1cdd78c992e50546818680fab9f1f5e5))
+
 ## [0.154.0](https://github.com/parallelworks/foundation/compare/ui-v0.153.0...ui-v0.154.0) (2026-11-25)
 
 

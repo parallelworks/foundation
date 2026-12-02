@@ -139,6 +139,10 @@ export type PageHeaderActionProps = Target & {
   /** Busy with what it started, such as a run starting: a spinner takes the
    *  icon's place, and it keeps focus but can't be pressed again until done. */
   loading?: boolean | undefined
+  /** The page's main command, such as an edit page's Save: when the bar runs
+   *  out of room it stays in the bar while the others move into the "…" menu.
+   *  It looks as the others do. Mark one action at most. */
+  primary?: boolean | undefined
 }
 
 /**
@@ -159,6 +163,7 @@ export function PageHeaderAction({
   destructive = false,
   pressed,
   loading = false,
+  primary = false,
   ...target
 }: PageHeaderActionProps) {
   const link = variant === 'link' && !iconOnly
@@ -171,6 +176,7 @@ export function PageHeaderAction({
   const icon = loading ? <Loader inline decorative size="1em" /> : <Icon />
   return (
     <Fitted
+      primary={primary}
       entry={menuRow({
         label: ariaLabel ?? label,
         icon,
@@ -238,7 +244,15 @@ function menuRow({
  * the bar runs out of room: it registers its menu row, and hides while it has
  * moved. Anywhere else, such as among the title actions, it is the action alone.
  */
-function Fitted({ entry, children }: { entry: MenuEntry; children: ReactNode }) {
+function Fitted({
+  entry,
+  primary = false,
+  children,
+}: {
+  entry: MenuEntry
+  primary?: boolean | undefined
+  children: ReactNode
+}) {
   const fit = use(HeaderActionsFitContext)
   const id = useId()
   useLayoutEffect(() => {
@@ -255,7 +269,12 @@ function Fitted({ entry, children }: { entry: MenuEntry; children: ReactNode }) 
   }
   // `contents` leaves the action the bar's flex item; the bar measures it through this.
   return (
-    <span data-header-action={id} hidden={moved} className={moved ? undefined : 'contents'}>
+    <span
+      data-header-action={id}
+      data-header-primary={primary ? '' : undefined}
+      hidden={moved}
+      className={moved ? undefined : 'contents'}
+    >
       {children}
     </span>
   )

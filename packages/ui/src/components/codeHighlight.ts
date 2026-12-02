@@ -6,34 +6,43 @@ import { code as plugin } from '@streamdown/code'
 import type { BundledLanguage } from 'shiki'
 import { CODE_THEMES } from './codeTheme'
 
+/** A token's text and the CSS properties it is drawn with. */
 export interface CodeToken {
   content: string
   color?: string
   fontStyle?: 'italic'
+  fontWeight?: 'bold'
+  textDecoration?: string
 }
 
 interface ShikiToken {
   content: string
   color?: string
-  fontStyle?: number
   htmlStyle?: Record<string, string>
 }
 
-// Shiki's FontStyle flag for italic; the theme sets no other style.
-const ITALIC = 1
+// With two themes, shiki writes a token's font styles only as each theme's
+// variables, for the page's CSS to apply, and `inherit` where a theme sets none.
+const lightStyle = (token: ShikiToken, property: string) => {
+  const value = token.htmlStyle?.[`--shiki-light-${property}`]
+  return value && value !== 'inherit' ? value : undefined
+}
 
-function toLines(tokens: ShikiToken[][]): CodeToken[][] {
+export function toLines(tokens: ShikiToken[][]): CodeToken[][] {
   return tokens.map((line) =>
     line.map((token) => {
-      // Both registrations hold the same --theme-code-* variables, so the light
-      // color is the color in either mode.
+      // Both registrations hold the same --theme-code-* variables and styles, so
+      // the light color and style are the code's in either mode.
       const color = token.htmlStyle?.['color'] ?? token.color
-      const italic =
-        token.htmlStyle?.['font-style'] === 'italic' || ((token.fontStyle ?? 0) & ITALIC) === ITALIC
+      const fontStyle = lightStyle(token, 'font-style')
+      const fontWeight = lightStyle(token, 'font-weight')
+      const textDecoration = lightStyle(token, 'text-decoration')
       return {
         content: token.content,
         ...(color ? { color } : {}),
-        ...(italic ? { fontStyle: 'italic' as const } : {}),
+        ...(fontStyle === 'italic' ? { fontStyle } : {}),
+        ...(fontWeight === 'bold' ? { fontWeight } : {}),
+        ...(textDecoration ? { textDecoration } : {}),
       }
     }),
   )

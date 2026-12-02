@@ -1,5 +1,7 @@
+import { dequal } from 'dequal'
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -9,6 +11,7 @@ import {
 } from 'react'
 import { cx } from '../cx'
 import { DownloadIcon } from '../icons'
+import { CodeLine } from './CodeLine'
 import { CopyButton } from './CopyButton'
 import type { CodeToken } from './codeHighlight'
 import { IconButton } from './IconButton'
@@ -58,6 +61,22 @@ interface Highlighted {
   lines: CodeToken[][]
 }
 
+// A line is drawn again only when its text or tokens change, so a block that
+// streams in redraws the line still arriving, not every line above it.
+const Line = memo(CodeLine)
+
+// Every result comes back as new rows; one that reads as the row before keeps
+// that row, so its line isn't drawn again.
+function keepRows(before: CodeToken[][] | undefined, lines: CodeToken[][]) {
+  if (!before) {
+    return lines
+  }
+  return lines.map((row, i) => {
+    const old = before[i]
+    return old && dequal(old, row) ? old : row
+  })
+}
+
 // The highlighter loads with the first block that renders, never with the page.
 function useHighlighted(source: string, language: string, streaming: boolean) {
   const [state, setState] = useState<Highlighted | null>(null)
@@ -70,11 +89,15 @@ function useHighlighted(source: string, language: string, streaming: boolean) {
     const accept = (lines: CodeToken[][]) => {
       const now = latest.current
       if (mounted && now.language === language && now.source.startsWith(source)) {
-        setState({ source, language, lines })
+        setState((before) => ({ source, language, lines: keepRows(before?.lines, lines) }))
       }
     }
     import('./codeHighlight')
       .then(({ highlightCode }) => {
+        // Gone already, as a block a search draws only to read is: nobody sees its colors.
+        if (!mounted) {
+          return
+        }
         const ready = highlightCode(source, language, streaming, accept)
         if (ready) {
           accept(ready)
@@ -177,11 +200,14 @@ export function CodeBlock({
   // While code streams in, the end stays in view unless the reader has
   // scrolled up to read.
   const atEnd = useRef(true)
+  const wasStreaming = useRef(streaming)
   useLayoutEffect(() => {
     const el = body.current
-    if (streaming && el && atEnd.current && source) {
+    // The chunk that ends the code usually brings its last lines too.
+    if ((streaming || wasStreaming.current) && el && atEnd.current && source) {
       el.scrollTop = el.scrollHeight
     }
+    wasStreaming.current = streaming
   }, [source, streaming])
 
   const name = label ?? (typeof title === 'string' ? title : t.codeOf(language))
@@ -254,38 +280,14 @@ export function CodeBlock({
         >
           <code className="block" style={codeStyle}>
             {lines.map((line, i) => (
-              <span
+              <Line
                 // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
                 key={i}
-                className={cx(
-                  'flex min-h-[1lh] items-baseline',
-                  numbered &&
-                    'before:mr-4 before:w-(--code-gutter) before:shrink-0 before:text-right before:font-mono before:text-[0.8125rem] before:text-(--theme-muted-text-color)/60 before:content-[counter(line)] before:[counter-increment:line]',
-                )}
-              >
-                <span
-                  className={cx(
-                    'min-w-0',
-                    wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre',
-                  )}
-                >
-                  {tokens[i]
-                    ? tokens[i].map((token, j) => (
-                        <span
-                          // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional
-                          key={j}
-                          style={
-                            token.color || token.fontStyle
-                              ? { color: token.color, fontStyle: token.fontStyle }
-                              : undefined
-                          }
-                        >
-                          {token.content}
-                        </span>
-                      ))
-                    : line}
-                </span>
-              </span>
+                text={line}
+                tokens={tokens[i] ?? null}
+                numbered={numbered}
+                wrap={wrap}
+              />
             ))}
           </code>
         </pre>
