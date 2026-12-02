@@ -21,6 +21,11 @@ so an application ships only what it imports:
 | `./ai/headless`                                                                                              | the chat's types and logic with nothing to draw them: no React or stylesheet comes with it                                                                            |
 | `./theme.css`, `./base.css`, `./fonts.css`, `./styles.css`, `./logviewer.css`, `./ai.css`, `./app-frame.css` | stylesheets                                                                                                                                                           |
 
+Markdown's math and diagrams come from optional peers, as the editor's Monaco
+does. A host that imports `.`, `./ai`, `./graph` or `./file-explorer`, which
+render Markdown, installs `@streamdown/math`, `@streamdown/mermaid` and `katex`
+itself. The headless entries need none of them.
+
 Hosts bind strings, navigation, data hooks and the workflow engine through
 `UIProvider`, which also shows the package's toasts:
 
@@ -1185,7 +1190,7 @@ animations) and streamdown's classes next to the theme contract:
 
 The prebuilt `@parallelworks/ui/styles.css` already includes both.
 
-For math, `Markdown` imports KaTeX's stylesheet itself, from the `katex` package, so the host's bundler loads it and its fonts
+For math, `Markdown` imports KaTeX's stylesheet itself, from the host's `katex`, so the host's bundler loads it and its fonts
 with the markdown renderer's lazy chunk. The bundler must accept CSS imported
 from JavaScript, as the editor's Monaco also requires. The renderer's math
 plugins still ask for katex 0.16, which has a prototype-pollution advisory;

@@ -255,12 +255,6 @@ importers:
       '@streamdown/code':
         specifier: ^2.0.1
         version: 2.0.1(react@19.3.1)
-      '@streamdown/math':
-        specifier: ^1.0.4
-        version: 1.0.4(react@19.3.1)(supports-color@7.2.0)
-      '@streamdown/mermaid':
-        specifier: ^1.0.4
-        version: 1.0.4(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.14.28
         version: 3.14.28(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -282,9 +276,6 @@ importers:
       gemoji:
         specifier: ^8.1.0
         version: 8.1.0
-      katex:
-        specifier: ^0.19.1
-        version: 0.19.1
       luxon:
         specifier: ^3.7.2
         version: 3.7.2
@@ -319,6 +310,12 @@ importers:
       '@storybook/react-vite':
         specifier: 10.6.8
         version: 10.6.8(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(storybook@10.6.8(@types/react@19.3.0)(prettier@3.10.1)(react@19.3.1))(supports-color@7.2.0)(typescript@7.0.2)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@streamdown/math':
+        specifier: ^1.0.4
+        version: 1.0.4(react@19.3.1)(supports-color@7.2.0)
+      '@streamdown/mermaid':
+        specifier: ^1.0.4
+        version: 1.0.4(react@19.3.1)
       '@tailwindcss/cli':
         specifier: ^4.3.5
         version: 4.3.5
@@ -346,6 +343,9 @@ importers:
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1
+      katex:
+        specifier: ^0.19.1
+        version: 0.19.1
       monaco-editor:
         specifier: ^0.58.0
         version: 0.58.0
