@@ -419,7 +419,10 @@ export const SearchValuesInMenu: StoryObj<IssuesArgs> = {
   render: (args) => <IssuesDemo link={args.link} />,
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
-    await userEvent.type(await screen.findByRole('searchbox', { name: 'Search options…' }), 'Priya')
+    await userEvent.type(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+      'Priya',
+    )
   },
 }
 
@@ -429,7 +432,9 @@ export const SearchBoxInMenu: StoryObj<IssuesArgs> = {
   render: (args) => <IssuesDemo link={args.link} />,
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
-    await expect(await screen.findByRole('searchbox', { name: 'Search options…' })).toHaveFocus()
+    await expect(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+    ).toHaveFocus()
   },
 }
 
@@ -450,7 +455,7 @@ export const NoMatchingValuesInMenu: StoryObj<IssuesArgs> = {
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
     await userEvent.type(
-      await screen.findByRole('searchbox', { name: 'Search options…' }),
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
       'Nobody',
     )
     await expect(await screen.findByText('No options found')).toBeVisible()

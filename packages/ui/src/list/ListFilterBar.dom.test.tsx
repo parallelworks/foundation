@@ -122,11 +122,11 @@ describe('the filter row', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Status' }))
     await nextFrame()
     await screen.findByRole('menuitemcheckbox', { name: 'Running' })
-    expect(screen.queryByPlaceholderText('Search options…')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Filter by status…')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
     await nextFrame()
-    const values = await screen.findByPlaceholderText('Search options…')
+    const values = await screen.findByPlaceholderText('Filter by owner…')
     values.focus()
     fireEvent.input(values, { target: { value: 'bo' }, inputType: 'insertText' })
     await waitFor(() =>
@@ -150,8 +150,8 @@ describe('the filter row', () => {
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
     await nextFrame()
-    const values = await screen.findByRole('searchbox', { name: 'Search options…' })
-    expect(values).toHaveAttribute('placeholder', 'Search options…')
+    const values = await screen.findByRole('searchbox', { name: 'Filter by owner…' })
+    expect(values).toHaveAttribute('placeholder', 'Filter by owner…')
     await waitFor(() => expect(values).toHaveFocus())
   })
 
@@ -160,7 +160,7 @@ describe('the filter row', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
     await nextFrame()
-    const search = await screen.findByPlaceholderText('Search options…')
+    const search = await screen.findByPlaceholderText('Filter by owner…')
     search.focus()
     fireEvent.input(search, { target: { value: 'car' }, inputType: 'insertText' })
     await waitFor(() =>
@@ -973,7 +973,7 @@ describe('editing values inside the filter menu', () => {
     await act(async () => calls[0]!.resolve([{ value: 'u-1', label: 'Maya Okafor' }]))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Maya Okafor' }))
     expect(screen.getByRole('group', { name: 'Owner is Maya Okafor' })).toBeInTheDocument()
-    const search = screen.getByRole('searchbox', { name: 'Search options…' })
+    const search = screen.getByRole('searchbox', { name: 'Filter by owner…' })
     fireEvent.change(search, { target: { value: 'Jonas' } })
     const last = calls.at(-1)!
     expect(last.query).toBe('Jonas')

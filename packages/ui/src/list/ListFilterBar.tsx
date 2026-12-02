@@ -28,7 +28,7 @@ import { useLocale, useStrings } from '../components/Provider'
 import { useQueryMatch } from '../components/search'
 import { ToggleGroup, type ToggleGroupOption } from '../components/ToggleGroup'
 import { cx } from '../cx'
-import { AddIcon, CheckIcon, CloseIcon, SearchIcon } from '../icons'
+import { AddIcon, CheckIcon, CloseIcon } from '../icons'
 import {
   type ActiveFilter,
   DATE_PRESETS,
@@ -700,6 +700,7 @@ function OptionValuePicker({
   if (searchable && !submenu) {
     return (
       <SearchablePicker
+        label={field.label}
         options={options}
         selected={selected}
         multiple={multiple}
@@ -730,7 +731,7 @@ function OptionValuePicker({
       header={
         searchable ? (
           <MenuSearchField
-            label={strings.list.searchOptions}
+            label={strings.filters.searchValues(field.label)}
             query={query}
             onClear={() => setQuery('')}
           />
@@ -762,6 +763,7 @@ function OptionValuePicker({
 /** A long list's picker, such as of people: typing narrows it and Enter takes the first match,
  *  and only the rows in view are drawn. */
 function SearchablePicker({
+  label,
   options,
   selected,
   multiple,
@@ -772,6 +774,7 @@ function SearchablePicker({
   onValuesChange,
   trigger,
 }: {
+  label: string
   options: readonly FilterOption[]
   selected: readonly string[]
   multiple: boolean
@@ -808,7 +811,7 @@ function SearchablePicker({
   }
   const shared = {
     items,
-    placeholder: strings.list.searchOptions,
+    placeholder: strings.filters.searchValues(label),
     open,
     onOpenChange,
     // The host narrows the list, so chosen values stay listed to be unticked.
@@ -1083,7 +1086,7 @@ export function AddFilterMenu({
         </div>
         {searchable ? (
           <>
-            <div className="sticky top-0 z-[1] -mx-1 mb-1 bg-(--theme-app-bg) px-2 pt-0.5 pb-1.5">
+            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-b border-(--theme-border) bg-(--theme-app-bg) p-1.5">
               <MenuSearchField label={t.searchFields} query={query} onClear={() => setQuery('')} />
             </div>
             <Menu.List>{rows}</Menu.List>
@@ -1767,8 +1770,8 @@ function orderedChips(filters: ListFilters): { filter: ActiveFilter; field: Fiel
   return out.filter(({ filter }) => !saidByToggles(filters, filter))
 }
 
-/** A searchable dropdown's search box, in the field style of the rest of the UI: a magnifier,
- *  the placeholder saying what it searches, and a clear button once something is typed. */
+/** A searchable dropdown's search box: the same field as a combobox's popup search, saying what
+ *  it searches, with a clear button once something is typed. */
 function MenuSearchField({
   label,
   query,
@@ -1782,16 +1785,12 @@ function MenuSearchField({
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="relative flex items-center">
-      <SearchIcon
-        aria-hidden="true"
-        className="pointer-events-none absolute left-2 size-3 text-(--theme-muted-text-color)"
-      />
       <Menu.Input
         ref={input}
         placeholder={label}
         aria-label={label}
         autoComplete="off"
-        className={cx(fieldBox({ size: 'sm' }), 'w-full pl-6', query && 'pr-7')}
+        className={cx(fieldBox({ size: 'sm' }), query && 'pr-7')}
       />
       {query && (
         <button
