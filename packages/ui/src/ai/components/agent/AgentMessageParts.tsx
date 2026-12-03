@@ -41,6 +41,7 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
+  sanitizePanelText,
   shownResult,
   summarizeToolArgs,
   toolHeaderFor,
@@ -790,10 +791,12 @@ function ConfirmApproval({
     <>
       {part.command && (
         <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-          {part.command}
+          {sanitizePanelText(part.command)}
         </pre>
       )}
-      {part.reason && <div className="text-xs theme-muted-text">{part.reason}</div>}
+      {part.reason && (
+        <div className="text-xs theme-muted-text">{sanitizePanelText(part.reason)}</div>
+      )}
       {expired ? (
         <div className="text-xs theme-muted-text">{t.approvalRequestExpired}</div>
       ) : !onAnswer ? (

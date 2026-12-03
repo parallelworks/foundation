@@ -280,6 +280,25 @@ describe('approval parts', () => {
     })
   })
 
+  it('names each hidden character in what a confirm asks about, so what is approved is what runs', () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'h1',
+          approvalKind: 'confirm',
+          command: `rm -rf ./build/${rlo}gnp.daolpu`,
+          reason: `writes outside the workspace${rlo}`,
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(screen.getByText('rm -rf ./build/‹U+202E›gnp.daolpu')).toBeInTheDocument()
+    expect(screen.getByText('writes outside the workspace‹U+202E›')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
   it.each([
     ['code', 'Yes, run this code', "No, don't run this code"],
     ['path', 'Yes, allow this once', 'No, deny'],
