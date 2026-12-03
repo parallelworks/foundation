@@ -63,10 +63,18 @@
     flex: 1;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 12px;
+    padding-inline: 12px;
     min-width: 0;
     min-height: 0;
     scrollbar-width: none;
+  }
+  /* Spacers rather than block padding: a sticky top or footer inside sticks inset by the
+     scroller's padding, and rows would scroll past it in that gap. */
+  .pw-frame-links::before,
+  .pw-frame-links::after {
+    content: "";
+    display: block;
+    height: 12px;
   }
   .pw-frame-links::-webkit-scrollbar {
     display: none;
