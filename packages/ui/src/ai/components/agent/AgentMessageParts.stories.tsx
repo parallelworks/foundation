@@ -600,6 +600,26 @@ export const ApprovalNamingItsDirectory: typeof Approvals = {
   args: { ...Approvals.args, subject: 'path', namedDirectory: true },
 }
 
+// A command whose bidi control would show it reordered names that character instead, so what is
+// approved is what runs.
+export const ApprovalWithHiddenCharacters: StoryObj = {
+  render: () => (
+    <AgentMessageParts
+      message={makeMessage({
+        content: null,
+        parts: [
+          {
+            ...makeApprovalPart(),
+            command: `rm -rf ./build/${String.fromCodePoint(0x202e)}gnp.daolpu${String.fromCodePoint(0x202c)}`,
+            reason: 'Command deletes files',
+          },
+        ],
+      })}
+      onApprovalAnswer={logAnswer}
+    />
+  ),
+}
+
 // Denying with a reason: the field takes focus, says what it is for, and Enter
 // sends it.
 export const ApprovalFeedback: StoryObj<{ kind: 'confirm' | 'ask' }> = {
