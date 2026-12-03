@@ -41,6 +41,7 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
+  sanitizeLabel,
   sanitizePanelText,
   shownResult,
   summarizeToolArgs,
@@ -822,7 +823,9 @@ function ConfirmApproval({
               className={cx(answerButton, outlinedAnswer)}
             >
               {sending === 'allowDir' && <SendingMark />}
-              {part.allowDirectoryLabel || t.allowDirectory}
+              {part.allowDirectoryLabel
+                ? sanitizeLabel(part.allowDirectoryLabel)
+                : t.allowDirectory}
             </button>
           )}
           <button
