@@ -203,6 +203,31 @@ export const InlineGrant: Story = {
   },
 }
 
+/** The picker in a panel near the bottom of the screen: the list opens above the field, at a
+ *  height that shows its rows, rather than squeezing into the strip below. */
+export const PickerNearBottom: Story = {
+  render: (args) => (
+    <div style={{ paddingTop: 'calc(100vh - 20rem)' }}>
+      <Settings {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [grant] = canvas
+      .getAllByRole('button', { name: 'Grant access' })
+      .filter((b) => b.getClientRects().length > 0)
+    if (grant) {
+      await userEvent.click(grant)
+    }
+    const field = await canvas.findByRole('combobox', { name: 'People and groups' })
+    await userEvent.click(field)
+    await waitFor(() => {
+      const list = screen.getByRole('listbox').getBoundingClientRect()
+      expect(list.bottom).toBeLessThanOrEqual(field.getBoundingClientRect().top)
+    })
+  },
+}
+
 /** A row's right-click menu: its role, checked, and Remove. */
 export const RowMenu: Story = {
   render: (args) => <Settings {...args} />,
