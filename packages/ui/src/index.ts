@@ -342,7 +342,6 @@ export {
 export { LoadingRegion, Skeleton, type SkeletonProps } from './components/Skeleton'
 export { Slider, type SliderProps } from './components/Slider'
 export { SplitView, type SplitViewPane, type SplitViewProps } from './components/SplitView'
-export { type Splitter, type SplitterOptions, useSplitter } from './components/splitter'
 export {
   StatTile,
   type StatTileBar,
@@ -376,6 +375,7 @@ export { Switch, type SwitchProps } from './components/Switch'
 export { fadeMask, type HiddenEnds, useHiddenEnds } from './components/scrollFade'
 export type { SegmentTone } from './components/segmented'
 export { isTextEntryContext, useShortcutKey } from './components/shortcutKey'
+export { type Splitter, type SplitterOptions, useSplitter } from './components/splitter'
 export { type SortDirection, Table, type TableDensity } from './components/Table'
 export { type TabItem, TabPanel, Tabs, type TabsProps } from './components/Tabs'
 export {
