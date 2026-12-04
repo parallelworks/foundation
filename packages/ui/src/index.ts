@@ -342,6 +342,7 @@ export {
 export { LoadingRegion, Skeleton, type SkeletonProps } from './components/Skeleton'
 export { Slider, type SliderProps } from './components/Slider'
 export { SplitView, type SplitViewPane, type SplitViewProps } from './components/SplitView'
+export { type Splitter, type SplitterOptions, useSplitter } from './components/splitter'
 export {
   StatTile,
   type StatTileBar,
