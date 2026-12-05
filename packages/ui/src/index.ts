@@ -455,4 +455,12 @@ export {
   formatTimeLeft,
   type TimeValue,
 } from './format'
+export {
+  runStatusMark,
+  type StatusLook,
+  type StatusTone,
+  statusLook,
+  statusTone,
+  toneLook,
+} from './status'
 export * from './theme/index'

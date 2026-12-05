@@ -89,7 +89,8 @@ so a popup over the page would open under it, out of reach.
 
 `@parallelworks/ui/headless` is what the root entry has that draws nothing: the
 formatters (`formatDuration`, `formatDateTime`, `formatTimeLeft`, `formatCount`,
-`formatBytes`), `useStrings`, `useLocale` and `useClock`. It reaches React, luxon
+`formatBytes`), `useStrings`, `useLocale`, `useClock`, and how a status reads
+(`statusTone`, `statusLook`, `toneLook`, `runStatusMark`). It reaches React, luxon
 and dequal, none of which needs a DOM, and no component or stylesheet, so a host
 that draws with something else, such as a native app, imports them without the
 components coming along:
@@ -99,7 +100,11 @@ import { formatDuration, useClock, useLocale, useStrings } from '@parallelworks/
 ```
 
 They are the root entry's own functions, not copies, so a hook built on them
-reads `UIProvider`'s strings and locale under it. A host that can't render
+reads `UIProvider`'s strings and locale under it. A host that draws its own lamp for a
+state takes its look from `statusLook(state)`, or from `runStatusMark(status)` for
+a run, so its lamps match `StatusLabel`'s and `RunStatusIcon`'s: the same tone,
+unlit as a ring for what is off, waiting or still open, and pulsing for work
+under way. A host that can't render
 `UIProvider` passes the same `strings` and `locale` to `UIStringsProvider`, which
 this entry adds:
 
@@ -241,7 +246,8 @@ Some pairs look alike and are split on purpose:
 - **StatusBadge or RunStatusIcon.** A `StatusBadge` says a status in words in
   its tone, for anything. A `RunStatusIcon` shows the status of something that
   ran as an icon beside its name, and turns while it runs; `runStatusTone` gives
-  a badge for the same status the same tone.
+  a badge for the same status the same tone. `statusLook(state)` gives a
+  `StatusLabel` the lamp a resource's, job's or session's state reads as.
 - **CodeBlock or CopyCodeBlock.** A `CodeBlock` is code to read, such as a
   file or a workflow: a header names it, its lines are highlighted and
   numbered, and it can fill a pane. A `CopyCodeBlock` is a command or a value
