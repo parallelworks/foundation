@@ -74,8 +74,18 @@ function drawnIds(): string[] {
   return screen.getAllByTestId('chat-message').map((el) => el.dataset['id'] ?? '')
 }
 
+/** Lets frames pass until the list has drawn and let go of all it means to, a step a frame. */
+function settle() {
+  for (let i = 0; i < 100 && vi.getTimerCount() > 0; i++) {
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+  }
+}
+
 let restoreRect: () => void
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
   const original = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     const list = this.parentElement
@@ -90,7 +100,10 @@ beforeEach(() => {
     HTMLElement.prototype.getBoundingClientRect = original
   }
 })
-afterEach(() => restoreRect())
+afterEach(() => {
+  restoreRect()
+  vi.useRealTimers()
+})
 
 type ListProps = Partial<ComponentProps<typeof ChatMessageList>>
 
@@ -100,8 +113,10 @@ function renderList(messages: Message[], props: ListProps = {}) {
     <ChatMessageList ref={ref} messages={messages} allMessages={messages} {...props} />,
   )
   const log = screen.getByRole('log')
-  const rerender = (next: Message[], nextProps: ListProps = {}) =>
+  const rerender = (next: Message[], nextProps: ListProps = {}) => {
     result.rerender(<ChatMessageList ref={ref} messages={next} allMessages={next} {...nextProps} />)
+    settle()
+  }
   return { log, ref, rerender }
 }
 
@@ -125,6 +140,7 @@ function scrollWithin(log: HTMLElement, top: number) {
   }
   log.scrollTop = top
   fireEvent.scroll(log)
+  settle()
 }
 
 function rowOf(id: string): HTMLElement {
@@ -142,6 +158,7 @@ function scrollTo(log: HTMLElement, top: number) {
   Object.defineProperty(log, 'scrollHeight', { configurable: true, value: height })
   log.scrollTop = top
   fireEvent.scroll(log)
+  settle()
 }
 
 /** Lays the list out from where it is scrolled, holding its height until `measure`, as the floor
@@ -197,6 +214,7 @@ describe('ChatMessageList in a long conversation', () => {
 
     scrollTo(log, 100)
 
+    // A turn a frame, until two screens of them lie above the view.
     expect(drawnIds()).toEqual(turns(5, 10).map((m) => m.id))
     // u8 was 100px above the view's top and still is, six rows further down.
     expect(log.scrollTop).toBe(100 + 6 * ROW)
@@ -270,22 +288,24 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     vi.useRealTimers()
   })
 
-  // Read up from the end to the turns two batches back: u22 to a30, with u28,
-  // where the reader started, at the top of the view.
+  // Read up from the end to its top twice: u20 to a30, with u24, where the
+  // second read started, at the top of the view.
   function readUp(log: HTMLElement) {
     scrollWithin(log, 0)
-    expect(drawnIds()[0]).toBe('u22')
-    expect(log.scrollTop).toBe(12 * ROW)
+    expect(drawnIds()[0]).toBe('u24')
+    scrollWithin(log, 0)
+    expect(drawnIds()[0]).toBe('u20')
+    expect(log.scrollTop).toBe(8 * ROW)
   }
 
   it('lets go of the turns far above the reader as they read down, leaving what they read in place', () => {
     const { log } = renderList(turns(1, 30))
     readUp(log)
 
-    // a29 at the top of the view: u22 and a22 end more than four screens above it.
+    // a27 at the top of the view: u20 and a20 end more than four screens above it.
     scrollWithin(log, 15 * ROW)
 
-    expect(drawnIds()[0]).toBe('u23')
+    expect(drawnIds()[0]).toBe('u21')
     expect(log.scrollTop).toBe(13 * ROW)
   })
 
@@ -295,7 +315,7 @@ describe('ChatMessageList scrolled through a long conversation', () => {
 
     scrollWithin(log, 0)
     expect(drawnIds()[0]).toBe('u16')
-    expect(drawnIds().at(-1)).toBe('a29')
+    expect(drawnIds().at(-1)).toBe('a27')
 
     // Every row that entered on the way, not only those still entering once
     // the list settles: a later commit takes the class from the same row.
@@ -338,9 +358,10 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     expect(screen.queryByText('Writing an answer')).not.toBeInTheDocument()
 
     act(() => ref.current?.jumpToLatest())
+    settle()
     // The end and the reply being written, and the turns before them that put
     // two screens above the view.
-    expect(drawnIds()).toEqual([...turns(26, 31).map((m) => m.id), 'streaming'])
+    expect(drawnIds()).toEqual([...turns(27, 31).map((m) => m.id), 'streaming'])
     expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
     expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
   })
@@ -499,34 +520,34 @@ describe('ChatMessageList scrolled through a long conversation', () => {
   })
 
   it('keeps the turn the reader is editing', () => {
-    const { log } = renderList(turns(1, 30), { editingMessageId: 'u22' })
+    const { log } = renderList(turns(1, 30), { editingMessageId: 'u20' })
     readUp(log)
 
     scrollWithin(log, 15 * ROW)
 
-    expect(drawnIds()[0]).toBe('u22')
+    expect(drawnIds()[0]).toBe('u20')
   })
 
   it('keeps a turn the reader is selecting text in', () => {
     const { log } = renderList(turns(1, 30))
     readUp(log)
     const range = document.createRange()
-    range.selectNodeContents(rowOf('u22'))
+    range.selectNodeContents(rowOf('u20'))
     document.getSelection()?.addRange(range)
 
     scrollWithin(log, 15 * ROW)
 
-    expect(drawnIds()[0]).toBe('u22')
+    expect(drawnIds()[0]).toBe('u20')
   })
 
   it('glides to a pinned prompt, drawing the turns above it on the way without carrying it off', async () => {
     const { log } = renderList(turns(1, 30), { pinPrompt: true })
     readUp(log)
-    // Two screens of a taller view reach below u25, so the list draws the turns above on the way to it.
+    // Two screens of a taller view reach below u23, so the list draws the turns above on the way to it.
     Object.defineProperty(log, 'clientHeight', { configurable: true, value: VIEW + 100 })
-    // In a25, with its prompt just above the view.
+    // In a23, with its prompt just above the view.
     scrollWithin(log, 7 * ROW + 50)
-    const pin = await screen.findByRole('button', { name: 'Go to message: Question 25' })
+    const pin = await screen.findByRole('button', { name: 'Go to message: Question 23' })
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
 
     fireEvent.click(pin)
@@ -537,7 +558,7 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     }
 
     expect(drawnIds()[0]).toBe('u19')
-    expect(rowOf('u25').getBoundingClientRect().top).toBe(0)
+    expect(rowOf('u23').getBoundingClientRect().top).toBe(0)
   })
 })
 
@@ -601,10 +622,11 @@ describe('ChatMessageList for a search', () => {
     const index = createTextIndex()
     const { log } = renderList(conversation, { textIndex: index })
     scrollWithin(log, 0)
+    scrollWithin(log, 0)
 
     scrollWithin(log, 15 * ROW)
 
-    expect(index.get(conversation[42] as Message)).toBe('Question 22')
+    expect(index.get(conversation[38] as Message)).toBe('Question 20')
   })
 
   it('forgets what it read once what the reader opened starts afresh', () => {

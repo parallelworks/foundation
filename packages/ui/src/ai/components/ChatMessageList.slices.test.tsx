@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { type ComponentProps, createRef } from 'react'
 import { ChatConfigProvider, resolveChatConfig } from '../core/config'
+import { SLICE_PARTS } from '../core/replySlices'
 import type { ChatMessage as Message, MessagePart, ToolCallPart } from '../types'
 import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
 
@@ -69,6 +70,8 @@ function renderList(messages: Message[], props: ListProps = {}, config = resolve
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-transcript] > [data-row]')]
 const row = (id: string) => rows().find((r) => r.dataset['row'] === id) as HTMLElement
+/** The row of the slice of a1 that its part `i` is in. */
+const sliceOf = (i: number) => row(`a1::${Math.floor(i / SLICE_PARTS)}`)
 
 async function nextFrame() {
   await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
@@ -83,7 +86,7 @@ describe('ChatMessageList drawing a reply in slices', () => {
     const runs = screen.getAllByTestId('tool-rollup')
     expect(runs).toHaveLength(1)
     expect(runs[0]).toHaveTextContent('Read 300 files')
-    expect(within(row('a1::5')).getByTestId('tool-rollup')).toBe(runs[0])
+    expect(within(sliceOf(299)).getByTestId('tool-rollup')).toBe(runs[0])
   })
 
   it('copies the whole reply from under its last slice, and offers no copy under the others', async () => {
@@ -91,9 +94,11 @@ describe('ChatMessageList drawing a reply in slices', () => {
     const parts = [note(0), ...reads(1, 299), note(299)]
     renderList([prompt, { id: 'a1', role: 'assistant', parts }], { foldEveryRun: true })
 
-    expect(within(row('a1::4')).queryByRole('button', { name: 'Copy message' })).toBeNull()
+    expect(
+      within(sliceOf(299 - SLICE_PARTS)).queryByRole('button', { name: 'Copy message' }),
+    ).toBeNull()
     await act(async () => {
-      fireEvent.click(within(row('a1::5')).getByRole('button', { name: 'Copy message' }))
+      fireEvent.click(within(sliceOf(299)).getByRole('button', { name: 'Copy message' }))
     })
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Note 0.\n\nNote 299.')
@@ -107,7 +112,7 @@ describe('ChatMessageList drawing a reply in slices', () => {
     })
 
     await act(async () => {
-      fireEvent.click(within(row('a1::5')).getByRole('button', { name: 'Copy message' }))
+      fireEvent.click(within(sliceOf(299)).getByRole('button', { name: 'Copy message' }))
     })
 
     expect(loadReply).toHaveBeenCalledWith('a1')
@@ -121,8 +126,8 @@ describe('ChatMessageList drawing a reply in slices', () => {
     rerender([prompt, { id: 'a1', role: 'assistant', parts: [...parts, ...notes(300, 330)] }])
 
     expect(screen.getByText('Note 260.')).toBe(drawn)
-    expect(within(row('a1::5')).getByText('Note 260.')).toBe(drawn)
-    expect(within(row('a1::6')).getByText('Note 329.')).toBeInTheDocument()
+    expect(within(sliceOf(260)).getByText('Note 260.')).toBe(drawn)
+    expect(within(sliceOf(329)).getByText('Note 329.')).toBeInTheDocument()
   })
 
   it('hands a host the whole reply for a call in any of its slices', () => {
@@ -154,18 +159,18 @@ describe('ChatMessageList drawing a reply in slices', () => {
     const { ref } = renderList([prompt, { id: 'a1', role: 'assistant', parts }], {
       foldEveryRun: true,
     })
-    fireEvent.click(within(row('a1::5')).getByText('Read 3 files'))
-    expect(within(row('a1::5')).getByText('src/file-299.ts', { exact: false })).toBeInTheDocument()
+    fireEvent.click(within(sliceOf(299)).getByText('Read 3 files'))
+    expect(within(sliceOf(299)).getByText('src/file-299.ts', { exact: false })).toBeInTheDocument()
 
     let revealed: Promise<void> | undefined
     act(() => {
       revealed = ref.current?.reveal('a1')
     })
     await revealed
-    expect(row('a1::5')).toBeUndefined()
+    expect(sliceOf(299)).toBeUndefined()
     act(() => ref.current?.jumpToLatest())
 
-    expect(within(row('a1::5')).getByText('src/file-299.ts', { exact: false })).toBeInTheDocument()
+    expect(within(sliceOf(299)).getByText('src/file-299.ts', { exact: false })).toBeInTheDocument()
   })
 
   it("pins the prompt of the turn a slice is in while the prompt isn't drawn, and a click draws it", async () => {

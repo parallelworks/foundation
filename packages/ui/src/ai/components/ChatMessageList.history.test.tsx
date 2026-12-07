@@ -61,6 +61,7 @@ const isLog = (el: Element) => el.getAttribute('role') === 'log'
 const within = (el: Element, y: number) => Math.max(0, Math.min(y, contentHeight(el) - VIEW))
 let restoreLayout: () => void
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
   const original = HTMLElement.prototype.getBoundingClientRect
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (isLog(this)) {
@@ -111,11 +112,24 @@ beforeEach(() => {
     }
   }
 })
-afterEach(() => restoreLayout())
+afterEach(() => {
+  restoreLayout()
+  vi.useRealTimers()
+})
+
+/** Lets frames pass until the list has drawn and let go of all it means to, a step a frame. */
+function settle() {
+  for (let i = 0; i < 100 && vi.getTimerCount() > 0; i++) {
+    act(() => {
+      vi.advanceTimersToNextFrame()
+    })
+  }
+}
 
 function scrollWithin(log: HTMLElement, top: number) {
   log.scrollTop = top
   fireEvent.scroll(log)
+  settle()
 }
 
 /** A turn with a reply of a few calls, so the list draws a few turns at a time. */
@@ -159,8 +173,10 @@ function renderList(messages: Message[], props: ListProps = {}) {
     <ChatMessageList messages={next} allMessages={next} {...nextProps} />
   )
   const result = render(list(messages, props))
-  const rerender = (next: Message[], nextProps: ListProps = props) =>
+  const rerender = (next: Message[], nextProps: ListProps = props) => {
     result.rerender(list(next, nextProps))
+    settle()
+  }
   return { log: screen.getByRole('log'), rerender }
 }
 
@@ -173,6 +189,7 @@ describe('ChatMessageList asking for earlier messages', () => {
       expect(onReachStart).not.toHaveBeenCalled()
       scrollWithin(log, 0)
     }
+    scrollWithin(log, 0)
     expect(onReachStart).toHaveBeenCalledTimes(1)
   })
 
@@ -295,10 +312,6 @@ describe('ChatMessageList loading earlier messages', () => {
 })
 
 describe('ChatMessageList pinning a prompt it was not given', () => {
-  async function nextFrame() {
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-  }
-
   // The reply the host gave the end of, then a turn of its own.
   const conversation: Message[] = [
     { id: 'tall-reply', role: 'assistant', content: 'Read the logs.' },
@@ -306,41 +319,41 @@ describe('ChatMessageList pinning a prompt it was not given', () => {
     { id: 'tall-answer', role: 'assistant', content: 'Fixed.' },
   ]
 
-  it('pins the earlier prompt over the messages before the first prompt it was given', async () => {
+  it('pins the earlier prompt over the messages before the first prompt it was given', () => {
     const { log } = renderList(conversation, {
       pinPrompt: true,
       earlierPrompt: 'Why does shard 12 fail?\nIt hangs at the form',
     })
 
     scrollWithin(log, 400)
-    await nextFrame()
+    settle()
 
     const pin = screen.getByRole('button', { name: 'Go to message: Why does shard 12 fail?…' })
     expect(pin).toHaveTextContent('Why does shard 12 fail?…')
   })
 
-  it("pins the turn's own prompt once the reader reaches it", async () => {
+  it("pins the turn's own prompt once the reader reaches it", () => {
     const { log } = renderList(conversation, {
       pinPrompt: true,
       earlierPrompt: 'Why does shard 12 fail?',
     })
 
     scrollWithin(log, TALL + ROW + 50)
-    await nextFrame()
+    settle()
 
     expect(screen.getByRole('button', { name: 'Go to message: And now?' })).toBeInTheDocument()
   })
 
-  it('pins nothing over those messages without one', async () => {
+  it('pins nothing over those messages without one', () => {
     const { log } = renderList(conversation, { pinPrompt: true })
 
     scrollWithin(log, 400)
-    await nextFrame()
+    settle()
 
     expect(screen.queryByRole('button', { name: /Go to message/ })).toBeNull()
   })
 
-  it('goes to the first message it was given when the earlier prompt is clicked', async () => {
+  it('goes to the first message it was given when the earlier prompt is clicked', () => {
     const scrollTo = vi.fn()
     HTMLElement.prototype.scrollTo = scrollTo
     const { log } = renderList(conversation, {
@@ -348,7 +361,7 @@ describe('ChatMessageList pinning a prompt it was not given', () => {
       earlierPrompt: 'Why does shard 12 fail?',
     })
     scrollWithin(log, 400)
-    await nextFrame()
+    settle()
 
     fireEvent.click(screen.getByRole('button', { name: 'Go to message: Why does shard 12 fail?' }))
 

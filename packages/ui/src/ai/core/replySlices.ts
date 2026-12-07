@@ -4,7 +4,7 @@ import type { ChatMessage as Message, MessagePart } from '../types'
 // one another, each a row the list draws and lets go of on its own: a turn of a thousand calls is
 // otherwise one row fifty screens tall, drawn whole to show its last lines.
 export const SLICE_AT = 100
-export const SLICE_PARTS = 50
+export const SLICE_PARTS = 25
 
 const slicesOf = new WeakMap<Message, Message[]>()
 const replies = new WeakMap<Message, Message>()

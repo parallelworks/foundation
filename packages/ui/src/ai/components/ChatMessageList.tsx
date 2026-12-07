@@ -22,7 +22,7 @@ import { prefersReducedMotion } from '../../reducedMotion'
 import { useChat, useChatStream } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
 import { ReaderHoldContext } from '../core/readerHold'
-import { laterSlice, replyOf, sliceReplies } from '../core/replySlices'
+import { laterSlice, replyOf, SLICE_PARTS, sliceReplies } from '../core/replySlices'
 import { createRowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
 import type { TextIndex } from '../core/textIndex'
 import { rowOf, storedHolds, visibleText } from '../core/transcriptFind'
@@ -48,12 +48,16 @@ const NO_STORE: StreamingStore = { subscribe: () => () => {}, getSnapshot: () =>
 // The pinned prompt of a turn that started before the first message the list was given.
 const EARLIER_PROMPT = Symbol('earlier prompt')
 
-// About how many parts the list draws at a time: it starts with this many and
-// draws as many again while fewer than DRAW_SCREENS screens of turns lie
-// beyond the view on a side. Every row drawn holds memory, which a phone has
-// little of: a long agent session drawn whole is enough for the browser to
-// close the tab.
+// About how many parts the list draws at first. Every row drawn holds memory,
+// which a phone has little of: a long agent session drawn whole is enough for
+// the browser to close the tab.
 const WINDOW_PARTS = 100
+// About how many parts it draws at a time after that, one step a frame, while
+// fewer than DRAW_SCREENS screens of turns lie beyond the view on a side: a
+// slice of a long reply, a turn, or a message a host split a reply into. Each
+// is cheap enough for a phone's frame, and a step of tall rows drawn at once
+// would reach past KEEP_SCREENS and be let go of as soon as drawn.
+const STEP_PARTS = SLICE_PARTS
 const DRAW_SCREENS = 2
 // Whole turns further than this from the view are let go of, so scrolling
 // through a long conversation holds a few screens of it either side rather
@@ -75,36 +79,37 @@ function useChangingState<T>(initial: T): [T, (next: T) => void] {
   return [value, set]
 }
 
-/** Where a window of about WINDOW_PARTS parts that ends before `end` starts:
- *  at the prompt of the turn it reaches into, so each turn drawn has its prompt. */
-function windowStart(messages: Message[], end: number): number {
+/** Where a window of about `parts` parts that ends before `end` starts: at the
+ *  prompt of the turn it reaches into, so each turn drawn has its prompt. */
+function windowStart(messages: Message[], end: number, parts = WINDOW_PARTS): number {
   let i = end
   let held = 0
-  while (i > 0 && held < WINDOW_PARTS) {
+  while (i > 0 && held < parts) {
     i--
     held += 1 + (messages[i]?.parts?.length ?? 0)
   }
   return turnStart(messages, i)
 }
 
-/** Where a window of about WINDOW_PARTS parts that starts at `start` ends:
- *  with the turn it reaches into. */
-function windowEnd(messages: Message[], start: number): number {
+/** Where a window of about `parts` parts that starts at `start` ends: with the
+ *  turn it reaches into. */
+function windowEnd(messages: Message[], start: number, parts = WINDOW_PARTS): number {
   let i = start
   let held = 0
-  while (i < messages.length && held < WINDOW_PARTS) {
+  while (i < messages.length && held < parts) {
     held += 1 + (messages[i]?.parts?.length ?? 0)
     i++
   }
   return i > start ? turnEnd(messages, i - 1) : i
 }
 
-/** Where the list may start or end what it draws: at a prompt, or at a slice of a long reply. */
+/** Where the list may start or end what it draws: at a prompt, or at a part of a long reply,
+ *  a slice of it or a message a host split it into. */
 function opens(message: Message | undefined): boolean {
-  return message?.role === 'user' || laterSlice(message)
+  return message?.role === 'user' || laterSlice(message) || !!message?.continues
 }
 
-/** The prompt that opens the turn `i` is in, or the slice of a long reply it is. */
+/** The prompt that opens the turn `i` is in, or the part of a long reply it is. */
 function turnStart(messages: Message[], i: number): number {
   let at = i
   while (at > 0 && !opens(messages[at])) {
@@ -113,7 +118,7 @@ function turnStart(messages: Message[], i: number): number {
   return at
 }
 
-/** Where the turn `i` is in ends: before the next prompt, or the next slice of a long reply. */
+/** Where the turn `i` is in ends: before the next prompt, or the next part of a long reply. */
 function turnEnd(messages: Message[], i: number): number {
   let at = i + 1
   while (at < messages.length && !opens(messages[at])) {
@@ -511,14 +516,12 @@ export default function ChatMessageList({
   // The glide to a pinned prompt under way, which the reader's own scroll or another jump stops.
   const glideRef = useRef<AbortController | null>(null)
 
-  // Draws the turns beyond either edge of the window once the reader is
-  // within DRAW_SCREENS of it, or the window doesn't fill the view, and lets
-  // go of whole turns more than KEEP_SCREENS from the view.
-  const fitWindow = useCallback(() => {
+  // Notes the first row in view and where it is, for the rows drawn or let go of next to keep.
+  const keepPlace = useCallback(() => {
     const el = containerRef.current
     const content = contentRef.current
     if (!el || !content) {
-      return
+      return null
     }
     const rows = [...content.querySelectorAll<HTMLElement>(':scope > [data-row]')]
     const box = el.getBoundingClientRect()
@@ -526,6 +529,18 @@ export default function ChatMessageList({
     // last row, just above, stands for the place to keep.
     const shown = rows.find((row) => row.getBoundingClientRect().bottom > box.top) ?? rows.at(-1)
     keptRef.current = shown ? { row: shown, top: shown.getBoundingClientRect().top } : null
+    return { el, content, rows, box }
+  }, [])
+
+  // Draws the turns beyond either edge of the window once the reader is
+  // within DRAW_SCREENS of it, or the window doesn't fill the view, and lets
+  // go of whole turns more than KEEP_SCREENS from the view.
+  const fitWindow = useCallback(() => {
+    const place = keepPlace()
+    if (!place) {
+      return
+    }
+    const { el, content, rows, box } = place
     const { messages: all, indexOf: at, start: first, end: last, whole: every } = windowRef.current
     const view = el.clientHeight
     const { onReachStart: reachStart, loadingStart: loading } = startRef.current
@@ -547,11 +562,11 @@ export default function ChatMessageList({
       return
     }
     if (first > 0 && el.scrollTop <= view * DRAW_SCREENS) {
-      setFrom(all[windowStart(all, first)]?.id ?? null)
+      setFrom(all[windowStart(all, first, STEP_PARTS)]?.id ?? null)
       return
     }
     if (last < all.length && el.scrollHeight - el.scrollTop - view <= view * DRAW_SCREENS) {
-      const next = windowEnd(all, last)
+      const next = windowEnd(all, last, STEP_PARTS)
       setTo(next >= all.length ? null : (all[next - 1]?.id ?? null))
       return
     }
@@ -591,7 +606,7 @@ export default function ChatMessageList({
       remember((i) => i >= keepTo)
       setTo(all[keepTo - 1]?.id ?? null)
     }
-  }, [])
+  }, [keepPlace])
 
   // Stick-to-bottom: follow new content only while the user sits at the
   // bottom. Scrolling up releases it; scrolling back down to the bottom
@@ -644,8 +659,10 @@ export default function ChatMessageList({
     if (isNearBottomRef.current) {
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
+      // What handleScroll let go of keeps the place followed to, not the one before it.
+      keepPlace()
     }
-  }, [handleScroll])
+  }, [handleScroll, keepPlace])
 
   // Assigned, not animated: smooth scroll is throttled to nothing in a hidden tab.
   const jumpToLatest = useCallback(() => {
@@ -901,7 +918,9 @@ export default function ChatMessageList({
     ) {
       lastScrollTopRef.current = el.scrollTop
     }
-    fitWindow()
+    // The next step waits for the next frame, so no frame draws or lets go of more than one.
+    const frame = requestAnimationFrame(() => fitWindow())
+    return () => cancelAnimationFrame(frame)
   }, [start, end, loadingRow, asksForEarlier, fitWindow])
 
   // Reset hadMessages when conversation switches (messages go to 0 then back)
