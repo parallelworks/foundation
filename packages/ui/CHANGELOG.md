@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.161.0](https://github.com/parallelworks/foundation/compare/ui-v0.160.0...ui-v0.161.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** a long list in a phone's drawer shows its first rows sooner, and opens where the reader left it, on the current row ([#896](https://github.com/parallelworks/foundation/issues/896)) ([38cdf86](https://github.com/parallelworks/foundation/commit/38cdf86066d5eb9bf7ee6f56fae674ff1c96e554))
+
 ## [0.160.0](https://github.com/parallelworks/foundation/compare/ui-v0.159.0...ui-v0.160.0) (2026-12-07)
 
 
