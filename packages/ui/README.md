@@ -1635,6 +1635,11 @@ Frame styles use the `pw-ui` cascade layer. Put broad host element defaults
 (such as anchor colors and scrollbar styling) in a lower-priority layer declared
 before the package styles, so they do not replace navigation states.
 
+The navigation leaves 12px above and below its items. To change it, set
+`--pw-frame-links-edge-start` and `--pw-frame-links-edge-end` on `.pw-frame-links`
+rather than padding: a list's search and footer pin against those edges and cover
+the rows that scroll past, which padding would leave showing.
+
 On a narrow screen a page's own list, such as its conversations, can take the
 place of the app's navigation instead of opening a second drawer. The host owns
 the frame and the page owns the list, so the host holds the handoff:
