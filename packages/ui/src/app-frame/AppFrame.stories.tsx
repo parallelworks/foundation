@@ -510,9 +510,9 @@ export const ListTakeoverMoreItems: StoryObj<TakeoverArgs> = {
   render: TakeoverDemo,
   args: { empty: false, top: true },
 }
-/** A long list draws the rows through the reader's place first and the rest once those show.
- *  The drawer opens where the reader left the list, scrolled the least that shows the selected
- *  row: here the 150th, on a phone. */
+/** In a phone's drawer, a long list draws the rows through the reader's place first and the rest
+ *  once those show, or all at once when that place is far down, as here. The drawer opens where
+ *  the reader left the list, scrolled the least that shows the selected row: here the 150th. */
 export const ListTakeoverLong: StoryObj<TakeoverArgs> = {
   render: TakeoverDemo,
   args: { top: true, rows: 206, groupsStorageKey: 'storyTakeoverLongGroups' },

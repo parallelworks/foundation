@@ -1,7 +1,7 @@
 import {
   createContext,
   type MouseEvent,
-  memo,
+  type ReactElement,
   type ReactNode,
   startTransition,
   use,
@@ -79,8 +79,20 @@ export function useAppFrameTakeover(enabled: boolean): AppFrameTakeoverState {
  *  view, so it keeps what it holds, such as a search, and still hears its shortcuts. What it
  *  renders reads where it is from `useAppFrameNavigationPlacement`, as `ConversationSidebar`
  *  does to become the navigation's list rather than a column beside the page. */
-export function AppFrameTakeoverContent({ children }: { children: ReactNode }) {
+export const AppFrameTakeoverContent: (props: { children: ReactNode }) => ReactNode =
+  TakeoverContent
+
+function TakeoverContent({
+  children,
+  onPlaced,
+}: {
+  children: ReactNode
+  /** Told the content's element as it goes into the navigation, and null as it leaves. */
+  onPlaced?: (container: HTMLElement | null) => void
+}) {
   const { slot, showList } = use(TakeoverContext)
+  const placed = useRef(onPlaced)
+  placed.current = onPlaced
   const frame = useAppFrame()
   const scroll = use(NavigationScrollContext)
   const latest = useRef(frame)
@@ -101,7 +113,11 @@ export function AppFrameTakeoverContent({ children }: { children: ReactNode }) {
     slot.appendChild(container)
     // The navigation put its scroll back as it opened, before this was in it to scroll.
     scroll.restore()
-    return () => container.remove()
+    placed.current?.(container)
+    return () => {
+      container.remove()
+      placed.current?.(null)
+    }
   }, [container, slot, scroll])
 
   // Leaving for the app's navigation is a detour: the drawer opens on the list again next time,
@@ -198,8 +214,9 @@ export interface AppFrameTakeoverGroup {
  *  screen has no hover to reveal it. A group's heading folds its rows away, and the list
  *  remembers it folded; a folded group shows how many rows it holds. As it comes into the
  *  navigation, such as when the drawer it is in opens, it is where the reader left it, scrolled
- *  the least that shows the selected row, or the heading of the folded group that holds it. A
- *  long list draws the rows through that place first and the rest once those show. */
+ *  the least that shows the selected row, or the heading of the folded group that holds it. In a
+ *  phone's drawer, a long list draws the rows through that place first and the rest once those
+ *  show, or every row at once when that place is far enough down that one pass costs less. */
 export function AppFrameListTakeover({
   header,
   newItem,
@@ -236,28 +253,46 @@ export function AppFrameListTakeover({
 }) {
   const collapsedGroups = useCollapsedGroups(groupsStorageKey)
   const total = groups.reduce((n, group) => n + group.rows.length, 0)
-  // The selected row's place is drawn from the start, so it is where it stays as it is shown.
-  let budget = Math.max(
-    useRowsToDraw(total),
+  const openRows = groups.reduce(
+    (n, group) => (collapsedGroups.collapsed.has(group.key) ? n : n + group.rows.length),
+    0,
+  )
+  let budget = useRowsToDraw(
+    total,
+    openRows,
     rowsThroughSelected(groups, collapsedGroups.collapsed),
   )
 
-  const { slot } = use(TakeoverContext)
+  const rowElementFor = useRowElements(moreLabel, openMenu)
+
+  // Told rather than read from the takeover, which would draw the list again as it is placed.
   const scroll = use(NavigationScrollContext)
-  const revealedIn = useRef<HTMLElement | null>(null)
-  // Runs after AppFrameTakeoverContent, a child, has put the list in the navigation.
-  useLayoutEffect(() => {
-    if (!slot || total === 0 || revealedIn.current === slot) {
+  const place = useRef({ container: null as HTMLElement | null, rows: 0, revealed: false })
+  const revealOnce = useCallback(() => {
+    const at = place.current
+    if (!at.container || at.rows === 0 || at.revealed) {
       return
     }
-    revealedIn.current = slot
-    scroll.reveal(slot.querySelector(`[${SELECTED_PLACE}]`))
+    at.revealed = true
+    scroll.reveal(at.container.querySelector(`[${SELECTED_PLACE}]`))
+  }, [scroll])
+  const onPlaced = useCallback(
+    (container: HTMLElement | null) => {
+      place.current.container = container
+      place.current.revealed = false
+      revealOnce()
+    },
+    [revealOnce],
+  )
+  useLayoutEffect(() => {
+    place.current.rows = total
+    revealOnce()
   })
 
   const { label: newLabel, selected: newSelected, onClick: onNew, ...newTarget } = newItem
   return (
     <>
-      <AppFrameTakeoverContent>
+      <TakeoverContent onPlaced={onPlaced}>
         {header}
         <div className="space-y-1">
           <AppFrameNavItem
@@ -288,13 +323,11 @@ export function AppFrameListTakeover({
               selected={holdsSelected}
               {...(holdsSelected && !open ? { [SELECTED_PLACE]: '' } : {})}
             >
-              {rows.map((row) => (
-                <TakeoverRow key={row.key} row={row} moreLabel={moreLabel} openMenu={openMenu} />
-              ))}
+              {rows.map(rowElementFor)}
             </AppFrameNavGroup>
           )
         })}
-      </AppFrameTakeoverContent>
+      </TakeoverContent>
       {children}
     </>
   )
@@ -302,6 +335,11 @@ export function AppFrameListTakeover({
 
 // A row is at least this tall (`.pw-frame-nav-item`'s min-height), so this many rows cover a height.
 const MIN_ROW_HEIGHT = 32
+
+/** Once the rows a list's first pass would draw are this share of its open rows, it draws them
+ *  all in one pass: a second pass costs a commit of its own, which on a phone outweighs the rows
+ *  it leaves out from about a quarter of the list. */
+export const ONE_PASS_SHARE = 0.2
 
 // Marks what stands for the selected row as the list comes into view: the row, or the heading of
 // the folded group that holds it.
@@ -326,15 +364,29 @@ function rowsThroughSelected(groups: AppFrameTakeoverGroup[], folded: ReadonlySe
 
 /** How many rows to draw. A list that has just got its rows, such as when the drawer it is in
  *  opens, draws those that reach past the bottom of the navigation where it opens scrolled, and
- *  every row once those have shown, so the first ones show without waiting on the rest. */
-function useRowsToDraw(total: number): number {
+ *  through the selected row's place so that place is where it stays as it shows, then every row
+ *  once those have shown, so the first ones show without waiting on the rest. */
+function useRowsToDraw(total: number, openRows: number, throughSelected: number): number {
   const scroll = use(NavigationScrollContext)
   const [all, setAll] = useState(false)
+  // Kept once drawn whole, so no row leaves the reader's view as the selection moves. A ref rather
+  // than state: setting state as the list renders would render it again.
+  const drewWhole = useRef(false)
+  const first =
+    typeof window === 'undefined'
+      ? Number.POSITIVE_INFINITY
+      : Math.max(throughSelected, Math.ceil((scroll.top() + window.innerHeight) / MIN_ROW_HEIGHT))
+  const whole =
+    total > 0 &&
+    // Only a phone's drawer is opened and waited on, on hardware slow enough to feel the whole
+    // list. Read rather than subscribed to, so the frame's changes don't draw the list again.
+    (all || drewWhole.current || !scroll.inDrawer() || first >= openRows * ONE_PASS_SHARE)
+  drewWhole.current = whole
   if (all && total === 0) {
     setAll(false)
   }
   useEffect(() => {
-    if (all || total === 0) {
+    if (whole || total === 0) {
       return
     }
     // After the frame that shows the first rows, in a render the reader's input can interrupt.
@@ -346,25 +398,49 @@ function useRowsToDraw(total: number): number {
       cancelAnimationFrame(frame)
       clearTimeout(timer)
     }
-  }, [all, total])
-  if (all || typeof window === 'undefined') {
-    return Number.POSITIVE_INFINITY
-  }
-  return Math.ceil((scroll.top() + window.innerHeight) / MIN_ROW_HEIGHT)
+  }, [whole, total])
+  return whole ? Number.POSITIVE_INFINITY : first
 }
 
-// Kept from drawing again as the rows after it arrive.
-const TakeoverRow = memo(function TakeoverRow({
-  row: { key, label, leading, time, detail, selected, menuItems, onClick, ...target },
-  moreLabel,
-  openMenu,
-}: {
-  row: AppFrameTakeoverRow
-  moreLabel: string
-  openMenu: OpenMenu
-}) {
+/** Each row's element, given back as it was while its row, its menu's label and the menu opener
+ *  are, so React leaves a row it drew alone as the rows after it arrive. */
+function useRowElements(moreLabel: string, openMenu: OpenMenu) {
+  const [made] = useState(
+    () =>
+      new WeakMap<
+        AppFrameTakeoverRow,
+        { moreLabel: string; openMenu: OpenMenu; element: ReactElement }
+      >(),
+  )
+  return (row: AppFrameTakeoverRow) => {
+    const was = made.get(row)
+    if (was && was.moreLabel === moreLabel && was.openMenu === openMenu) {
+      return was.element
+    }
+    const element = rowElement(row, moreLabel, openMenu)
+    made.set(row, { moreLabel, openMenu, element })
+    return element
+  }
+}
+
+function rowElement(
+  {
+    key,
+    label,
+    leading,
+    time,
+    detail,
+    selected,
+    menuItems,
+    onClick,
+    ...target
+  }: AppFrameTakeoverRow,
+  moreLabel: string,
+  openMenu: OpenMenu,
+) {
   return (
     <AppFrameNavItem
+      key={key}
       {...target}
       {...(onClick ? { onClick } : {})}
       icon={leading}
@@ -392,4 +468,4 @@ const TakeoverRow = memo(function TakeoverRow({
       }
     />
   )
-})
+}

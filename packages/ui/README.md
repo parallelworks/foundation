@@ -1661,11 +1661,13 @@ more `AppFrameNavItem`s to show under it, such as a button that opens a
 search. Closing the drawer on the app's navigation returns it to
 the list for next time. The drawer opens again where the reader left the list
 scrolled, moved the least that shows the selected row, or the heading of the
-folded group that holds it, without moving focus. A long list draws the rows
-through that place first, and the rest once those show, so its first rows
-show without waiting on every row; a test that looks for a row further down
-waits for it. Pass `label` to `AppFrameTakeoverBack` and `moreLabel` to the list
-in the app's language.
+folded group that holds it, without moving focus. In a phone's drawer, a long
+list draws the rows through that place first, and the rest once those show, so
+its first rows show without waiting on every row; a list whose place is a fifth
+of its open rows or further down draws them all at once, as a wide navigation
+always does, which costs less there. A test that opens the drawer and looks for
+a row further down waits for it. Pass `label` to `AppFrameTakeoverBack` and
+`moreLabel` to the list in the app's language.
 
 Applications that supply their own navigation items can load only the layout:
 

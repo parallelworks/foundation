@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { memo, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type UILinkComponent, UIProvider } from '../components/Provider'
 import {
@@ -17,6 +17,7 @@ import {
   useAppFrameNavigationPlacement,
   useAppFrameTakeover,
 } from './index'
+import { ONE_PASS_SHARE } from './takeover'
 
 const storage = new Map<string, string>()
 Object.defineProperty(window, 'localStorage', {
@@ -260,7 +261,52 @@ describe('AppFrame list takeover', () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
+
+  it("names each row's menu button as it is told now, though its rows are the same", () => {
+    const { rerender } = render(<SameRowsHost moreLabel="More actions" opener={openMenu} />)
+    const drawer = openDrawer()
+    expect(drawer.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    rerender(<SameRowsHost moreLabel="Session actions" opener={openMenu} />)
+    expect(drawer.getByRole('button', { name: 'Session actions' })).toBeInTheDocument()
+  })
+
+  it("opens each row's menu with the opener it is given now, though its rows are the same", () => {
+    const { rerender } = render(<SameRowsHost moreLabel="More actions" opener={openMenu} />)
+    const drawer = openDrawer()
+    const later = vi.fn()
+    rerender(<SameRowsHost moreLabel="More actions" opener={later} />)
+    fireEvent.click(drawer.getByRole('button', { name: 'More actions' }))
+    expect(later).toHaveBeenCalledTimes(1)
+  })
 })
+
+// The same rows on every render, as a host gives that keeps its rows from one render to the next.
+const sameRows = [
+  {
+    key: 'recent',
+    label: 'Recent',
+    rows: [{ key: 'a', label: 'Flaky sign-in test', href: '#a', selected: false, menuItems: [] }],
+  },
+]
+
+function SameRowsHost({ moreLabel, opener }: { moreLabel: string; opener: typeof openMenu }) {
+  const takeover = useAppFrameTakeover(true)
+  return (
+    <AppFrameTakeover value={takeover.takeover}>
+      <AppFrame
+        navigation={takeover.active ? takeover.navigation : null}
+        header={<AppFrameToggle />}
+      >
+        <AppFrameListTakeover
+          newItem={{ label: 'New session', selected: false, onClick: onNew }}
+          groups={sameRows}
+          openMenu={opener}
+          moreLabel={moreLabel}
+        />
+      </AppFrame>
+    </AppFrameTakeover>
+  )
+}
 
 const ROW = 32
 const VIEW = 320
@@ -319,18 +365,28 @@ function lineTop(line: Element) {
   return [...(navigation?.querySelectorAll(LINES) ?? [])].indexOf(line) * ROW
 }
 
+const PER_GROUP = 120
+const TOTAL = 3 * PER_GROUP
+// Where the current row is when the rows through it are the share of the list drawn in one pass.
+const ONE_PASS_AT = Math.ceil(ONE_PASS_SHARE * TOTAL)
+
 const longGroups = (current: number | undefined) =>
   ['Today', 'Yesterday', 'Older'].map((label, g) => ({
     key: label.toLowerCase(),
     label,
-    rows: Array.from({ length: 40 }, (_, i) => ({
-      key: `${g}-${i}`,
-      label: `Session ${g * 40 + i + 1}`,
-      href: `#s${g * 40 + i + 1}`,
-      selected: g * 40 + i + 1 === current,
-      menuItems: [],
-    })),
+    rows: Array.from({ length: PER_GROUP }, (_, i) => {
+      const n = g * PER_GROUP + i + 1
+      return {
+        key: `s${n}`,
+        label: `Session ${n}`,
+        href: `#s${n}`,
+        selected: n === current,
+        menuItems: [],
+      }
+    }),
   }))
+
+let listRenders = 0
 
 function LongList({
   dropWhileClosed,
@@ -346,18 +402,40 @@ function LongList({
   const { isMobile, mobileOpen } = useAppFrame()
   // As a host does that draws no rows while the drawer is closed.
   const shown = !loading && (!dropWhileClosed || !isMobile || mobileOpen)
+  return <LongListRows shown={shown} current={current} renamed={renamed} />
+}
+
+// Kept from rendering again but for its own props, as a host keeps a list the frame's changes
+// don't touch.
+const LongListRows = memo(function LongListRows({
+  shown,
+  current,
+  renamed,
+}: {
+  shown: boolean
+  current: number | undefined
+  renamed: boolean
+}) {
   const groups = longGroups(current)
   if (renamed && groups[0]?.rows[0]) {
     groups[0].rows[0].label = 'Renamed'
   }
   return (
     <AppFrameListTakeover
-      newItem={{ label: 'New session', selected: false, onClick: onNew }}
+      newItem={{
+        // Read once each time the list renders.
+        get label() {
+          listRenders++
+          return 'New session'
+        },
+        selected: false,
+        onClick: onNew,
+      }}
       groups={shown ? groups : []}
       openMenu={openMenu}
     />
   )
-}
+})
 
 function LongHost({
   dropWhileClosed = false,
@@ -427,29 +505,43 @@ const drawerScroll = () =>
 const sessionRow = (n: number) => screen.getByRole('link', { name: `Session ${n}` })
 
 describe('AppFrame list takeover with many rows', () => {
+  // The window is as tall as the navigation's view in mockNavigationLayout.
+  let innerHeight: PropertyDescriptor | undefined
+  beforeEach(() => {
+    innerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight')
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: VIEW })
+  })
+  afterEach(() => {
+    if (innerHeight) {
+      Object.defineProperty(window, 'innerHeight', innerHeight)
+    }
+  })
+
   it('draws the rows that fill the drawer as it opens, and the rest once those show', async () => {
     render(<LongHost dropWhileClosed />)
     openDrawer()
     expect(drawnRows().length).toBeGreaterThanOrEqual(Math.ceil(window.innerHeight / ROW))
-    expect(drawnRows().length).toBeLessThan(120)
-    await waitFor(() => expect(drawnRows()).toHaveLength(120))
+    expect(drawnRows().length).toBeLessThan(TOTAL)
+    await waitFor(() => expect(drawnRows()).toHaveLength(TOTAL))
   })
 
   it('counts every row of a folded group, and fills the drawer from the open ones after it', () => {
     storage.set('aiChatSidebarCollapsedGroups', JSON.stringify(['today']))
     render(<LongHost dropWhileClosed />)
     const drawer = openDrawer()
-    expect(drawer.getByRole('button', { name: 'Today' })).toHaveTextContent(/^Today40$/)
+    expect(drawer.getByRole('button', { name: 'Today' })).toHaveTextContent(
+      new RegExp(`^Today${PER_GROUP}$`),
+    )
     expect(drawnRows().length).toBeGreaterThanOrEqual(Math.ceil(window.innerHeight / ROW))
-    expect(drawnRows().length).toBeLessThan(80)
+    expect(drawnRows().length).toBeLessThan(2 * PER_GROUP)
   })
 
-  it('marks the group that holds the open row in the rail, folded, before its rows are drawn', () => {
+  it('marks the group that holds the open row in the rail, folded', () => {
     mobile = false
-    storage.set('aiChatSidebarCollapsedGroups', JSON.stringify(['older']))
-    render(<LongHost defaultExpanded={false} current={111} />)
-    expect(screen.getByRole('button', { name: 'Older' })).toHaveAttribute('data-selected')
-    expect(screen.getByRole('button', { name: 'Today' })).not.toHaveAttribute('data-selected')
+    storage.set('aiChatSidebarCollapsedGroups', JSON.stringify(['today']))
+    render(<LongHost defaultExpanded={false} current={50} />)
+    expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('data-selected')
+    expect(screen.getByRole('button', { name: 'Yesterday' })).not.toHaveAttribute('data-selected')
   })
 
   it('leaves the rows it drew alone as the rest arrive', async () => {
@@ -466,8 +558,15 @@ describe('AppFrame list takeover with many rows', () => {
     openDrawer()
     const first = renders.get('#s1')
     expect(first).toBeGreaterThan(0)
-    await waitFor(() => expect(drawnRows()).toHaveLength(120))
+    await waitFor(() => expect(drawnRows()).toHaveLength(TOTAL))
     expect(renders.get('#s1')).toBe(first)
+  })
+
+  it('counts only the open groups toward drawing them in one pass', () => {
+    storage.set('aiChatSidebarCollapsedGroups', JSON.stringify(['yesterday', 'older']))
+    render(<LongHost dropWhileClosed current={Math.ceil(ONE_PASS_SHARE * PER_GROUP)} />)
+    openDrawer()
+    expect(drawnRows()).toHaveLength(PER_GROUP)
   })
 
   describe('scrolled', () => {
@@ -479,7 +578,7 @@ describe('AppFrame list takeover with many rows', () => {
 
     async function scrollAndClose(top: number, clampAsItCloses: boolean) {
       const scroller = drawerScroll()
-      await waitFor(() => expect(drawnRows()).toHaveLength(120))
+      await waitFor(() => expect(drawnRows()).toHaveLength(TOTAL))
       scroller.scrollTop = top
       fireEvent.scroll(scroller)
       expect(scroller.scrollTop).toBe(top)
@@ -504,47 +603,91 @@ describe('AppFrame list takeover with many rows', () => {
     it('opens there, with the rows there drawn, when the host draws none while it is closed', async () => {
       render(<LongHost dropWhileClosed />)
       openDrawer()
-      await scrollAndClose(2000, true)
+      await scrollAndClose(600, true)
       openDrawer()
-      expect(drawerScroll().scrollTop).toBe(2000)
-      expect(drawnRows().length).toBeLessThan(120)
+      expect(drawerScroll().scrollTop).toBe(600)
+      expect(drawnRows().length).toBeLessThan(TOTAL)
     })
 
-    it('brings the current row into view on the first open, drawn, by the least scroll', async () => {
-      render(<LongHost dropWhileClosed current={100} />)
+    it('draws the rows through the current row first while they are less than the share drawn in one pass, with it in view', async () => {
+      const current = ONE_PASS_AT - 1
+      render(<LongHost dropWhileClosed current={current} />)
       openDrawer()
+      expect(drawnRows()).toHaveLength(current)
       const opened = drawerScroll().scrollTop
-      expect(opened).toBe(lineTop(sessionRow(100)) + ROW - VIEW)
-      expect(drawnRows().length).toBeLessThan(120)
+      expect(opened).toBe(lineTop(sessionRow(current)) + ROW - VIEW)
       // Nothing moves as the rest arrive.
-      await waitFor(() => expect(drawnRows()).toHaveLength(120))
+      await waitFor(() => expect(drawnRows()).toHaveLength(TOTAL))
       expect(drawerScroll().scrollTop).toBe(opened)
-      expect(lineTop(sessionRow(100)) + ROW - VIEW).toBe(opened)
+      expect(lineTop(sessionRow(current)) + ROW - VIEW).toBe(opened)
+    })
+
+    it('draws every row in one pass once the rows through the current row are that share, with it in view', () => {
+      render(<LongHost dropWhileClosed current={ONE_PASS_AT} />)
+      openDrawer()
+      expect(drawnRows()).toHaveLength(TOTAL)
+      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(ONE_PASS_AT)) + ROW - VIEW)
+    })
+
+    it('draws every row in one pass when the current row is far down, with it in view', () => {
+      render(<LongHost dropWhileClosed current={TOTAL - 30} />)
+      openDrawer()
+      expect(drawnRows()).toHaveLength(TOTAL)
+      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(TOTAL - 30)) + ROW - VIEW)
+    })
+
+    it('renders the list once as the drawer opens far down, and not again after', async () => {
+      render(<LongHost dropWhileClosed current={TOTAL - 30} />)
+      listRenders = 0
+      openDrawer()
+      expect(drawnRows()).toHaveLength(TOTAL)
+      expect(listRenders).toBe(1)
+      // A frame and a task later, when a list drawn in two passes draws its second.
+      await act(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))))
+      expect(listRenders).toBe(1)
+    })
+
+    it('keeps every row it drew in one pass as the current row moves to the top', () => {
+      const { rerender } = render(<LongHost current={TOTAL - 30} />)
+      openDrawer()
+      expect(drawnRows()).toHaveLength(TOTAL)
+      rerender(<LongHost current={5} />)
+      expect(drawnRows()).toHaveLength(TOTAL)
+    })
+
+    it('draws every row in one pass in a wide navigation, which no reader waits to open', () => {
+      mobile = false
+      render(<LongHost current={5} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Main menu' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions' }))
+      expect(screen.getByRole('complementary').querySelectorAll('a[href^="#s"]')).toHaveLength(
+        TOTAL,
+      )
     })
 
     it('leaves the list where the reader left it while the current row is in view there', async () => {
-      render(<LongHost dropWhileClosed current={100} />)
+      render(<LongHost dropWhileClosed current={30} />)
       openDrawer()
-      const top = lineTop(sessionRow(100)) - 4 * ROW
+      const top = lineTop(sessionRow(30)) - 4 * ROW
       await scrollAndClose(top, true)
       openDrawer()
       expect(drawerScroll().scrollTop).toBe(top)
     })
 
     it('scrolls the least that shows the current row when the reader left it below', async () => {
-      render(<LongHost dropWhileClosed current={100} />)
+      render(<LongHost dropWhileClosed current={30} />)
       openDrawer()
-      await scrollAndClose(1000, true)
+      await scrollAndClose(100, true)
       openDrawer()
-      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(100)) + ROW - VIEW)
+      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(30)) + ROW - VIEW)
     })
 
     it('scrolls the least that shows the current row when the reader left it above', async () => {
-      render(<LongHost dropWhileClosed current={20} />)
+      render(<LongHost dropWhileClosed current={10} />)
       openDrawer()
-      await scrollAndClose(2000, true)
+      await scrollAndClose(800, true)
       openDrawer()
-      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(20)))
+      expect(drawerScroll().scrollTop).toBe(lineTop(sessionRow(10)))
     })
 
     it("opens a page's own content again where the reader left it", async () => {
@@ -560,57 +703,57 @@ describe('AppFrame list takeover with many rows', () => {
     })
 
     it('opens where the reader left it when the rows arrive after the drawer opens', async () => {
-      const { rerender } = render(<LongHost dropWhileClosed current={100} />)
+      const { rerender } = render(<LongHost dropWhileClosed current={30} />)
       openDrawer()
-      const top = lineTop(sessionRow(100)) - 4 * ROW
+      const top = lineTop(sessionRow(30)) - 4 * ROW
       await scrollAndClose(top, true)
-      rerender(<LongHost dropWhileClosed current={100} loading />)
+      rerender(<LongHost dropWhileClosed current={30} loading />)
       openDrawer()
       expect(drawnRows()).toHaveLength(0)
-      rerender(<LongHost dropWhileClosed current={100} />)
+      rerender(<LongHost dropWhileClosed current={30} />)
       expect(drawerScroll().scrollTop).toBe(top)
     })
 
     it('leaves the list where the reader scrolls it as its rows change', async () => {
-      const { rerender } = render(<LongHost current={100} />)
+      const { rerender } = render(<LongHost current={30} />)
       openDrawer()
       const scroller = drawerScroll()
-      await waitFor(() => expect(drawnRows()).toHaveLength(120))
+      await waitFor(() => expect(drawnRows()).toHaveLength(TOTAL))
       scroller.scrollTop = 0
       fireEvent.scroll(scroller)
-      rerender(<LongHost current={100} renamed />)
+      rerender(<LongHost current={30} renamed />)
       expect(screen.getByRole('link', { name: 'Renamed' })).toBeInTheDocument()
       expect(scroller.scrollTop).toBe(0)
     })
 
     it('shows the heading of a folded group that holds the current row, and leaves it folded', async () => {
       storage.set('aiChatSidebarCollapsedGroups', JSON.stringify(['older']))
-      render(<LongHost dropWhileClosed current={100} />)
+      render(<LongHost dropWhileClosed current={TOTAL - 30} />)
       openDrawer()
       const older = screen.getByRole('button', { name: 'Older' })
       expect(older).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByRole('link', { name: 'Session 100' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: `Session ${TOTAL - 30}` })).not.toBeInTheDocument()
       const opened = drawerScroll().scrollTop
       expect(opened).toBe(lineTop(older) + ROW - VIEW)
       // The rows above it were there as it opened, so it stays where it showed.
-      await waitFor(() => expect(drawnRows()).toHaveLength(80))
+      await waitFor(() => expect(drawnRows()).toHaveLength(2 * PER_GROUP))
       expect(lineTop(older) + ROW - VIEW).toBe(opened)
       expect(drawerScroll().scrollTop).toBe(opened)
     })
 
     it('leaves focus where the drawer puts it', async () => {
-      render(<LongHost dropWhileClosed current={100} />)
+      render(<LongHost dropWhileClosed current={30} />)
       openDrawer()
       expect(drawerScroll().scrollTop).toBeGreaterThan(0)
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Close navigation' })).toHaveFocus(),
       )
-      expect(sessionRow(100)).not.toHaveFocus()
+      expect(sessionRow(30)).not.toHaveFocus()
     })
 
     it('leaves focus in the page as the list comes into a wide navigation', () => {
       mobile = false
-      render(<LongHost current={100} />)
+      render(<LongHost current={30} />)
       fireEvent.click(screen.getByRole('button', { name: 'Main menu' }))
       const reply = screen.getByRole('textbox', { name: 'Reply' })
       reply.focus()
@@ -618,7 +761,7 @@ describe('AppFrame list takeover with many rows', () => {
       const navigation = screen
         .getByRole('complementary')
         .querySelector('.pw-frame-links') as HTMLElement
-      expect(navigation.scrollTop).toBe(lineTop(sessionRow(100)) + ROW - VIEW)
+      expect(navigation.scrollTop).toBe(lineTop(sessionRow(30)) + ROW - VIEW)
       expect(reply).toHaveFocus()
     })
   })

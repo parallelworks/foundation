@@ -181,6 +181,8 @@ export function AppFrame({
     scrollRef.current = node
     if (node) node.scrollTop = savedScrollTop.current
   }, [])
+  const mobileNow = useRef(isMobile)
+  mobileNow.current = isMobile
   const navigationScroll = useMemo<NavigationScroll>(() => {
     // Instant whatever the host's scroll-behavior: the navigation opens already there.
     const restore = () => {
@@ -188,6 +190,7 @@ export function AppFrame({
     }
     return {
       top: () => savedScrollTop.current,
+      inDrawer: () => mobileNow.current,
       restore,
       reveal: (element) => {
         restore()

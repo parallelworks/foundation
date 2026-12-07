@@ -8,10 +8,13 @@ export interface NavigationScroll {
   restore: () => void
   /** Restores, then scrolls the least that shows `element` whole, if it is in the navigation. */
   reveal: (element: Element | null) => void
+  /** The navigation is a phone's drawer. */
+  inDrawer: () => boolean
 }
 
 export const NavigationScrollContext = createContext<NavigationScroll>({
   top: () => 0,
   restore: () => {},
   reveal: () => {},
+  inDrawer: () => false,
 })
