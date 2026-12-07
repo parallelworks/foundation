@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.160.0](https://github.com/parallelworks/foundation/compare/ui-v0.159.0...ui-v0.160.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** Markdown's math and diagrams come from optional peers ([#867](https://github.com/parallelworks/foundation/issues/867))
+
+### Features
+
+* **ui:** a filter row holds chips from outside its list, before + and Clear ([#853](https://github.com/parallelworks/foundation/issues/853)) ([9de2f8d](https://github.com/parallelworks/foundation/commit/9de2f8dff966061a2bb32dbea02d70e77d13fce2))
+* **ui:** a session view can take the reply it streams from a store, so each frame redraws only that reply ([#892](https://github.com/parallelworks/foundation/issues/892)) ([34d69d3](https://github.com/parallelworks/foundation/commit/34d69d3394f169087c7b041d63c81dcc4de7a82b))
+* **ui:** a short filter list can opt in to type-to-search ([#857](https://github.com/parallelworks/foundation/issues/857)) ([6e37b66](https://github.com/parallelworks/foundation/commit/6e37b662a2dc003880ca8070e6040f808727ad00))
+* **ui:** an icon is edited by hovering it, with a corner button to remove it ([#852](https://github.com/parallelworks/foundation/issues/852)) ([b7887ba](https://github.com/parallelworks/foundation/commit/b7887ba529497c41a0190982e2ff24de4971970d))
+* **ui:** export useSplitter so an app can make a panel of its own resizable ([#884](https://github.com/parallelworks/foundation/issues/884)) ([e5293ff](https://github.com/parallelworks/foundation/commit/e5293ffeee1f9ac96712c75a6a55f49736fd5d7c))
+* **ui:** how a state reads, for hosts that draw their own lamp, from the headless entry too ([#886](https://github.com/parallelworks/foundation/issues/886)) ([47eb47b](https://github.com/parallelworks/foundation/commit/47eb47b0fca7d204a08abfe7052353bc05a921ee))
+* **ui:** Markdown's math and diagrams come from optional peers ([#867](https://github.com/parallelworks/foundation/issues/867)) ([ee3ffa7](https://github.com/parallelworks/foundation/commit/ee3ffa7330112a3e9b9d25cad279be77afbbd84b))
+
+
+### Bug Fixes
+
+* **ui:** a conversation row's highlight flashes back to the open row on click, and flickers near the row's edge ([#891](https://github.com/parallelworks/foundation/issues/891)) ([c890f2f](https://github.com/parallelworks/foundation/commit/c890f2f397997e4a96707151b2d18cfcc93340cd))
+* **ui:** a row's menu button in a navigation with colors of its own keeps its icon visible while hovered or open ([#888](https://github.com/parallelworks/foundation/issues/888)) ([e8b7014](https://github.com/parallelworks/foundation/commit/e8b701418a245f52a419eff41e629bb007f5266c))
+* **ui:** an approval prompt can show a command disguised by bidi or invisible characters ([#883](https://github.com/parallelworks/foundation/issues/883)) ([2d5b4f8](https://github.com/parallelworks/foundation/commit/2d5b4f8943d00c718c241a206b9c8a42f9bee479))
+* **ui:** an empty date picker opens on a month where every day is out of range ([#890](https://github.com/parallelworks/foundation/issues/890)) ([4624f96](https://github.com/parallelworks/foundation/commit/4624f96d362e98c6dc17eb3fa66f8de841798fb1))
+* **ui:** an inline access panel's picker opens with room instead of squeezed into its card ([#885](https://github.com/parallelworks/foundation/issues/885)) ([38e3649](https://github.com/parallelworks/foundation/commit/38e3649d98005c0c0b2b5f47ae780d6bf434026a))
+* **ui:** clicking a pinned prompt in a long transcript scrolls past it to the first turn ([#854](https://github.com/parallelworks/foundation/issues/854)) ([99c730b](https://github.com/parallelworks/foundation/commit/99c730b371080ff1c2423c4f4fa973a39a015953))
+* **ui:** rows of a list in the app frame's navigation show past its pinned search and footer ([#882](https://github.com/parallelworks/foundation/issues/882)) ([b445db4](https://github.com/parallelworks/foundation/commit/b445db4eb195e5a1323666f4ee772a57ee58a1d0))
+* **ui:** the slash command menu does not open for a slash typed after other text ([#877](https://github.com/parallelworks/foundation/issues/877)) ([fc9d173](https://github.com/parallelworks/foundation/commit/fc9d173d96e11fe9736e8d3a94d54d999440558e))
+
 ## [0.159.0](https://github.com/parallelworks/foundation/compare/ui-v0.158.0...ui-v0.159.0) (2026-12-02)
 
 
