@@ -60,6 +60,8 @@
     overflow: hidden;
   }
   .pw-frame-links {
+    --pw-frame-links-edge-start: 12px;
+    --pw-frame-links-edge-end: 12px;
     flex: 1;
     overflow-x: hidden;
     overflow-y: auto;
@@ -68,13 +70,31 @@
     min-height: 0;
     scrollbar-width: none;
   }
-  /* Spacers rather than block padding: a sticky top or footer inside sticks inset by the
-     scroller's padding, and rows would scroll past it in that gap. */
+  /* Spacers rather than block padding, so they can stick: while a list pins its top or footer,
+     the spacer at that edge covers what scrolls under it, and the list's bar pins against the
+     spacer, right where it already sits, instead of sliding over it. */
   .pw-frame-links::before,
   .pw-frame-links::after {
     content: "";
     display: block;
-    height: 12px;
+  }
+  .pw-frame-links::before {
+    height: var(--pw-frame-links-edge-start);
+  }
+  .pw-frame-links::after {
+    height: var(--pw-frame-links-edge-end);
+  }
+  .pw-frame-links:has(.pw-frame-list-top)::before,
+  .pw-frame-links:has(.pw-frame-list-footer)::after {
+    position: sticky;
+    z-index: 1;
+    background: var(--pw-frame-bg);
+  }
+  .pw-frame-links:has(.pw-frame-list-top)::before {
+    top: 0;
+  }
+  .pw-frame-links:has(.pw-frame-list-footer)::after {
+    bottom: 0;
   }
   .pw-frame-links::-webkit-scrollbar {
     display: none;

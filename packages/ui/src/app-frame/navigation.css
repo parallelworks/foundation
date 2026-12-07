@@ -276,14 +276,14 @@
   /* What starts a new item and searches stays in view while the rows scroll under it. */
   .pw-frame-list-top {
     position: sticky;
-    top: 0;
+    top: var(--pw-frame-links-edge-start, 0px);
     z-index: 1;
     padding-block-end: 4px;
     background: var(--pw-frame-bg);
   }
   .pw-frame-list-footer {
     position: sticky;
-    bottom: 0;
+    bottom: var(--pw-frame-links-edge-end, 0px);
     padding-block-start: 4px;
     background: var(--pw-frame-bg);
   }
