@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.162.0](https://github.com/parallelworks/foundation/compare/ui-v0.161.1...ui-v0.162.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** a list's filters and search text can live in the page's URL ([#851](https://github.com/parallelworks/foundation/issues/851)) ([fe844c7](https://github.com/parallelworks/foundation/commit/fe844c773db9a62a6eea202f82b0fab6231c369f))
+
+
+### Bug Fixes
+
+* **ui:** a list's pinned search and footer in the app frame's navigation slide as it scrolls ([#898](https://github.com/parallelworks/foundation/issues/898)) ([a2ea5f6](https://github.com/parallelworks/foundation/commit/a2ea5f6e7d9f5fcd10daec5e61664550c51bc1ce))
+* **ui:** the add-filter menu stays put as a checked value's chip moves its trigger ([#855](https://github.com/parallelworks/foundation/issues/855)) ([b670276](https://github.com/parallelworks/foundation/commit/b670276b2d34528e14f97171fb480b09eadceb17))
+
 ## [0.161.1](https://github.com/parallelworks/foundation/compare/ui-v0.161.0...ui-v0.161.1) (2026-12-07)
 
 
