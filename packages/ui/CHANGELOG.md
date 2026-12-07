@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.161.1](https://github.com/parallelworks/foundation/compare/ui-v0.161.0...ui-v0.161.1) (2026-12-07)
+
+
+### Performance Improvements
+
+* **ui:** scrolling up through a turn of hundreds of tool calls no longer hitches on a phone ([#895](https://github.com/parallelworks/foundation/issues/895)) ([af310d1](https://github.com/parallelworks/foundation/commit/af310d107a4f33282273cfac6770334a6b9c4f19))
+
 ## [0.161.0](https://github.com/parallelworks/foundation/compare/ui-v0.160.0...ui-v0.161.0) (2026-12-07)
 
 
