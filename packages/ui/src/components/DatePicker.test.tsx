@@ -144,6 +144,19 @@ describe('DatePicker', () => {
     ).not.toBeDisabled()
   })
 
+  it("opens without a day on today's month, or the range's end today is past", async () => {
+    const caption = (date: Date) =>
+      new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
+    const { unmount } = render(<Controlled min="2001-03-14" max="2999-05-20" />)
+    expect(await openCalendar()).toHaveAccessibleName(caption(new Date()))
+    unmount()
+    const before = render(<Controlled max="2001-03-14" />)
+    expect(await openCalendar()).toHaveAccessibleName(caption(new Date(2001, 2, 14)))
+    before.unmount()
+    render(<Controlled min="2999-05-20" />)
+    expect(await openCalendar()).toHaveAccessibleName(caption(new Date(2999, 4, 20)))
+  })
+
   it('clears unless required', async () => {
     const onValueChange = vi.fn()
     const { unmount } = render(<Controlled initial="2026-03-14" onValueChange={onValueChange} />)

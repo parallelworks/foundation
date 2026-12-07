@@ -203,14 +203,17 @@ export function DatePicker({
     onValueChange(withTime ? `${toDay(next)}T${nextTime}` : toDay(next))
   }
 
-  const opensOn = day ?? earliest
+  // Without a day it opens on today's month, or on the end of the range today is past.
+  const now = new Date()
+  const opensOn =
+    day ?? (earliest && now < earliest ? earliest : latest && now > latest ? latest : now)
   const pick = (next: Date | undefined) => {
     emit(next)
     setOpen(false)
   }
   const onOpenChange = (next: boolean) => {
     if (next) {
-      setMonth(opensOn ?? new Date())
+      setMonth(opensOn)
       setTyped(day ? formatNumericDate(day, locale) : '')
     }
     setOpen(next)
