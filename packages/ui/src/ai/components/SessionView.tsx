@@ -13,10 +13,11 @@ import { useMarkdownReady } from '../../components/Markdown'
 import { useChat } from '../core/ChatProvider'
 import type { ApprovalAnswerHandler } from '../core/config'
 import { listenWhileShown } from '../core/onScreen'
+import { sliceReplies } from '../core/replySlices'
 import { createTextIndex } from '../core/textIndex'
 import useDragDrop from '../core/useDragDrop'
 import { escapeClosesLayer } from '../core/useKeyboardShortcuts'
-import type { ChatMessage as Message } from '../types'
+import type { ChatMessage as Message, StreamingStore } from '../types'
 import ChatActivity from './ChatActivity'
 import ChatInput, { type ChatInputHandle } from './ChatInput'
 import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
@@ -40,6 +41,9 @@ export interface SessionViewProps {
    *  defaults to `messages`. */
   allMessages?: Message[]
   streamingMessage?: Message | null
+  /** The reply being written, held outside React, in place of `streamingMessage`: each frame
+   *  re-renders the reply's row alone, and the view only as the reply starts or ends. */
+  streamingStore?: StreamingStore | undefined
   queuedMessages?: Message[]
   onRemoveQueued?: (id: string) => void
   canRemoveQueued?: (id: string) => boolean
@@ -84,8 +88,23 @@ export interface SessionViewProps {
   pinPrompt?: boolean
   composer?: ComposerProps
   /** Finds text in the transcript: ⌘F, or FIND_IN_TRANSCRIPT_EVENT from the
-   *  host's own control, opens a bar above it. */
+   *  host's own control, opens a bar above it. A query typed a key at a time is
+   *  counted once the reader pauses, and a pasted one at once; the view goes to
+   *  the match at the pause, or on Enter. */
   find?: boolean
+  /** For history the host has not loaded, as FindSource's `earlier`: loads every page back to
+   *  the newest earlier message that matches the query and resolves to whether earlier ones
+   *  may match still. Until it says none do, the count says more may match. */
+  findEarlier?: FindSource['earlier']
+  /** Find reads out of sight only the messages whose stored text holds the query, which a long
+   *  conversation finds far faster with: a match only in text the view adds, such as a folded
+   *  run's line or a tool's label, is then found once its row is drawn, not before. Rows on
+   *  screen are read whole either way. */
+  findReadsStored?: boolean
+  onReachStart?: ListProps['onReachStart']
+  loadingStart?: ListProps['loadingStart']
+  earlierPrompt?: ListProps['earlierPrompt']
+  loadReply?: ListProps['loadReply']
   ref?: Ref<SessionViewHandle> | undefined
 }
 
@@ -109,6 +128,7 @@ export default function SessionView({
   messages,
   allMessages,
   streamingMessage,
+  streamingStore,
   queuedMessages,
   onRemoveQueued,
   canRemoveQueued,
@@ -135,6 +155,12 @@ export default function SessionView({
   pinPrompt,
   composer,
   find = false,
+  findEarlier,
+  findReadsStored = false,
+  onReachStart,
+  loadingStart,
+  earlierPrompt,
+  loadReply,
   ref,
 }: SessionViewProps) {
   const inputRef = useRef<ChatInputHandle>(null)
@@ -177,19 +203,34 @@ export default function SessionView({
   const markdownReady = useMarkdownReady(MARKDOWN_WAIT_MS)
   const transcript: Pick<
     ListProps,
-    'messages' | 'allMessages' | 'streamingMessage' | 'queuedMessages'
+    'messages' | 'allMessages' | 'streamingMessage' | 'streamingStore' | 'queuedMessages'
   > = markdownReady
     ? {
         messages,
         allMessages: allMessages ?? messages,
-        ...(streamingMessage !== undefined ? { streamingMessage } : {}),
+        ...(streamingStore
+          ? { streamingStore }
+          : streamingMessage !== undefined
+            ? { streamingMessage }
+            : {}),
         ...(queuedMessages ? { queuedMessages } : {}),
       }
     : { messages: [], allMessages: [], streamingMessage: null, queuedMessages: [] }
   const reveal = useCallback((id: string) => listRef.current?.reveal(id) ?? Promise.resolve(), [])
+  // Find reads the messages as the list draws them: a long reply as its slices.
+  const drawnMessages = useMemo(() => sliceReplies(transcript.messages), [transcript.messages])
   const findSource = useMemo<FindSource | undefined>(
-    () => (find ? { messages: transcript.messages, index: textIndex, reveal } : undefined),
-    [find, transcript.messages, textIndex, reveal],
+    () =>
+      find
+        ? {
+            messages: drawnMessages,
+            index: textIndex,
+            reveal,
+            ...(findEarlier ? { earlier: findEarlier } : {}),
+            ...(findReadsStored ? { storedOnly: true } : {}),
+          }
+        : undefined,
+    [find, drawnMessages, textIndex, reveal, findEarlier, findReadsStored],
   )
   const finder = useTranscriptFind(viewRef, find, findSource)
 
@@ -317,7 +358,20 @@ export default function SessionView({
             {...(flush ? { flush } : {})}
             {...(foldEveryRun ? { foldEveryRun } : {})}
             {...(pinPrompt ? { pinPrompt } : {})}
-            {...(find ? { textIndex, indexing: finder.open } : {})}
+            {...(find
+              ? {
+                  textIndex,
+                  // Reading only what holds the query waits for the reader to pause on one.
+                  indexing: finder.open && (!findReadsStored || finder.searched !== null),
+                  ...(findReadsStored && finder.searched !== null
+                    ? { readsStored: finder.searched }
+                    : {}),
+                }
+              : {})}
+            {...(onReachStart ? { onReachStart } : {})}
+            {...(loadingStart ? { loadingStart } : {})}
+            {...(earlierPrompt ? { earlierPrompt } : {})}
+            {...(loadReply ? { loadReply } : {})}
             workingIndicator={workingIndicator ?? !activity}
             inputElement={input}
           />

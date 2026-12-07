@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useEffect, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ExpandIcon } from '../icons'
-import { CodeBlock } from './CodeBlock'
+import { Button } from './Button'
+import { CodeBlock, type CodeBlockProps } from './CodeBlock'
 import { IconButton } from './IconButton'
 import Markdown from './Markdown'
 
@@ -226,6 +228,40 @@ export const BleedOnAPhone: Story = {
       <CodeBlock {...args} title="Inside the padding" bleed={false} />
     </div>
   ),
+}
+
+function StreamingBlock(args: CodeBlockProps) {
+  const [at, setAt] = useState(0)
+  const { code } = args
+  useEffect(() => {
+    if (at >= code.length) {
+      return
+    }
+    // About as fast as an answer arrives: a few words, some 28 times a second.
+    const timer = setTimeout(() => setAt((n) => Math.min(code.length, n + 12)), 36)
+    return () => clearTimeout(timer)
+  }, [at, code])
+  return (
+    <div className="flex max-w-2xl flex-col items-start gap-3 p-6">
+      <CodeBlock
+        {...args}
+        className="w-full"
+        code={code.slice(0, at)}
+        streaming={at < code.length}
+      />
+      <Button variant="secondary" size="sm" onClick={() => setAt(0)}>
+        Stream again
+      </Button>
+    </div>
+  )
+}
+
+/** Code still arriving, as an answer streams it in: the lines above keep their
+ *  colors while the line still arriving takes its own, and the end stays in view
+ *  until the reader scrolls up. */
+export const Streaming: Story = {
+  args: { code: WORKFLOW, language: 'yaml', maxHeight: 240 },
+  render: (args) => <StreamingBlock {...args} />,
 }
 
 /** A fenced block in Markdown is the same CodeBlock, so the two read alike. */

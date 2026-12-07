@@ -455,7 +455,8 @@ function useAccessEditor(
     onGrant: grant,
     onCancel: toList,
     focusLater,
-    boundary: bodyElement,
+    // Inline, the body is only as tall as what it holds, so the list floats over the page instead.
+    boundary: inline ? null : bodyElement,
     singleRole,
     t,
   })

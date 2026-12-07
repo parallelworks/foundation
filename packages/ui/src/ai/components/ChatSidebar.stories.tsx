@@ -113,7 +113,8 @@ function InNavigationExample({ collapsed }: { collapsed: boolean }) {
   const takeover = useAppFrameTakeover(true)
   return (
     <StoryChat
-      adapter={makeStaticAdapter({ summaries: makeSummaries({ count: 12, sharedEvery: 4 }) })}
+      adapter={makeStaticAdapter({ summaries: makeSummaries({ count: 30, sharedEvery: 4 }) })}
+      config={{ extraLinks: { manageProviders: '#providers' } }}
       conversationId="conv-1"
     >
       <AppFrameTakeover value={takeover.takeover}>
@@ -154,7 +155,8 @@ function InNavigationExample({ collapsed }: { collapsed: boolean }) {
 
 /** Rendered by `AppFrameTakeoverContent`, the chat's list is the app's navigation rather than a
  *  column beside the thread: the frame's toggle and drag handle collapse and size it, it takes
- *  the navigation's colors, and the search shortcut brings it out of the rail. */
+ *  the navigation's colors, and the search shortcut brings it out of the rail. Its search and
+ *  footer stay at the navigation's edges while the rows scroll under them. */
 export const InAppNavigation: StoryObj<{ collapsed: boolean }> = {
   args: { collapsed: false },
   argTypes: { collapsed: { control: 'boolean', description: "The frame's rail" } },

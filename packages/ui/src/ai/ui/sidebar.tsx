@@ -192,6 +192,10 @@ export function SidebarGroupHeading({
   )
 }
 
+// A clipped title shows whole beside its row. Above the title the tip would cover the row
+// before, and the row's own top edge, where the pointer would pass to it and leave the row.
+const rowOf = (title: HTMLElement) => title.closest(SIDEBAR_ROW_SELECTOR)
+
 /** A row's first line, the same in every list: what it is, and when it last
  *  moved, abbreviated, on the right. */
 export function SidebarRowTitle({
@@ -204,7 +208,7 @@ export function SidebarRowTitle({
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-baseline gap-2">
-      <Tooltip content={children} overflowOnly>
+      <Tooltip content={children} overflowOnly side="right" positionAgainst={rowOf}>
         <span className="min-w-0 flex-1 truncate text-sm theme-text">{children}</span>
       </Tooltip>
       {time && (

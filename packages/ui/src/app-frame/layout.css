@@ -63,10 +63,18 @@
     flex: 1;
     overflow-x: hidden;
     overflow-y: auto;
-    padding: 12px;
+    padding-inline: 12px;
     min-width: 0;
     min-height: 0;
     scrollbar-width: none;
+  }
+  /* Spacers rather than block padding: a sticky top or footer inside sticks inset by the
+     scroller's padding, and rows would scroll past it in that gap. */
+  .pw-frame-links::before,
+  .pw-frame-links::after {
+    content: "";
+    display: block;
+    height: 12px;
   }
   .pw-frame-links::-webkit-scrollbar {
     display: none;
@@ -152,6 +160,15 @@
   .pw-frame-header,
   .pw-frame-banner {
     flex-shrink: 0;
+  }
+  /* The navigation bar's anchor: it runs along the surface's top edge, over the header, and
+   * takes no room, so the page doesn't shift as it comes and goes. A step above the header's
+   * layer, so a page header that sticks at that layer, later in the page, doesn't cover it. */
+  .pw-frame-progress {
+    position: relative;
+    z-index: calc(var(--layer-header, 20) + 1);
+    flex-shrink: 0;
+    height: 0;
   }
   .pw-frame-main {
     flex: 1;

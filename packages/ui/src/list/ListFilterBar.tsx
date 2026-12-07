@@ -12,6 +12,7 @@ import { buttonClasses } from '../components/buttonClasses'
 import { Combobox, type ComboboxGroup, type ComboboxItem } from '../components/Combobox'
 import { Calendar } from '../components/DatePicker'
 import { Drawer } from '../components/Drawer'
+import { fieldBox } from '../components/fieldBox'
 import { Input } from '../components/Input'
 import {
   MenuCheckboxItem,
@@ -699,6 +700,7 @@ function OptionValuePicker({
   if (searchable && !submenu) {
     return (
       <SearchablePicker
+        label={field.label}
         options={options}
         selected={selected}
         multiple={multiple}
@@ -728,10 +730,10 @@ function OptionValuePicker({
       className="w-64 max-w-[min(28rem,var(--available-width))]"
       header={
         searchable ? (
-          <Menu.Input
-            placeholder={strings.list.searchOptions}
-            aria-label={strings.list.searchOptions}
-            className="w-full bg-transparent text-[13px] outline-none placeholder:text-(--theme-placeholder)"
+          <MenuSearchField
+            label={strings.filters.searchValues(field.label)}
+            query={query}
+            onClear={() => setQuery('')}
           />
         ) : undefined
       }
@@ -761,6 +763,7 @@ function OptionValuePicker({
 /** A long list's picker, such as of people: typing narrows it and Enter takes the first match,
  *  and only the rows in view are drawn. */
 function SearchablePicker({
+  label,
   options,
   selected,
   multiple,
@@ -771,6 +774,7 @@ function SearchablePicker({
   onValuesChange,
   trigger,
 }: {
+  label: string
   options: readonly FilterOption[]
   selected: readonly string[]
   multiple: boolean
@@ -807,7 +811,7 @@ function SearchablePicker({
   }
   const shared = {
     items,
-    placeholder: strings.list.searchOptions,
+    placeholder: strings.filters.searchValues(label),
     open,
     onOpenChange,
     // The host narrows the list, so chosen values stay listed to be unticked.
@@ -975,6 +979,8 @@ export interface AddFilterMenuProps {
   trigger: ReactElement
   /** Where it opens against its trigger. */
   align?: 'start' | 'end'
+  /** Whether the field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 function FilterMenuField({ filters, field }: { filters: ListFilters; field: Field }) {
@@ -1047,12 +1053,17 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
 }
 
 /** Fields with their value pickers alongside, keeping a complete edit in the menu. */
-export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMenuProps) {
+export function AddFilterMenu({
+  filters,
+  trigger,
+  align = 'start',
+  searchableFields,
+}: AddFilterMenuProps) {
   const strings = useStrings()
   const t = strings.filters
   const matches = useQueryMatch()
   const [query, setQuery] = useState('')
-  const searchable = filters.fields.length > 8
+  const searchable = searchableFields ?? filters.fields.length > 8
   const needle = query.trim()
   const fields = needle ? filters.fields.filter((f) => matches(needle, f.label)) : filters.fields
   const showReset = filters.hasDefaults && !filters.isDefault
@@ -1067,7 +1078,8 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
         }
       }}
     >
-      <Menu.Trigger render={trigger} />
+      {/* The filter provider leaves it off. */}
+      <Menu.Trigger render={trigger} aria-haspopup="menu" />
       {/* Checking a value adds a chip before the trigger, moving it. */}
       <MenuPopup align={align} className="w-56" disableAnchorTracking>
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
@@ -1075,12 +1087,8 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
         </div>
         {searchable ? (
           <>
-            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
-              <Menu.Input
-                placeholder={t.searchFields}
-                aria-label={t.searchFields}
-                className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
-              />
+            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-b border-(--theme-border) bg-(--theme-app-bg) p-1.5">
+              <MenuSearchField label={t.searchFields} query={query} onClear={() => setQuery('')} />
             </div>
             <Menu.List>{rows}</Menu.List>
           </>
@@ -1324,6 +1332,9 @@ export interface ListFilterBarProps {
   filters: ListFilters | undefined
   /** At the row's end, such as Save view or Update view. */
   trailing?: ReactNode
+  /** Chips from outside the list's filters, such as a side panel's picks, shown after the list's
+   *  own and before "+" and Clear. They show while the row does. */
+  extraChips?: ReactNode
   /** The list's own controls, such as its toolbar's menus and search, held at the end of the
    *  first line while the chips wrap beside them, so they never take a line of their own. With
    *  no chip to show, they take the row alone. `ListPage` puts its toolbar here once the count
@@ -1334,6 +1345,8 @@ export interface ListFilterBarProps {
   /** On the row. With `end`, on the line it shares with the controls, which stays while no
    *  chip shows, so a margin set here keeps its space either way. */
   className?: string | undefined
+  /** Whether "+"'s field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 /** The chips that say what narrows a list, under its toolbar: one per filter, each editable in
@@ -1467,9 +1480,11 @@ function rowShows(filters: ListFilters): boolean {
 function FilterRow({
   filters,
   trailing,
+  extraChips,
   trailingReach = 0,
   label,
   className,
+  searchableFields,
 }: Omit<ListFilterBarProps, 'end'> & {
   /** How far the trailing slot reaches past the row's end, under controls beside the row's
    *  first line, so it ends flush with the edge they end at. */
@@ -1619,6 +1634,7 @@ function FilterRow({
   const addButton = (
     <AddFilterMenu
       filters={filters}
+      searchableFields={searchableFields}
       trigger={
         <button
           type="button"
@@ -1667,6 +1683,7 @@ function FilterRow({
             answers={sheet}
           />
         ))}
+        {extraChips}
       </div>
     </Drawer>
   )
@@ -1698,6 +1715,7 @@ function FilterRow({
           onRemoved={() => setFocusAt(i)}
         />
       ))}
+      {extraChips}
       {overflow > 0 && (
         <button
           type="button"
@@ -1757,4 +1775,43 @@ function orderedChips(filters: ListFilters): { filter: ActiveFilter; field: Fiel
   // A filter the toggles say alone has them as its control; it shows a chip only for what they
   // can't say, such as "is not".
   return out.filter(({ filter }) => !saidByToggles(filters, filter))
+}
+
+/** A searchable dropdown's search box: the same field as a combobox's popup search, saying what
+ *  it searches, with a clear button once something is typed. */
+function MenuSearchField({
+  label,
+  query,
+  onClear,
+}: {
+  label: string
+  query: string
+  onClear: () => void
+}) {
+  const { common } = useStrings()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="relative flex items-center">
+      <Menu.Input
+        ref={input}
+        placeholder={label}
+        aria-label={label}
+        autoComplete="off"
+        className={cx(fieldBox({ size: 'sm' }), query && 'pr-7')}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label={common.clearSearch}
+          onClick={() => {
+            onClear()
+            input.current?.focus()
+          }}
+          className="absolute right-1 flex size-5 cursor-pointer items-center justify-center rounded text-(--theme-muted-text-color) hover:text-(--theme-app)"
+        >
+          <CloseIcon aria-hidden="true" className="size-3" />
+        </button>
+      )}
+    </div>
+  )
 }

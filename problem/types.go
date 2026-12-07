@@ -107,7 +107,8 @@ func reserved(c Code) bool {
 	if slices.Contains(StatusCodes, c) {
 		return true
 	}
-	return slices.ContainsFunc(Rules, func(t *Type) bool { return t.Code == c }) || c == Validation.Code
+	has := func(t *Type) bool { return t.Code == c }
+	return slices.ContainsFunc(Rules, has) || slices.ContainsFunc(Others, has) || c == Validation.Code
 }
 
 func rule(code Code, title, doc string, params ...string) *Type {
@@ -150,6 +151,17 @@ var (
 	DuplicateItems = rule("duplicate_items", "Duplicate items",
 		"The list has the same item more than once.")
 )
+
+// ContentTooLarge is the problem for a request body larger than the
+// operation accepts. size is the largest it takes, such as "5 MiB".
+var ContentTooLarge = define(Type{
+	Code: "content_too_large", Status: http.StatusRequestEntityTooLarge, Title: "Content too large",
+	Doc:    "The request's body is larger than the operation accepts; params.size is the most it takes.",
+	Params: []string{"size"},
+}, "/problems/")
+
+// Others lists the shared types that are neither validation nor its rules.
+var Others = []*Type{ContentTooLarge}
 
 // Rules lists every rule, in the order above.
 var Rules = []*Type{

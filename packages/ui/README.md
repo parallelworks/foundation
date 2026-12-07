@@ -21,6 +21,11 @@ so an application ships only what it imports:
 | `./ai/headless`                                                                                              | the chat's types and logic with nothing to draw them: no React or stylesheet comes with it                                                                            |
 | `./theme.css`, `./base.css`, `./fonts.css`, `./styles.css`, `./logviewer.css`, `./ai.css`, `./app-frame.css` | stylesheets                                                                                                                                                           |
 
+Markdown's math and diagrams come from optional peers, as the editor's Monaco
+does. A host that imports `.`, `./ai`, `./graph` or `./file-explorer`, which
+render Markdown, installs `@streamdown/math`, `@streamdown/mermaid` and `katex`
+itself. The headless entries need none of them.
+
 Hosts bind strings, navigation, data hooks and the workflow engine through
 `UIProvider`, which also shows the package's toasts:
 
@@ -89,7 +94,8 @@ so a popup over the page would open under it, out of reach.
 
 `@parallelworks/ui/headless` is what the root entry has that draws nothing: the
 formatters (`formatDuration`, `formatDateTime`, `formatTimeLeft`, `formatCount`,
-`formatBytes`), `useStrings`, `useLocale` and `useClock`. It reaches React, luxon
+`formatBytes`), `useStrings`, `useLocale`, `useClock`, and how a status reads
+(`statusTone`, `statusLook`, `toneLook`, `runStatusMark`). It reaches React, luxon
 and dequal, none of which needs a DOM, and no component or stylesheet, so a host
 that draws with something else, such as a native app, imports them without the
 components coming along:
@@ -99,7 +105,11 @@ import { formatDuration, useClock, useLocale, useStrings } from '@parallelworks/
 ```
 
 They are the root entry's own functions, not copies, so a hook built on them
-reads `UIProvider`'s strings and locale under it. A host that can't render
+reads `UIProvider`'s strings and locale under it. A host that draws its own lamp for a
+state takes its look from `statusLook(state)`, or from `runStatusMark(status)` for
+a run, so its lamps match `StatusLabel`'s and `RunStatusIcon`'s: the same tone,
+unlit as a ring for what is off, waiting or still open, and pulsing for work
+under way. A host that can't render
 `UIProvider` passes the same `strings` and `locale` to `UIStringsProvider`, which
 this entry adds:
 
@@ -151,6 +161,7 @@ Each need has one component. Reach for it before styling markup by hand.
 | Another component's trigger that looks like a button                                                                   | `buttonClasses()`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | A link out of the app                                                                                                  | `ExternalLink`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Work under way                                                                                                         | `Loader`; `Skeleton` in a `LoadingRegion` for the shape of content still loading                                                                                                                                                                                                                                                                                                                                                                                        |
+| The next page loading                                                                                                  | `AppFrame`'s `navigating`; `NavigationProgress` outside the frame                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Nothing to show yet, or nothing matches                                                                                | `EmptyState`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | A page, card or section that couldn't show what it was asked for, such as a 404                                        | `ErrorPage`, its words chosen by the status                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | A list page's toolbar and its loading, error, empty and no-match states                                                | `ListToolbar` in `ListPage` with `total`, `matches`, `empty` and `noMatches` (from `./list`)                                                                                                                                                                                                                                                                                                                                                                            |
@@ -178,6 +189,7 @@ Each need has one component. Reach for it before styling markup by hand.
 | Views of one thing                                                                                                     | `Tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | A list beside the item open from it, such as an inbox and the message being read                                       | `ListDetail` from `./list`: side by side where both fit; on a phone the list, then the open item alone at full width, with `detailBreadcrumbs` as the page's trail leading back. Put the open item in the URL so that link and the browser's back button close it                                                                                                                                                                                                       |
 | Two panes of one task side by side, such as text and its preview                                                       | `SplitView`: a handle resizes them, and on a phone one shows at a time with a switch between them. `fill` on `DependencyGraphPreview` and `height="100%"` on `Editor` fill a pane                                                                                                                                                                                                                                                                                       |
+| A panel of your own that a handle on its edge resizes, such as a table beside a chart                                  | `useSplitter`: spread `separatorProps` on the handle; a drag, the arrow keys, Home, End and a double-click resize it, and `usePersistedState` remembers the width                                                                                                                                                                                                                                                                                                       |
 | Chrome that stays in view as the page scrolls                                                                          | `sticky` on `ActionToolbar` or `Tabs`; `StickyBar` around controls of your own. They stack under the page header by themselves (see [Host chrome](#host-chrome))                                                                                                                                                                                                                                                                                                        |
 | A row that scrolls sideways and fades at the ends that hide content                                                    | `useHiddenEnds` on the row, with `fadeMask(ends)` as its `style` and `rtl:[--fade-end:left]`; `Tabs` and `CopyButton` already do this for their own rows                                                                                                                                                                                                                                                                                                                |
 | A list of actions                                                                                                      | `ActionMenu`; `useContextMenu` for a right-click or a row's menu                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -240,7 +252,8 @@ Some pairs look alike and are split on purpose:
 - **StatusBadge or RunStatusIcon.** A `StatusBadge` says a status in words in
   its tone, for anything. A `RunStatusIcon` shows the status of something that
   ran as an icon beside its name, and turns while it runs; `runStatusTone` gives
-  a badge for the same status the same tone.
+  a badge for the same status the same tone. `statusLook(state)` gives a
+  `StatusLabel` the lamp a resource's, job's or session's state reads as.
 - **CodeBlock or CopyCodeBlock.** A `CodeBlock` is code to read, such as a
   file or a workflow: a header names it, its lines are highlighted and
   numbered, and it can fill a pane. A `CopyCodeBlock` is a command or a value
@@ -309,6 +322,10 @@ A page declares its header in one place, and the shell shows it:
 - **`titleActions`** sit beside the title, for actions on the page's subject.
   **`actions`** sit at the end of the bar, for the page's commands: a detail
   page's Start, Stop or Terminal go here, not in a row of buttons below it.
+  When the bar runs out of room, their labels fold to icons and the trailing
+  ones move into a "…" menu, last first. `primary` on a `PageHeaderAction`,
+  such as an edit page's Save, keeps it in the bar while the others move; it
+  looks as the others do.
   `ActionToolbar` (from `./list`) is for the controls of a panel on the page,
   such as a log's follow and refresh: its buttons are outlined, and `primary`
   fills the one, if any, the panel leads to.
@@ -619,6 +636,15 @@ by hand. A pressed toggle
 
 `Loader` is the one spinner. Inside a button, or beside text that already
 says what is happening, use `<Loader inline decorative />`.
+
+`NavigationProgress` is the thin bar along the top while the next page loads.
+It shows once a load outlasts its `delay` (150ms), so a page already at hand
+doesn't flash it, grows fast and then slows without reaching the end, and runs
+to the end and fades when the load is done. It is hidden from assistive
+technology, since the page's title and route announcement say when the page
+arrives, and it stands still under reduced motion. `placement="window"` pins it
+to the top of the window; `"container"` to the top of the nearest positioned
+box. Inside `AppFrame`, pass `navigating` instead.
 
 ## Links
 
@@ -1068,6 +1094,63 @@ hears which of what `take` answered went into the box, the same objects, so a
 host that puts back parts of a message the box does not hold, such as its
 images, puts back those of the messages placed only.
 
+A host that streams the reply many times a second can keep it outside React and
+pass `streamingStore` in place of `streamingMessage`: a `StreamingStore` of
+`subscribe` and `getSnapshot`, as `useSyncExternalStore` reads one, whose
+snapshot is the reply or null. Each new snapshot redraws the reply's row alone,
+and the rest of the view redraws only as a reply starts or ends, so the host
+keeps what else a frame changes, such as a call starting or an approval, in its
+own state. Find, following the bottom and copying the reply see each frame as
+they do a `streamingMessage`.
+
+A long session can open from its end, with the host loading what came before as
+the reader needs it. History stays contiguous: `messages` is always from some
+first message to the end. `onReachStart` asks for the page before the first
+message once the reader is within two screens of it, or as the view opens when
+what was given is shorter than that. It asks once for each first message and
+not while `loadingStart` is set, which draws a row of a fixed height above the
+first message. A host leaves `onReachStart` unset once it has given the first
+message. A page's first message keeps its id as the page above arrives, and the
+row in view stays where it is. Where a page starts in the middle of a reply, the
+page's first message sets `continues`. The view draws it and the message before
+as one reply: no room or actions between them, a run of calls across the split
+folded once and opened or closed as one, and one copy for all of it. While the
+prompt of the first turn is not given, `earlierPrompt` is its text for the
+pinned prompt. `loadReply(messageId)` loads back to the start of a reply that
+continues from before the first message and resolves to its whole text, so a
+copy of it waits for it and copies all of it. For ⌘⇧C, pass
+`lastAssistantContent(messages, loadReply)` as `useConversationShortcuts`'s
+`lastReply`; `wholeReplyText(messages, id)` reads a reply across the messages
+that continue it, for the text `loadReply` resolves to. `findEarlier(query,
+signal)` loads every page back to the newest earlier message that matches the
+query and resolves to whether earlier ones may match still. Until it says none
+do, the find bar counts what is loaded with a `+`, and Previous past the
+earliest loaded match waits for the next rather than wrapping. A server may
+match text the view doesn't show, such as a call's folded output: while what it
+loaded shows no match, find asks again once that is read, until a match shows
+or the host says none is left, and Previous asks again after a load that failed
+or loaded nothing. The signal aborts once the reader changes the query or
+closes find.
+
+Find reads the messages the list doesn't draw by drawing them out of sight, so
+it finds what the view shows of them. With `findReadsStored`, it draws only
+those whose stored text (what the host gave: text, prompts, pastes, thoughts,
+results, decisions and a call's argument values) holds the query, matched as a
+server's search of the same history matches it, case folded. In a long session
+that is far less work, but a word only the view adds, such as a folded run's
+"Read 3 files" or a tool's label, is found in a message once its row is drawn,
+and not before. Rows on screen are read whole either way. Past 1,000 matches,
+find keeps the 1,000 nearest the reader and counts them as "1,000+"; stepping
+past the last kept moves on to the next.
+
+A reply of more than 100 parts is drawn in slices of about 50, each a row the
+list draws and lets go of on its own. Opening a session that ends in a turn of
+hundreds of calls draws only its end, and scrolling up draws the rest as the
+reader reaches it. The reply still reads as one: its runs fold once across
+slices, its prompt pins over any of them, find reaches every slice, and Copy
+under its end takes all of it. A host's tool slots are handed the message it
+gave, and `reveal(id)` with its id draws the reply from its first slice.
+
 A host's own list of conversations or sessions builds on `ConversationSidebar`
 with the same pieces the chat's list uses: `SidebarRow` with `SidebarRowBody`
 inside its link (an optional `leading` mark such as a status dot, the title
@@ -1133,7 +1216,7 @@ animations) and streamdown's classes next to the theme contract:
 
 The prebuilt `@parallelworks/ui/styles.css` already includes both.
 
-For math, `Markdown` imports KaTeX's stylesheet itself, from the `katex` package, so the host's bundler loads it and its fonts
+For math, `Markdown` imports KaTeX's stylesheet itself, from the host's `katex`, so the host's bundler loads it and its fonts
 with the markdown renderer's lazy chunk. The bundler must accept CSS imported
 from JavaScript, as the editor's Monaco also requires. The renderer's math
 plugins still ask for katex 0.16, which has a prototype-pollution advisory;
@@ -1503,6 +1586,11 @@ import '@parallelworks/ui/app-frame.css'
   <ProjectList />
 </AppFrame>
 ```
+
+`navigating` runs a `NavigationProgress` bar along the top of the content
+surface, over its header, while the next page loads: pass the router's loading
+state, such as whether it is still loading the next route's data. A frame
+without `navigating` holds no bar.
 
 `PageTools` can use `useAppFrame().isMobile` to show an `AppFrameToggle` on small
 screens. The drawer supplies its own close button, traps focus, closes on Escape

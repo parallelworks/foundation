@@ -337,6 +337,18 @@ export interface ChatMessage {
   pastes?: MessagePaste[] | null | undefined
   /** What a command the person ran answered, drawn under their message rather than as a reply. */
   commandAnswer?: CommandAnswer | undefined
+  /** Continues the message before it: one reply a host split, such as where a page of
+   *  history starts. The two are drawn as one reply, and a run of calls across them folds once. */
+  continues?: boolean | undefined
+}
+
+/** The reply being written, held outside React by a host that streams it: `getSnapshot` returns
+ *  the same message until the next frame, and `subscribe` calls back after each change. Only the
+ *  row that draws the reply re-renders for a frame; the rest of the view re-renders as the reply
+ *  starts or ends. */
+export interface StreamingStore {
+  subscribe: (onChange: () => void) => () => void
+  getSnapshot: () => ChatMessage | null
 }
 
 /** A command's answer: a line, more behind it, and a document it showed. */

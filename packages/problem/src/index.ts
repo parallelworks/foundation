@@ -34,6 +34,7 @@ export type SharedCode =
   | 'invalid_type'
   | 'unexpected_field'
   | 'duplicate_items'
+  | 'content_too_large'
 
 /** The code for an `about:blank` problem, or any response without one. */
 export function codeForStatus(status: number): SharedCode {

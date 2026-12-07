@@ -10,6 +10,12 @@ import { type FilterStore, type ListFilters, useListFilters } from './useListFil
 export interface ColumnDef {
   key: string
   label: string
+  /** A mark before the label in the column's header, such as the thumbnail of
+   * the record the column is about, centered on the label's line. It is
+   * decorative: the header hides it from assistive technology, so the label
+   * still names the column, and the label alone shows everywhere else, as in
+   * the Display menu's column picker. */
+  mark?: ReactNode
   headerClassName?: string
   /** Pinned on — never offered in the column picker — and the list's name
    * column, which keeps a minimum width so it can't be crushed. */

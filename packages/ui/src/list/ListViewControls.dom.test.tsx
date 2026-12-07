@@ -62,7 +62,7 @@ const option = (name: string) => screen.queryByRole('menuitemcheckbox', { name }
 function openOwnerFacet() {
   fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
-  return screen.getByRole('searchbox', { name: 'Search options…' })
+  return screen.getByRole('searchbox', { name: 'Filter by owner…' })
 }
 
 beforeEach(() => {

@@ -127,6 +127,30 @@ describe('sanitize', () => {
   it('keeps newlines in panel text', () => {
     expect(sanitizePanelText('a\nb\x1bc')).toBe('a\nbc')
   })
+
+  const char = (...points: number[]) => String.fromCodePoint(...points)
+  it('strips C1 control characters, as a terminal acts on them too', () => {
+    expect(sanitizeLabel(`a${char(0x9b)}31mb${char(0x85)}c`)).toBe('a31mbc')
+  })
+  it('names a bidi control, so a reordered command shows in the order it runs', () => {
+    expect(sanitizeLabel(`rm -rf ./build/${char(0x202e)}gnp.daolpu${char(0x202c)}`)).toBe(
+      'rm -rf ./build/‹U+202E›gnp.daolpu‹U+202C›',
+    )
+    expect(sanitizePanelText(`echo ${char(0x2067)}ok${char(0x2069)}\nls`)).toBe(
+      'echo ‹U+2067›ok‹U+2069›\nls',
+    )
+  })
+  it('names an invisible character, so two different commands never look the same', () => {
+    expect(sanitizeLabel(`curl example${char(0x200b)}.com`)).toBe('curl example‹U+200B›.com')
+    expect(sanitizeLabel(`${char(0xfeff)}ls`)).toBe('‹U+FEFF›ls')
+  })
+  it('names each hidden tag character, which can carry text no one sees', () => {
+    expect(sanitizeLabel(`ls${char(0xe0041, 0xe0042)}`)).toBe('ls‹U+E0041›‹U+E0042›')
+  })
+  it('keeps the joiners emoji and other scripts need', () => {
+    const joined = char(0x1f469, 0x200d, 0x1f4bb, 0x20, 0x645, 0x6cc, 0x200c, 0x62e, 0x648)
+    expect(sanitizeLabel(joined)).toBe(joined)
+  })
 })
 
 describe('summarizeToolArgs', () => {

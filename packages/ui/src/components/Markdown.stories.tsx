@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from './Button'
 import Markdown from './Markdown'
@@ -142,6 +142,62 @@ export const CodeBlockState: StoryObj = {
     )
     await expect(canvasElement.querySelector('[data-code-block]')).toBe(block)
     await expect(scroll.scrollTop).toBe(140)
+  },
+}
+
+const FINISHING = [
+  'The job file sets up each stage, then runs them in order:',
+  '',
+  '```yaml',
+  ...Array.from({ length: 10 }, (_, i) => [
+    `stage_${i + 1}:`,
+    `  run: make build TARGET=stage_${i + 1} # waits for stage ${i}`,
+    `  timeout: ${(i + 1) * 5}m`,
+  ]).flat(),
+  '```',
+  '',
+  'Each stage waits for the one before it, so a failure stops the rest.',
+].join('\n')
+
+function FinishingReplyExample() {
+  const [at, setAt] = useState(0)
+  useEffect(() => {
+    if (at >= FINISHING.length) {
+      return
+    }
+    // About as fast as an answer arrives: a few words, some 28 times a second.
+    const timer = setTimeout(() => setAt((n) => Math.min(FINISHING.length, n + 12)), 36)
+    return () => clearTimeout(timer)
+  }, [at])
+  return (
+    <div className="flex max-w-2xl flex-col items-start gap-3 p-6">
+      <Markdown isStreaming={at < FINISHING.length}>{FINISHING.slice(0, at)}</Markdown>
+      <Button size="sm" variant="secondary" onClick={() => setAt(0)}>
+        Stream again
+      </Button>
+    </div>
+  )
+}
+
+/** A reply streaming in to its end: its code block follows its last line and,
+ *  once the reply finishes, stays the same block, in its colors, at its end. */
+export const FinishingReply: StoryObj = {
+  render: () => <FinishingReplyExample />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-code-block]')).not.toBeNull())
+    const block = canvasElement.querySelector('[data-code-block]')
+    await waitFor(
+      () => {
+        expect(canvasElement.textContent).toContain('stops the rest.')
+        expect(canvasElement.querySelector('.markdown-streaming')).toBeNull()
+      },
+      { timeout: 10_000 },
+    )
+    const scroll = block?.querySelector<HTMLElement>('[dir="ltr"]')
+    await expect(canvasElement.querySelector('[data-code-block]')).toBe(block)
+    await expect(scroll && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 4).toBe(
+      true,
+    )
   },
 }
 

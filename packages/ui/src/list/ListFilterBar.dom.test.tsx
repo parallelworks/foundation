@@ -23,11 +23,13 @@ function Harness({
   defaultFilters,
   required = false,
   searchable,
+  searchableFields,
   storageKey = 'bar',
 }: {
   defaultFilters?: ActiveFilter[]
   required?: boolean
   searchable?: boolean
+  searchableFields?: boolean
   storageKey?: string
 }) {
   const view = useListView<Row>({
@@ -59,7 +61,10 @@ function Harness({
   })
   const rows = view.applyFilters(ROWS)
   return (
-    <ListPage view={view} toolbar={<ListFilterMenu view={view} />}>
+    <ListPage
+      view={view}
+      toolbar={<ListFilterMenu view={view} searchableFields={searchableFields} />}
+    >
       <output data-testid="rows">{rows.map((r) => r.owner).join(',')}</output>
     </ListPage>
   )
@@ -93,12 +98,69 @@ describe('the filter row', () => {
     expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeInTheDocument()
   })
 
+  it('searches a short field list only when the bar asks for it', async () => {
+    const { unmount } = render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    await screen.findByRole('menuitem', { name: 'Owner' })
+    expect(screen.queryByPlaceholderText('Filter by…')).not.toBeInTheDocument()
+    unmount()
+
+    render(<Harness searchableFields storageKey="fields" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByPlaceholderText('Filter by…')
+    fields.focus()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Status' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('menuitem', { name: 'Owner' })).toBeInTheDocument()
+  })
+
+  it('searches a short value list only for a field that asks for it', async () => {
+    render(<Harness searchable />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Status' }))
+    await nextFrame()
+    await screen.findByRole('menuitemcheckbox', { name: 'Running' })
+    expect(screen.queryByPlaceholderText('Filter by status…')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByPlaceholderText('Filter by owner…')
+    values.focus()
+    fireEvent.input(values, { target: { value: 'bo' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'alice' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('menuitemcheckbox', { name: 'bob' })).toBeInTheDocument()
+  })
+
+  it("shows a searchable dropdown's search as a field, focused on open, that its button clears", async () => {
+    render(<Harness searchable searchableFields storageKey="search-field" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByRole('searchbox', { name: 'Filter by…' })
+    expect(fields).toHaveAttribute('placeholder', 'Filter by…')
+    await waitFor(() => expect(fields).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }))
+    await waitFor(() => expect(fields).toHaveValue(''))
+    expect(fields).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'Status' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByRole('searchbox', { name: 'Filter by owner…' })
+    expect(values).toHaveAttribute('placeholder', 'Filter by owner…')
+    await waitFor(() => expect(values).toHaveFocus())
+  })
+
   it('searches a long list of people, Enter taking the first match, chosen ones kept listed', async () => {
     render(<Harness searchable />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
     await nextFrame()
-    const search = await screen.findByPlaceholderText('Search options…')
+    const search = await screen.findByPlaceholderText('Filter by owner…')
     search.focus()
     fireEvent.input(search, { target: { value: 'car' }, inputType: 'insertText' })
     await waitFor(() =>
@@ -911,7 +973,7 @@ describe('editing values inside the filter menu', () => {
     await act(async () => calls[0]!.resolve([{ value: 'u-1', label: 'Maya Okafor' }]))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Maya Okafor' }))
     expect(screen.getByRole('group', { name: 'Owner is Maya Okafor' })).toBeInTheDocument()
-    const search = screen.getByRole('searchbox', { name: 'Search options…' })
+    const search = screen.getByRole('searchbox', { name: 'Filter by owner…' })
     fireEvent.change(search, { target: { value: 'Jonas' } })
     const last = calls.at(-1)!
     expect(last.query).toBe('Jonas')
@@ -939,5 +1001,41 @@ describe('editing values inside the filter menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Status' }))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Running' }))
     expect(active()).toEqual([{ field: 'status', op: 'is', values: ['running'] }])
+  })
+})
+
+describe('chips from outside the list', () => {
+  function Extra() {
+    const [active, setActive] = useState<ActiveFilter[]>([
+      { field: 'queue', op: 'is', values: ['ready'] },
+    ])
+    const filters = useListFilters({
+      storageKey: 'extra',
+      fields: [
+        {
+          key: 'queue',
+          label: 'Queue',
+          kind: 'enum',
+          options: [{ value: 'ready', label: 'ready' }],
+        },
+      ],
+      remember: false,
+      store: { value: active, onChange: setActive },
+    })
+    return <ListFilterBar filters={filters} extraChips={<span data-testid="extra">Picked</span>} />
+  }
+
+  it("follow the list's own chips, before + and Clear", () => {
+    const { container } = render(<Extra />)
+    const extra = screen.getByTestId('extra')
+    expect(within(screen.getByRole('group', { name: 'Active filters' })).getByTestId('extra')).toBe(
+      extra,
+    )
+    const chip = container.querySelector('[data-filter-chip]')
+    const add = container.querySelector('[data-filter-add]')
+    const clear = container.querySelector('[data-filter-clear]')
+    expect(chip?.compareDocumentPosition(extra)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(add as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(clear as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })

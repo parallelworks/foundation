@@ -482,6 +482,45 @@ describe('ChatInput slash commands', () => {
     expect(onSend).toHaveBeenCalledWith('/model', undefined, undefined)
   })
 
+  it('lists commands for a slash typed after other text', () => {
+    const onOpen = vi.fn()
+    render(<ChatInput onSend={vi.fn()} slash={slash(onOpen)} />)
+    typeInBox('first check /st')
+    expect(onOpen).toHaveBeenCalled()
+    expect(options().map((o) => o.textContent)).toEqual(['/statusShow session status', '/stats'])
+  })
+
+  it('puts the picked command in place of what was typed, keeping the text around it', () => {
+    const onSend = vi.fn()
+    render(<ChatInput onSend={onSend} slash={slash()} />)
+    typeInBox('run /mo first')
+    textarea().setSelectionRange('run /mo'.length, 'run /mo'.length)
+    fireEvent.select(textarea())
+    fireEvent.keyDown(textarea(), { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    expect(textarea().value).toBe('run /model first')
+    expect(textarea().selectionStart).toBe('run /model'.length)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('opens nothing for a slash inside a word, a path, or a word being edited', () => {
+    render(<ChatInput onSend={vi.fn()} slash={slash()} />)
+    for (const value of ['and/st', 'see /etc/st']) {
+      typeInBox(value)
+      expect(screen.queryByRole('listbox')).toBeNull()
+    }
+    typeInBox('run /status')
+    textarea().setSelectionRange('run /st'.length, 'run /st'.length)
+    fireEvent.select(textarea())
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('opens nothing for a slash in a shell command, where it starts a path', () => {
+    render(<ChatInput onSend={vi.fn()} slash={slash()} shell />)
+    typeKeys('!ls /st', () => screen.getByRole('textbox') as HTMLTextAreaElement)
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
   describe('arguments', () => {
     const withHints = {
       commands: [
@@ -531,6 +570,16 @@ describe('ChatInput slash commands', () => {
       fireEvent.keyDown(textarea(), { key: 'Enter' })
       expect(onSend).toHaveBeenCalledWith('/goal pause', undefined, undefined)
     })
+
+    it('gives way to the menu while a command is typed among the arguments', () => {
+      render(<ChatInput onSend={vi.fn()} slash={withHints} />)
+      typeInBox('/goal ship /go')
+      expect(screen.getByRole('listbox')).toBeInTheDocument()
+      expect(hint()).toBeNull()
+      typeInBox('/goal ship /go ')
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(hint()).not.toBeNull()
+    })
   })
 
   it('says more commands are coming while the host loads them', () => {
@@ -567,6 +616,20 @@ describe('ChatInput slash commands', () => {
     )
     fireEvent.change(textarea(), { target: { value: '/status of the build?' } })
     expect(screen.queryByRole('listbox')).toBeNull()
+    fireEvent.change(textarea(), { target: { value: 'look at /etc' } })
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
+  it('lists what has loaded for a slash after text, and says more are coming', () => {
+    render(
+      <ChatInput
+        onSend={vi.fn()}
+        slash={{ ...slash(), commands: [commands[2]!], loading: true }}
+      />,
+    )
+    typeInBox('first /mo')
+    expect(options().map((o) => o.textContent)).toEqual(['/modelShow or change the current model'])
+    expect(screen.getByRole('status')).toHaveTextContent('Loading commands…')
   })
 
   it('stays out of the way for a host without commands and for prose', () => {

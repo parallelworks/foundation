@@ -41,6 +41,8 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
+  sanitizeLabel,
+  sanitizePanelText,
   shownResult,
   summarizeToolArgs,
   toolHeaderFor,
@@ -50,11 +52,13 @@ import { thinkingHeading } from '../../agent/transcript'
 import { useChatAttachments } from '../../core/ChatProvider'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
 import { UNFINISHED_CALL_RESULT } from '../../core/parts'
+import { replyOf } from '../../core/replySlices'
 import { ExpandAllContext, useRemembered } from '../../core/rowMemory'
 import type { ChatStrings } from '../../strings'
 import type {
   ApprovalPart,
   AttachmentRef,
+  ChatMessage as Message,
   MessagePart,
   NoticePart,
   ReasoningPart,
@@ -81,7 +85,10 @@ export const ExpandAllProvider = ExpandAllContext.Provider
 
 /** A block's open state: as the reader left it when its row was drawn before,
  *  otherwise as expand-all has it, and following expand-all as it changes. */
-function useExpandable(owner?: object | string, slot = 'open'): [boolean, (open: boolean) => void] {
+function useExpandable(
+  owner?: object | string | readonly (object | string)[],
+  slot = 'open',
+): [boolean, (open: boolean) => void] {
   const all = useContext(ExpandAllContext)
   const [open, setOpen] = useRemembered(owner, slot, all ?? false)
   const seen = useRef(all)
@@ -785,10 +792,12 @@ function ConfirmApproval({
     <>
       {part.command && (
         <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-          {part.command}
+          {sanitizePanelText(part.command)}
         </pre>
       )}
-      {part.reason && <div className="text-xs theme-muted-text">{part.reason}</div>}
+      {part.reason && (
+        <div className="text-xs theme-muted-text">{sanitizePanelText(part.reason)}</div>
+      )}
       {expired ? (
         <div className="text-xs theme-muted-text">{t.approvalRequestExpired}</div>
       ) : !onAnswer ? (
@@ -814,7 +823,9 @@ function ConfirmApproval({
               className={cx(answerButton, outlinedAnswer)}
             >
               {sending === 'allowDir' && <SendingMark />}
-              {part.allowDirectoryLabel || t.allowDirectory}
+              {part.allowDirectoryLabel
+                ? sanitizeLabel(part.allowDirectoryLabel)
+                : t.allowDirectory}
             </button>
           )}
           <button
@@ -1190,20 +1201,123 @@ function CallImages({ images }: { images: AttachmentRef[] }) {
   )
 }
 
-type RunMember = { part: ToolCallPart | ReasoningPart; index: number }
+// `from` is the message a part came from when it is not the one drawn: the start of a run that
+// ends in the message after it.
+type RunMember = { part: ToolCallPart | ReasoningPart; index: number; from?: Message | undefined }
+
+type CallMember = { part: ToolCallPart; index: number; from?: Message | undefined }
 
 type RenderItem =
   | { kind: 'single'; part: MessagePart; index: number }
   // Subagents started in the background one after another, drawn as one launch with their names.
-  | { kind: 'launch'; parts: SubagentPart[]; index: number }
+  | { kind: 'launch'; parts: SubagentPart[]; index: number; last: number }
   // Adjacent thoughts drawn as one line, labeled by the first.
-  | { kind: 'reasoning'; parts: ReasoningPart[]; index: number }
+  | { kind: 'reasoning'; parts: ReasoningPart[]; index: number; last: number }
   | { kind: 'rollup'; members: RunMember[] }
   // Consecutive calls to one tool that the rollup leaves out, such as failed
   // ones or ones a host draws.
-  | { kind: 'calls'; members: { part: ToolCallPart; index: number }[] }
+  | { kind: 'calls'; members: CallMember[] }
 
-function isReasoning(m: RunMember): m is { part: ReasoningPart; index: number } {
+/** The indexes of the first and last parts an item draws. */
+function span(item: RenderItem): [number, number] {
+  switch (item.kind) {
+    case 'single':
+      return [item.index, item.index]
+    case 'launch':
+    case 'reasoning':
+      return [item.index, item.last]
+    default:
+      return [item.members[0]?.index ?? 0, item.members.at(-1)?.index ?? 0]
+  }
+}
+
+/** The item with its parts' indexes moved by `by`, its members marked with the message each of
+ *  those now before the first came from. */
+function moved(item: RenderItem, by: number, from: (index: number) => Message): RenderItem {
+  const member = <M extends { index: number }>(m: M): M & { from?: Message } =>
+    m.index + by < 0
+      ? { ...m, index: m.index + by, from: from(m.index) }
+      : { ...m, index: m.index + by }
+  switch (item.kind) {
+    case 'single':
+      return { ...item, index: item.index + by }
+    case 'launch':
+    case 'reasoning':
+      return { ...item, index: item.index + by, last: item.last + by }
+    case 'rollup':
+      return { ...item, members: item.members.map(member) }
+    default:
+      return { ...item, members: item.members.map(member) }
+  }
+}
+
+/** How a message draws its share of a reply that continues across messages:
+ *  each group of parts is drawn in the row of the message it ends in, so a run
+ *  of calls across a split folds once, where the reader reads on from it. */
+export interface PartsSeam {
+  /** Parts of the messages before, each with its message, that start a group ending in this one. */
+  lead: { part: MessagePart; message: Message }[]
+  /** How many of the message's own last parts start a group that the next message's row draws. */
+  cut: number
+}
+
+/** Each message's share of a reply split across `messages`, which continue one another. */
+export function splitReply(
+  messages: Message[],
+  hostDrawn: (toolName: string) => boolean,
+  joinsRollup: (part: ToolCallPart, message: Message) => boolean,
+  foldEveryRun: boolean,
+): PartsSeam[] {
+  const all = messages.flatMap((message) =>
+    (message.parts ?? []).map((part) => ({ part, message })),
+  )
+  const messageOf = new Map<MessagePart, Message>(all.map(({ part, message }) => [part, message]))
+  const items = buildRenderItems(
+    all.map(({ part }) => part),
+    hostDrawn,
+    (part) => {
+      const message = messageOf.get(part)
+      return !!message && joinsRollup(part, message)
+    },
+    foldEveryRun,
+  ).map(span)
+  const offsets: number[] = []
+  let at = 0
+  for (const message of messages) {
+    offsets.push(at)
+    at += message.parts?.length ?? 0
+  }
+  // Where each message's row starts drawing: at the start of a group its first part continues.
+  const begins = offsets.map((offset, row) => {
+    const across =
+      row > 0 ? items.find(([first, last]) => first < offset && last >= offset) : undefined
+    return across ? across[0] : offset
+  })
+  return messages.map((message, row) => {
+    const offset = offsets[row] ?? 0
+    const begin = begins[row] ?? offset
+    const next = begins[row + 1] ?? all.length
+    const own = message.parts?.length ?? 0
+    return {
+      lead: all.slice(begin, Math.max(begin, Math.min(offset, next))),
+      cut: own - Math.max(0, Math.min(next - offset, own)),
+    }
+  })
+}
+
+/** The owners of a group's open state: its first part, and the first of each message it crosses
+ *  into, so it opens as the reader left it once the messages around it arrive. */
+function groupOwners(
+  members: { part: ToolCallPart | ReasoningPart; from?: Message | undefined }[],
+) {
+  return members.flatMap((m, i) =>
+    i === 0 || m.from !== members[i - 1]?.from
+      ? [m.part.kind === 'tool_call' ? m.part.id : m.part]
+      : [],
+  )
+}
+
+function isReasoning(m: RunMember): m is RunMember & { part: ReasoningPart } {
   return m.part.kind === 'reasoning'
 }
 
@@ -1246,6 +1360,7 @@ export function buildRenderItems(
         kind: 'reasoning',
         parts: members.map((m) => m.part as ReasoningPart),
         index: members[0]?.index ?? 0,
+        last: members.at(-1)?.index ?? 0,
       })
     }
   }
@@ -1312,8 +1427,9 @@ export function buildRenderItems(
     if (part.kind === 'subagent' && part.background) {
       if (last?.kind === 'launch') {
         last.parts.push(part)
+        last.last = index
       } else {
-        items.push({ kind: 'launch', parts: [part], index })
+        items.push({ kind: 'launch', parts: [part], index, last: index })
       }
       return
     }
@@ -1423,7 +1539,7 @@ function HeldCall({ show, children }: { show: boolean; children: ReactNode }) {
   return show || waited ? children : null
 }
 
-function isRunningCall(m: RunMember): m is { part: ToolCallPart; index: number } {
+function isRunningCall(m: RunMember): m is CallMember {
   return m.part.kind === 'tool_call' && m.part.status === 'running'
 }
 
@@ -1520,8 +1636,8 @@ function RollupGroup({
   foldEveryRun: boolean
 }) {
   const { strings, slots } = useChatConfig()
-  const first = members[0]?.part
-  const [open, setOpen] = useExpandable(first?.kind === 'tool_call' ? first.id : first, 'rollup')
+  const owners = useMemo(() => groupOwners(members), [members])
+  const [open, setOpen] = useExpandable(owners, 'rollup')
   // A long turn folds thousands of calls that are never looked at, so a run's members are
   // drawn when it is first opened.
   const [opened, setOpened] = useState(open)
@@ -1540,7 +1656,7 @@ function RollupGroup({
     if (m.part.kind !== 'tool_call') {
       continue
     }
-    const rollup = slots.toolPresentation?.(m.part, message)?.rollup
+    const rollup = slots.toolPresentation?.(m.part, m.from ?? message)?.rollup
     if (!rollup) {
       builtin.push(m.part.name)
       continue
@@ -1613,15 +1729,19 @@ function RollupGroup({
         panelClassName="ml-1.5 mt-0.5 rounded-md bg-(--theme-muted-panel-bg)/40 px-2"
       >
         {settled.map((m) => (
-          <PartDispatch key={m.index} part={m.part} message={message} />
+          <PartDispatch key={m.index} part={m.part} message={m.from ?? message} />
         ))}
       </Disclosure>
       {live.map((m) => (
         <HeldCall key={m.index} show={open}>
           {open ? (
-            <PartDispatch part={m.part} message={message} />
+            <PartDispatch part={m.part} message={m.from ?? message} />
           ) : (
-            <RunningCallRow part={m.part} message={message} onOpen={() => setOpen(true)} />
+            <RunningCallRow
+              part={m.part}
+              message={m.from ?? message}
+              onOpen={() => setOpen(true)}
+            />
           )}
         </HeldCall>
       ))}
@@ -1676,21 +1796,24 @@ function CallGroup({
   members,
   message,
 }: {
-  members: { part: ToolCallPart; index: number }[]
+  members: CallMember[]
   message: PartRendererProps['message']
 }) {
   const { strings, slots } = useChatConfig()
   const t = strings.agentTranscript
-  const [open, setOpen] = useExpandable(members[0]?.part.id, 'group')
+  const owners = useMemo(() => groupOwners(members), [members])
+  const [open, setOpen] = useExpandable(owners, 'group')
   const name = members[0]?.part.name ?? ''
   const Tool = slots.toolRenderers?.[name]
   const header = toolHeaderFor(name)
-  const first = members[0]?.part
-  const presentation = first ? slots.toolPresentation?.(first, message) : undefined
+  const first = members[0]
+  const presentation = first
+    ? slots.toolPresentation?.(first.part, first.from ?? message)
+    : undefined
   // Named calls fold to their labels and summaries; their drawings open with the row.
   const drawnFolded = Tool
-    ? members.filter(({ part }) => {
-        const p = slots.toolPresentation?.(part, message)
+    ? members.filter(({ part, from }) => {
+        const p = slots.toolPresentation?.(part, from ?? message)
         return !p || p.open
       })
     : []
@@ -1737,19 +1860,19 @@ function CallGroup({
         panelClassName="ml-1.5 mt-0.5 rounded-md bg-(--theme-muted-panel-bg)/40 px-2"
       >
         {members.map((m) => (
-          <PartDispatch key={m.index} part={m.part} message={message} />
+          <PartDispatch key={m.index} part={m.part} message={m.from ?? message} />
         ))}
       </Disclosure>
       {!open &&
         Tool &&
-        drawnFolded.map(({ part, index }) => {
+        drawnFolded.map(({ part, index, from }) => {
           const args = summarizeToolArgs(header.arg, part.args, header.argOnly)
           return (
             // Hidden whole when the host drew nothing for this call.
             <div key={index} className="mt-1.5 min-w-0 sm:ml-5 has-[>[data-drawing]:empty]:hidden">
               {args && <div className="truncate font-mono text-xs theme-muted-text">{args}</div>}
               <div data-drawing className="mt-1">
-                <Tool part={part} message={message} />
+                <Tool part={part} message={from ?? message} />
               </div>
             </div>
           )
@@ -1763,6 +1886,7 @@ export default function AgentMessageParts({
   isStreaming,
   onApprovalAnswer,
   foldEveryRun = false,
+  seam,
 }: {
   message: PartRendererProps['message']
   isStreaming?: boolean
@@ -1771,42 +1895,60 @@ export default function AgentMessageParts({
    *  from its first call, failures and running calls included, and a thought
    *  shows whole while it streams. */
   foldEveryRun?: boolean | undefined
+  /** The message's share of a reply that continues across messages. */
+  seam?: PartsSeam | undefined
 }) {
-  const parts = message.parts ?? []
+  const own = message.parts ?? []
+  // A slice of a long reply draws its own parts, but a host is handed the reply it gave.
+  const reply = replyOf(message)
   const { slots } = useChatConfig()
   const toolRenderers = slots.toolRenderers
   const toolPresentation = slots.toolPresentation
-  const items = useMemo(
-    () =>
-      buildRenderItems(
-        parts,
-        (name) => !!toolRenderers?.[name],
-        (part) => {
-          const p = toolPresentation?.(part, message)
-          return !!p?.rollup && !p.open
-        },
-        foldEveryRun,
-      ),
-    [parts, message, toolRenderers, toolPresentation, foldEveryRun],
+  const lead = seam?.lead.length ?? 0
+  const parts = useMemo(
+    () => (seam ? [...seam.lead.map((l) => l.part), ...own.slice(0, own.length - seam.cut)] : own),
+    [own, seam],
   )
-  const lastIndex = parts.length - 1
+  const items = useMemo(() => {
+    const from = (index: number) => replyOf(seam?.lead[index]?.message ?? message)
+    const leadOf = lead > 0 ? new Map(seam?.lead.map((l) => [l.part, l.message])) : undefined
+    const built = buildRenderItems(
+      parts,
+      (name) => !!toolRenderers?.[name],
+      (part) => {
+        const p = toolPresentation?.(part, replyOf(leadOf?.get(part) ?? message))
+        return !!p?.rollup && !p.open
+      },
+      foldEveryRun,
+    )
+    // Indexes count from the message's own first part, so its rows keep their keys as the
+    // parts before them arrive.
+    return lead > 0 ? built.map((item) => moved(item, -lead, from)) : built
+  }, [parts, message, seam, lead, toolRenderers, toolPresentation, foldEveryRun])
+  const lastIndex = parts.length - lead - 1
+  // A group that starts in the message before keeps the key it had before that message arrived.
+  const key = (index: number) => Math.max(index, 0)
   return (
     <div className="w-full" data-testid="agent-parts">
       {items.map((item) =>
         item.kind === 'rollup' ? (
           <RollupGroup
-            key={item.members[0]?.index ?? 0}
+            key={key(item.members[0]?.index ?? 0)}
             members={item.members}
-            message={message}
+            message={reply}
             foldEveryRun={foldEveryRun}
           />
         ) : item.kind === 'calls' ? (
-          <CallGroup key={item.members[0]?.index ?? 0} members={item.members} message={message} />
+          <CallGroup
+            key={key(item.members[0]?.index ?? 0)}
+            members={item.members}
+            message={reply}
+          />
         ) : item.kind === 'launch' ? (
-          <LaunchGroup key={item.index} parts={item.parts} />
+          <LaunchGroup key={key(item.index)} parts={item.parts} />
         ) : item.kind === 'reasoning' ? (
           <ReasoningBlock
-            key={item.index}
+            key={key(item.index)}
             part={mergeReasoning(item.parts)}
             isStreaming={(isStreaming ?? false) && item.index + item.parts.length - 1 === lastIndex}
             whole={foldEveryRun}
@@ -1815,7 +1957,7 @@ export default function AgentMessageParts({
           <PartDispatch
             key={item.index}
             part={item.part}
-            message={message}
+            message={reply}
             isStreaming={(isStreaming ?? false) && item.index === lastIndex}
             {...(onApprovalAnswer ? { onApprovalAnswer } : {})}
           />

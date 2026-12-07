@@ -126,6 +126,7 @@ export {
   type DisclosureProps,
 } from './components/Disclosure'
 export { Drawer, type DrawerProps } from './components/Drawer'
+export { EditableIcon, type EditableIconProps } from './components/EditableIcon'
 export { EmptyState, type EmptyStateProps, type EmptyStateVariant } from './components/EmptyState'
 export {
   ErrorPage,
@@ -154,6 +155,7 @@ export type { FloatingAnchor } from './components/floating'
 export { HoverCard, type HoverCardProps } from './components/HoverCard'
 export { IconButton, type IconButtonProps } from './components/IconButton'
 export {
+  CropDialog,
   IMAGE_UPLOAD_SIZE,
   ImageUpload,
   type ImageUploadProps,
@@ -238,6 +240,10 @@ export {
   ModalTitle,
   modalPanelClassName,
 } from './components/Modal'
+export {
+  NavigationProgress,
+  type NavigationProgressProps,
+} from './components/NavigationProgress'
 export { NumberInput, type NumberInputProps } from './components/NumberInput'
 export { OneTimeCodeInput, type OneTimeCodeInputProps } from './components/OneTimeCodeInput'
 export { Overview, type OverviewProps } from './components/Overview'
@@ -371,6 +377,7 @@ export { Switch, type SwitchProps } from './components/Switch'
 export { fadeMask, type HiddenEnds, useHiddenEnds } from './components/scrollFade'
 export type { SegmentTone } from './components/segmented'
 export { isTextEntryContext, useShortcutKey } from './components/shortcutKey'
+export { type Splitter, type SplitterOptions, useSplitter } from './components/splitter'
 export { type SortDirection, Table, type TableDensity } from './components/Table'
 export { type TabItem, TabPanel, Tabs, type TabsProps } from './components/Tabs'
 export {
@@ -451,4 +458,12 @@ export {
   formatTimeLeft,
   type TimeValue,
 } from './format'
+export {
+  runStatusMark,
+  type StatusLook,
+  type StatusTone,
+  statusLook,
+  statusTone,
+  toneLook,
+} from './status'
 export * from './theme/index'

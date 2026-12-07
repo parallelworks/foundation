@@ -22,5 +22,6 @@
   "invalid_choice": "必须是以下值之一：{allowed}",
   "invalid_type": "值的类型不正确。",
   "unexpected_field": "不接受此字段。",
-  "duplicate_items": "每一项都必须唯一。"
+  "duplicate_items": "每一项都必须唯一。",
+  "content_too_large": "内容过大，最多 {size}。"
 }

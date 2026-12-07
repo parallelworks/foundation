@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ListboxOption, ListboxPanel, useListboxNavigation } from '../../components/Listbox'
-import { type EmojiShortcode, emojiMatches, insertEmoji, typingShortcode } from './emojiShortcode'
+import { type EmojiShortcode, emojiMatches, typingShortcode } from './emojiShortcode'
+import { replaceTyped } from './typedWord'
 
 /** The emoji for the `:shortcode` typed before the caret, and their keys; the caller owns the
  *  input and spreads `inputProps` on it while the menu is open. `caret` is null while text is
@@ -22,7 +23,7 @@ export function useEmojiMenu(
     open,
     onChoose: (shortcode: EmojiShortcode) => {
       if (typing && caret !== null) {
-        const next = insertEmoji(input, typing.start, caret, shortcode.emoji)
+        const next = replaceTyped(input, typing.start, caret, shortcode.emoji)
         insert(next.text, next.caret)
       }
     },

@@ -254,6 +254,10 @@
     --theme-border-field: color-mix(in oklab, var(--pw-frame-ink) 22%, transparent);
     --theme-border-strong: color-mix(in oklab, var(--pw-frame-ink) 40%, transparent);
     --theme-placeholder: color-mix(in oklab, var(--theme-app) 55%, transparent);
+    /* A fill, such as a row's menu button's while it is hovered or open, is a tint of the
+       navigation too: the page's muted panel can be light beside a dark navigation, and the
+       button's icon, in the navigation's text, would vanish on it. */
+    --theme-muted-panel-bg: color-mix(in oklab, var(--pw-frame-ink) 12%, transparent);
     /* The theme's warning text is made for its panels; pulled toward the navigation's text, it
        reads on a navigation of either lightness. Oklab, so the mix keeps the warning's hue rather
        than turning through green or pink on its way to the text's. */
@@ -262,6 +266,7 @@
   .pw-frame-list [data-sidebar-row][data-selected] {
     --theme-app: var(--pw-frame-active-ink-strong);
     --theme-muted-text-color: color-mix(in oklab, var(--theme-app) 70%, transparent);
+    --theme-muted-panel-bg: color-mix(in oklab, var(--pw-frame-active-ink) 12%, transparent);
     --theme-focus: var(--pw-frame-active-ink);
   }
   /* The row draws its own ring on its highlight's edge. */

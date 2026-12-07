@@ -987,6 +987,97 @@ describe('ListColumns with headers off', () => {
   })
 })
 
+function MarkedList() {
+  const view = useListView<Host>({
+    storageKey: 'marked-list',
+    columns: [
+      {
+        key: 'name',
+        label: 'Name',
+        alwaysVisible: true,
+        orderBy: 'name',
+        mark: <svg data-testid="name-mark" />,
+      },
+      {
+        key: 'nodes',
+        label: 'Nodes',
+        orderBy: 'nodes',
+        align: 'end',
+        mark: <svg data-testid="nodes-mark" />,
+      },
+      { key: 'owner', label: 'Owner', mark: <svg data-testid="owner-mark" /> },
+      // As `cond && <Mark />` passes where there's none.
+      { key: 'zone', label: 'Zone', mark: false },
+    ],
+    orderBys: [
+      { value: 'name', label: 'Name', compare: (a, b) => a.name.localeCompare(b.name) },
+      { value: 'nodes', label: 'Nodes', compare: (a, b) => a.nodes - b.nodes },
+    ],
+  })
+  return (
+    <>
+      <ListDisplayMenu view={view} />
+      <Table {...listTableProps}>
+        <ListColumns view={view} />
+        {view.applyOrder(HOSTS).map((row) => (
+          <tr key={row.name}>
+            <Table.Item>{row.name}</Table.Item>
+            <Table.Item>{row.nodes}</Table.Item>
+            <Table.Item />
+            <Table.Item />
+          </tr>
+        ))}
+      </Table>
+    </>
+  )
+}
+
+describe('ListColumns with marks', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'localStorage', { value: memoryStorage(), configurable: true })
+  })
+
+  it('shows a mark before the label, hidden, so the label alone names the column', () => {
+    render(<MarkedList />)
+    const owner = header('Owner')
+    expect(owner).toHaveAccessibleName('Owner')
+    const title = owner.firstElementChild as HTMLElement
+    expect(title).toHaveClass('inline-flex', 'items-center')
+    expect(title.firstElementChild).toHaveAttribute('aria-hidden', 'true')
+    expect(title.firstElementChild).toContainElement(screen.getByTestId('owner-mark'))
+    expect(title.lastChild?.textContent).toBe('Owner')
+  })
+
+  it('sorts from a marked header, whose button the label alone names', () => {
+    render(<MarkedList />)
+    const button = within(header('Nodes')).getByRole('button', { name: 'Nodes' })
+    expect(button).toContainElement(screen.getByTestId('nodes-mark'))
+    fireEvent.click(button)
+    expect(header('Nodes')).toHaveAttribute('aria-sort', 'ascending')
+  })
+
+  it('names the column by its label alone on a phone and in Display options', () => {
+    render(<MarkedList />)
+    // Where the name's title gives way to the sort menu.
+    expect(header('Name').querySelector('.sr-only')?.innerHTML).toBe('Name')
+    openDisplay()
+    expect(screen.getByRole('button', { name: 'Owner' })).toHaveTextContent(/^Owner$/)
+    expect(screen.getAllByTestId('owner-mark')).toHaveLength(1)
+  })
+
+  it('leaves a header without a mark as it was: its label alone', () => {
+    render(<MarkedList />)
+    expect(header('Zone').innerHTML).toBe('Zone')
+  })
+
+  it('leaves a sortable header without a mark as it was: its label, then the sort icon', () => {
+    render(<SortableList />)
+    const button = within(header('Nodes')).getByRole('button', { name: 'Nodes' })
+    expect(button.firstChild).toBeInstanceOf(Text)
+    expect(button.firstChild?.textContent).toBe('Nodes')
+  })
+})
+
 describe('ListSelectAllHeader', () => {
   const renderHeader = (selected: number, total: number, onToggle = () => {}) =>
     render(

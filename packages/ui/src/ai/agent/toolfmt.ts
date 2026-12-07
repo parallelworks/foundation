@@ -49,19 +49,47 @@ export function clip(s: string, max: number): string {
   return `${r.slice(0, max - 3).join('')}...`
 }
 
-// Model-controlled text made safe for single-line chrome: newlines and tabs
-// flatten to spaces, remaining control characters are stripped.
+// Characters that show nothing yet change what text around them seems to say: bidi controls, which
+// can reorder a command so it reads as another, and invisible characters, which make two different
+// strings look the same. Each is shown as its code point, so what a person approves is what runs.
+// The joiners U+200C and U+200D stay, since emoji and several scripts need them.
+const HIDDEN: readonly (readonly [number, number])[] = [
+  [0x00ad, 0x00ad],
+  [0x061c, 0x061c],
+  [0x115f, 0x1160],
+  [0x17b4, 0x17b5],
+  [0x180e, 0x180e],
+  [0x200b, 0x200b],
+  [0x200e, 0x200f],
+  [0x202a, 0x202e],
+  [0x2060, 0x206f],
+  [0x3164, 0x3164],
+  [0xfeff, 0xfeff],
+  [0xffa0, 0xffa0],
+  [0xfff9, 0xfffb],
+  [0x1bca0, 0x1bca3],
+  [0x1d173, 0x1d17a],
+  [0xe0000, 0xe007f],
+]
+
+// A character of model-controlled text as chrome shows it: control characters are dropped, as a
+// terminal would act on them, and hidden ones are named.
+function shownChar(ch: string): string {
+  const c = ch.codePointAt(0) ?? 0
+  if (c < 0x20 || c === 0x7f || (c >= 0x80 && c <= 0x9f)) {
+    return ''
+  }
+  if (HIDDEN.some(([low, high]) => c >= low && c <= high)) {
+    return `‹U+${c.toString(16).toUpperCase().padStart(4, '0')}›`
+  }
+  return ch
+}
+
+// Model-controlled text made safe for single-line chrome: newlines and tabs flatten to spaces.
 export function sanitizeLabel(s: string): string {
   let out = ''
   for (const ch of s) {
-    const c = ch.codePointAt(0) ?? 0
-    if (ch === '\n' || ch === '\t') {
-      out += ' '
-    } else if (c < 0x20 || c === 0x7f) {
-      // stripped
-    } else {
-      out += ch
-    }
+    out += ch === '\n' || ch === '\t' ? ' ' : shownChar(ch)
   }
   return out
 }
@@ -70,15 +98,12 @@ export function sanitizeLabel(s: string): string {
 export function sanitizePanelText(s: string): string {
   let out = ''
   for (const ch of s) {
-    const c = ch.codePointAt(0) ?? 0
-    if (ch === '\t') {
+    if (ch === '\n') {
+      out += ch
+    } else if (ch === '\t') {
       out += ' '
-    } else if (ch === '\n') {
-      out += ch
-    } else if (c < 0x20 || c === 0x7f) {
-      // stripped
     } else {
-      out += ch
+      out += shownChar(ch)
     }
   }
   return out
