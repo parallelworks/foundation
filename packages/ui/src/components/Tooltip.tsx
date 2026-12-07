@@ -21,17 +21,25 @@ interface TooltipPayload {
   content: ReactNode
   shortcut?: string | undefined
   side: TooltipSide
+  /** The element itself rather than a function: the shared popup resolves a function once
+   *  while it stays open, so moving to the next anchor would leave it beside the last one. */
+  placedAgainst?: Element | undefined
 }
 
 type TooltipHandle = BaseTooltip.Handle<TooltipPayload>
 
 const TooltipHandleContext = createContext<TooltipHandle | null>(null)
 
-function TooltipPopup({ content, shortcut, side }: TooltipPayload) {
+function TooltipPopup({ content, shortcut, side, placedAgainst }: TooltipPayload) {
   const portal = usePopupContainer()
   return (
     <BaseTooltip.Portal {...portal}>
-      <BaseTooltip.Positioner side={side} sideOffset={6} className={positionerClassName}>
+      <BaseTooltip.Positioner
+        side={side}
+        sideOffset={6}
+        anchor={placedAgainst}
+        className={positionerClassName}
+      >
         <BaseTooltip.Popup className={tipClassName}>
           {shortcut ? (
             <span className="inline-flex items-center gap-2">
@@ -103,6 +111,10 @@ export interface TooltipProps
   disabled?: boolean | undefined
   /** Opens only while the anchor's text is clipped, such as a truncated label. */
   overflowOnly?: boolean
+  /** The element the tip is placed against, found from the anchor, when that is not the anchor
+   *  itself: a list row around a clipped label, so the tip covers neither the rows next to it
+   *  nor the row's own controls. Without one, or when it finds none, the anchor. */
+  positionAgainst?: ((anchor: HTMLElement) => Element | null) | undefined
   /** Also the anchor's accessible description, for a hint that adds to its name
    *  rather than repeating it, such as what Make default changes. Assistive
    *  technology reads it with the anchor whether or not the tooltip is open. */
@@ -167,6 +179,7 @@ export function Tooltip({
   shortcut,
   disabled = false,
   overflowOnly = false,
+  positionAgainst,
   describesAnchor = false,
   ref,
   ...anchorProps
@@ -191,7 +204,8 @@ export function Tooltip({
     [ref],
   )
   const resting = useRestAfterPopup(anchorElement)
-  const payload = { content, shortcut, side }
+  const placedAgainst = (anchorElement && positionAgainst?.(anchorElement)) ?? undefined
+  const payload = { content, shortcut, side, placedAgainst }
   const described = describesAnchor && !disabled && !!content
   const anchor = children as ReactElement<{ 'aria-describedby'?: string | undefined }>
   const ownDescription = anchor.props['aria-describedby']

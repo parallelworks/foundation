@@ -2,7 +2,9 @@
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
+import { onTestFinished } from 'vitest'
 import type { MenuAction, MenuEntry } from '../../components/MenuEntries'
+import { mockViewport, placeAt } from '../../test/layout'
 import { hoverTooltip } from '../../test/tooltip'
 import { SidebarRow, SidebarRowBody, useRowDialogs, useSessionMenu } from './sidebar'
 
@@ -65,6 +67,27 @@ describe('SidebarRowBody', () => {
     Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 400 })
     Object.defineProperty(title, 'clientWidth', { configurable: true, value: 200 })
     expect(await hoverTooltip(title)).toHaveTextContent(name)
+  })
+
+  it('shows a clipped title beside its row, clear of the rows next to it', async () => {
+    onTestFinished(mockViewport())
+    const name = 'Default title for sessions started from the composer'
+    render(
+      <ul>
+        <SidebarRow selected={false} menuItems={[]} openMenu={vi.fn()}>
+          <SidebarRowBody title={name} time="11m" />
+        </SidebarRow>
+      </ul>,
+    )
+    const title = screen.getByText(name)
+    Object.defineProperty(title, 'scrollWidth', { configurable: true, value: 400 })
+    Object.defineProperty(title, 'clientWidth', { configurable: true, value: 200 })
+    placeAt(screen.getByRole('listitem'), 8, 100, 240, 34)
+    placeAt(title, 16, 107, 180, 20)
+    const tooltip = await hoverTooltip(title)
+    // 6px past the row's right edge, level with its middle.
+    await waitFor(() => expect(tooltip.style.transform).toBe('translate(254px, 117px)'))
+    expect(tooltip).toHaveAttribute('data-side', 'right')
   })
 })
 

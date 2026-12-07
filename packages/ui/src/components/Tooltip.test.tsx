@@ -2,6 +2,8 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createRef, type ReactNode } from 'react'
+import { onTestFinished } from 'vitest'
+import { mockViewport, placeAt } from '../test/layout'
 import { openTooltip } from '../test/tooltip'
 import { formatInfoTipContent, InfoTip } from './InfoTip'
 import { Tooltip, TooltipProvider } from './Tooltip'
@@ -162,6 +164,46 @@ describe('Tooltip', () => {
     expect(await screen.findByText('Dismiss me')).toBeInTheDocument()
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByText('Dismiss me')).not.toBeInTheDocument())
+  })
+})
+
+describe('a tooltip positioned against another element', () => {
+  const rowOf = (anchor: HTMLElement) => anchor.closest('[data-row]')
+
+  function Rows({ against = rowOf }: { against?: typeof rowOf }) {
+    return ['One', 'Two'].map((name) => (
+      <div key={name} data-row="" data-testid={name}>
+        <Tooltip content={`${name} in full`} side="right" positionAgainst={against}>
+          <button type="button">{name}</button>
+        </Tooltip>
+      </div>
+    ))
+  }
+
+  function lay() {
+    placeAt(screen.getByTestId('One'), 8, 100, 240, 34)
+    placeAt(screen.getByTestId('Two'), 8, 136, 240, 34)
+    placeAt(screen.getByRole('button', { name: 'One' }), 16, 107, 100, 20)
+    placeAt(screen.getByRole('button', { name: 'Two' }), 16, 143, 100, 20)
+  }
+
+  it('opens beside what it finds, and moves with the shared popup to the next anchor', async () => {
+    onTestFinished(mockViewport())
+    withProvider(<Rows />)
+    lay()
+    focus(screen.getByRole('button', { name: 'One' }))
+    await waitFor(() => expect(openTooltip()?.style.transform).toBe('translate(254px, 117px)'))
+    focus(screen.getByRole('button', { name: 'Two' }))
+    await waitFor(() => expect(openTooltip()).toHaveTextContent('Two in full'))
+    await waitFor(() => expect(openTooltip()?.style.transform).toBe('translate(254px, 153px)'))
+  })
+
+  it('opens beside the anchor when it finds nothing', async () => {
+    onTestFinished(mockViewport())
+    withProvider(<Rows against={() => null} />)
+    lay()
+    focus(screen.getByRole('button', { name: 'One' }))
+    await waitFor(() => expect(openTooltip()?.style.transform).toBe('translate(122px, 117px)'))
   })
 })
 

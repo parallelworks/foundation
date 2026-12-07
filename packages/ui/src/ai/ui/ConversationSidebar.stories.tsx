@@ -526,6 +526,55 @@ export const InAppNavigationDark: StoryObj<InNavigationArgs> = {
   globals: { mode: 'dark' },
 }
 
+const rowNamed = (root: HTMLElement, name: string) => {
+  const row = [...root.querySelectorAll<HTMLElement>('[data-sidebar-row]')].find((r) =>
+    r.textContent?.includes(name),
+  )
+  if (!row) {
+    throw new Error(`no row named ${name}`)
+  }
+  return row
+}
+
+const hits = (row: Element, x: number, y: number) => row.contains(document.elementFromPoint(x, y))
+
+/** A title too long for its row shows whole beside the row once the pointer rests on it. Beside
+ *  it rather than above, the tip leaves the open row before it in view, so a click moves the
+ *  highlight straight from that row, and leaves this row's top edge to the pointer, so the row
+ *  does not lose its hover there. */
+export const ClippedTitle: StoryObj<{ inNavigation: boolean }> = {
+  args: { inNavigation: false },
+  argTypes: {
+    inNavigation: {
+      control: 'boolean',
+      description: 'The list in the app navigation (`AppFrameTakeoverContent`)',
+    },
+  },
+  render: ({ inNavigation }) =>
+    inNavigation ? (
+      <InNavigationExample collapsed={false} switcher />
+    ) : (
+      <TaskSidebar tasks={TASKS} startCollapsed={false} />
+    ),
+  play: async ({ canvasElement }) => {
+    const open = rowNamed(canvasElement, 'Fix the flaky upload test')
+    const row = rowNamed(canvasElement, 'Bump the build image')
+    await userEvent.hover(within(row).getByText(/^Bump the build image/))
+    const tip = await waitFor(() => {
+      const shown = document.querySelector('[data-side][data-open]:has(> [data-side])')
+      if (!shown) {
+        throw new Error('no tooltip open')
+      }
+      return shown
+    })
+    const box = row.getBoundingClientRect()
+    const before = open.getBoundingClientRect()
+    await expect(tip.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.right)
+    await expect(hits(open, before.left + 40, before.top + before.height / 2)).toBe(true)
+    await expect(hits(row, box.left + 40, box.top + 1)).toBe(true)
+  },
+}
+
 /** While the host is still fetching, the list sketches its rows in a tint that shows on the
  *  panel, and says once that it is loading. */
 export const Loading: StoryObj<{ loading: boolean }> = {
