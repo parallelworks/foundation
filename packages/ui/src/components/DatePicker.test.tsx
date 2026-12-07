@@ -145,16 +145,29 @@ describe('DatePicker', () => {
   })
 
   it("opens without a day on today's month, or the range's end today is past", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 5, 15, 12))
     const caption = (date: Date) =>
       new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
-    const { unmount } = render(<Controlled min="2001-03-14" max="2999-05-20" />)
-    expect(await openCalendar()).toHaveAccessibleName(caption(new Date()))
-    unmount()
-    const before = render(<Controlled max="2001-03-14" />)
-    expect(await openCalendar()).toHaveAccessibleName(caption(new Date(2001, 2, 14)))
-    before.unmount()
-    render(<Controlled min="2999-05-20" />)
-    expect(await openCalendar()).toHaveAccessibleName(caption(new Date(2999, 4, 20)))
+    const opensOn = async (props: Partial<DatePickerProps>, month: Date) => {
+      const { unmount } = render(<Controlled {...props} />)
+      expect(await openCalendar()).toHaveAccessibleName(caption(month))
+      unmount()
+    }
+    try {
+      await opensOn({ min: '2026-01-01', max: '2026-12-31' }, new Date(2026, 5, 15))
+      await opensOn({ max: '2026-03-14' }, new Date(2026, 2, 14))
+      await opensOn({ min: '2026-09-20' }, new Date(2026, 8, 20))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes a time before any day on the day it opens on', async () => {
+    const onValueChange = vi.fn()
+    render(<Controlled withTime max="2001-03-14T18:00" onValueChange={onValueChange} />)
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '10:00' } })
+    expect(onValueChange).toHaveBeenLastCalledWith('2001-03-14T10:00')
   })
 
   it('clears unless required', async () => {

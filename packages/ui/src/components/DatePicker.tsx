@@ -63,6 +63,13 @@ const pad = (n: number) => String(n).padStart(2, '0')
 const toDay = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 
+/** Today, or the end of the range today is past, so an empty calendar never opens on a month
+ *  where no day can be chosen. */
+const nearestInRange = (min: Date | undefined, max: Date | undefined) => {
+  const now = new Date()
+  return min && now < min ? min : max && now > max ? max : now
+}
+
 /** The local calendar day a value names, or undefined for none or nonsense. */
 function parseDay(value: string | undefined): Date | undefined {
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/)
@@ -203,10 +210,7 @@ export function DatePicker({
     onValueChange(withTime ? `${toDay(next)}T${nextTime}` : toDay(next))
   }
 
-  // Without a day it opens on today's month, or on the end of the range today is past.
-  const now = new Date()
-  const opensOn =
-    day ?? (earliest && now < earliest ? earliest : latest && now > latest ? latest : now)
+  const opensOn = day ?? nearestInRange(earliest, latest)
   const pick = (next: Date | undefined) => {
     emit(next)
     setOpen(false)
@@ -374,8 +378,8 @@ export function DatePicker({
           onChange={(event) => {
             const next = event.target.value
             if (next) {
-              // A time before any day is chosen lands on the earliest day allowed, or today.
-              emit(day ?? earliest ?? new Date(), next)
+              // A time before any day is chosen lands on the day the calendar opens on.
+              emit(day ?? opensOn, next)
             }
           }}
           className={cx(fieldBox({ size }), 'w-auto tabular-nums')}
@@ -423,13 +427,15 @@ export function Calendar({ min, max, defaultMonth, autoFocus = false, ...props }
     ...(max ? [{ after: max }] : []),
   ]
   const opensOn =
-    defaultMonth ?? (props.mode === 'single' ? props.selected : props.selected?.from) ?? min
+    defaultMonth ??
+    (props.mode === 'single' ? props.selected : props.selected?.from) ??
+    nearestInRange(min, max)
   return (
     <DayPicker
       {...(props.mode === 'single'
         ? { mode: 'single', selected: props.selected, onSelect: props.onSelect }
         : { mode: 'range', selected: props.selected, onSelect: props.onSelect })}
-      {...(opensOn && { defaultMonth: opensOn })}
+      defaultMonth={opensOn}
       {...(min && { startMonth: min })}
       {...(max && { endMonth: max })}
       disabled={outOfRange}
