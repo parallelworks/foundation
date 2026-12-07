@@ -75,6 +75,28 @@ func TestLocalizeFieldErrors(t *testing.T) {
 	}
 }
 
+// A format the field describes says what the value must be in every
+// language; one it doesn't keeps the plain message.
+func TestLocalizeInvalidFormat(t *testing.T) {
+	want := map[string][2]string{
+		"en": {"Must be capital letters, such as ENG.", "This isn't in the expected format."},
+		"es": {"Debe ser capital letters, such as ENG.", "No tiene el formato esperado."},
+		"ja": {"形式が正しくありません（capital letters, such as ENG）。", "形式が正しくありません。"},
+		"ko": {"형식이 올바르지 않습니다(capital letters, such as ENG).", "형식이 올바르지 않습니다."},
+		"zh": {"格式不正确（capital letters, such as ENG）。", "格式不正确。"},
+	}
+	for _, lang := range problem.Shared.Languages() {
+		p := problem.ValidationFailed(
+			problem.InvalidFormat.At(problem.Pointer("key"), "bad").With("described", "true").With("expected", "capital letters, such as ENG"),
+			problem.InvalidFormat.At(problem.Pointer("code"), "bad").With("described", "false"),
+		)
+		got := localizer.Localize(lang, p)
+		if got.Errors[0].Detail != want[lang][0] || got.Errors[1].Detail != want[lang][1] {
+			t.Errorf("%s: %q, %q; want %q", lang, got.Errors[0].Detail, got.Errors[1].Detail, want[lang])
+		}
+	}
+}
+
 func TestLanguage(t *testing.T) {
 	tests := map[string]string{"": "en", "ja": "ja", "ja-JP,en;q=0.5": "ja", "es-MX": "es", "fr": "en", "zh_TW": "zh"}
 	for header, want := range tests {

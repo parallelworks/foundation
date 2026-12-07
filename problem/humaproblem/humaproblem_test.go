@@ -31,6 +31,8 @@ type itemBody struct {
 	Kind  string   `json:"kind,omitempty" enum:"a,b"`
 	Tags  []string `json:"tags,omitempty" maxItems:"1" uniqueItems:"true"`
 	Email string   `json:"email,omitempty" format:"email"`
+	Key   string   `json:"key,omitempty" pattern:"^[A-Z]+$" patternDescription:"capital letters, such as ENG"`
+	Code  string   `json:"code,omitempty" pattern:"^[0-9]+$"`
 	Items []struct {
 		Label string `json:"label" maxLength:"3"`
 	} `json:"items,omitempty"`
@@ -89,7 +91,7 @@ func decode(t *testing.T, body string) *problem.Problem {
 func TestValidationNamesEachRule(t *testing.T) {
 	api := newAPI(t)
 	resp := api.Post("/items?limit=0", map[string]any{
-		"count": 0, "ratio": 0, "kind": "c", "tags": []string{"x", "y"}, "email": "nope",
+		"count": 0, "ratio": 0, "kind": "c", "tags": []string{"x", "y"}, "email": "nope", "key": "eng", "code": "x",
 		"extra": true, "items": []map[string]any{{"label": "long"}},
 	})
 	if resp.Code != http.StatusUnprocessableEntity {
@@ -113,7 +115,9 @@ func TestValidationNamesEachRule(t *testing.T) {
 		"#/ratio":         {code: "below_minimum", params: map[string]any{"min": float64(0), "exclusive": "true"}},
 		"#/kind":          {code: "invalid_choice", params: map[string]any{"allowed": "a, b"}},
 		"#/tags":          {code: "too_many", params: map[string]any{"max": float64(1)}},
-		"#/email":         {code: "invalid_format"},
+		"#/email":         {code: "invalid_format", params: map[string]any{"described": "false"}},
+		"#/key":           {code: "invalid_format", params: map[string]any{"described": "true", "expected": "capital letters, such as ENG"}},
+		"#/code":          {code: "invalid_format", params: map[string]any{"described": "false"}},
 		"#/extra":         {code: "unexpected_field"},
 		"#/items/0/label": {code: "too_long", params: map[string]any{"max": float64(3)}},
 		"query limit":     {code: "below_minimum", params: map[string]any{"min": float64(1), "exclusive": "false"}},
@@ -135,6 +139,9 @@ func TestValidationNamesEachRule(t *testing.T) {
 		}
 		if e.Code != w.code || e.Type != "/problems/"+string(w.code) {
 			t.Errorf("%s: code %q type %q, want %q", key, e.Code, e.Type, w.code)
+		}
+		if len(e.Params) != len(w.params) {
+			t.Errorf("%s: params = %v, want %v", key, e.Params, w.params)
 		}
 		for k, v := range w.params {
 			if e.Params[k] != v {

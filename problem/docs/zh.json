@@ -52,7 +52,7 @@
   "too_many": {"title": "项数过多", "why": "列表中的项数多于字段允许的数量；params.max 是最大值。", "fix": ["请移除项，直到列表最多有 params.max 项。"]},
   "below_minimum": {"title": "数值过小", "why": "该数值低于字段允许的最小值 params.min；当 params.exclusive 为 true 时，params.min 本身也不被允许。", "fix": ["请使用更大的数值。"]},
   "above_maximum": {"title": "数值过大", "why": "该数值高于字段允许的最大值 params.max；当 params.exclusive 为 true 时，params.max 本身也不被允许。", "fix": ["请使用更小的数值。"]},
-  "invalid_format": {"title": "格式无效", "why": "该值与字段要求的格式不匹配，例如电子邮件地址、日期、UUID 或某种模式。", "fix": ["请查看 API 参考中该字段的格式并更正该值。"]},
+  "invalid_format": {"title": "格式无效", "why": "该值与字段要求的格式不匹配，例如电子邮件地址、日期、UUID 或某种模式。当 params.described 为 true 时，params.expected 说明了该值应有的格式。", "fix": ["请查看 API 参考中该字段的格式并更正该值。"]},
   "invalid_choice": {"title": "不允许的值", "why": "该值不是字段允许的值之一；params.allowed 列出了这些值。", "fix": ["请使用 params.allowed 中的某个值。"]},
   "invalid_type": {"title": "类型错误", "why": "该值的 JSON 类型错误，例如在需要数字的地方使用了字符串。", "fix": ["请按照 API 参考中显示的类型发送该值。"]},
   "unexpected_field": {"title": "未知字段", "why": "请求中有此操作无法识别的字段。它可能拼写有误，或者属于其他操作或 API 版本。", "fix": ["请检查字段的拼写。", "请移除该操作文档中未列出的字段。"]},

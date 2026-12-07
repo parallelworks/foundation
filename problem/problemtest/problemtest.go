@@ -16,8 +16,8 @@ import (
 )
 
 // CheckCatalog fails tb unless the JSON catalog at path has a message for
-// every type in registries, using only the type's Params as ICU arguments. It
-// reads apiErrors as useCodeMessage in @parallelworks/problem/react does: a
+// every type in registries, using only the type's Params and Optional as ICU
+// arguments. It reads apiErrors as useCodeMessage in @parallelworks/problem/react does: a
 // type's message is at apiErrors.<name>.<code>, under its registry's name,
 // when the catalog has one there, and otherwise at apiErrors.<code>. So an
 // application's own codes can stay at the top level while another registry's
@@ -59,9 +59,9 @@ func CheckMessages(tb testing.TB, messages map[string]string, registries ...*pro
 
 // CheckGoCatalog fails tb unless c, a catalog a server localizes problems
 // with, has an English message for every type in registries, and every
-// language's message for a type uses only the type's Params. A language
-// missing a type's message falls back to English; CheckGoCatalogComplete
-// fails on that too.
+// language's message for a type uses only the type's Params and Optional. A
+// language missing a type's message falls back to English;
+// CheckGoCatalogComplete fails on that too.
 func CheckGoCatalog(tb testing.TB, c *problem.Catalog, registries ...*problem.Registry) {
 	tb.Helper()
 	checkGo(tb, c, false, registries)
@@ -89,7 +89,7 @@ func checkGo(tb testing.TB, c *problem.Catalog, everyLanguage bool, registries [
 		for _, r := range registries {
 			for _, typ := range r.Types() {
 				if msg, ok := msgs[string(typ.Code)]; ok {
-					if err := CheckArgs(msg, typ.Params); err != nil {
+					if err := CheckArgs(msg, append(slices.Clone(typ.Params), typ.Optional...)); err != nil {
 						tb.Errorf("%s catalog %s: %v", lang, typ.Code, err)
 					}
 				}
@@ -154,7 +154,7 @@ func check(tb testing.TB, where string, messages map[string]string, registries [
 			case messages[tried[i]] == "":
 				tb.Errorf("%s has no apiErrors.%s message", where, tried[i])
 			default:
-				if err := CheckArgs(messages[tried[i]], typ.Params); err != nil {
+				if err := CheckArgs(messages[tried[i]], append(slices.Clone(typ.Params), typ.Optional...)); err != nil {
 					tb.Errorf("%s apiErrors.%s: %v", where, tried[i], err)
 				}
 			}

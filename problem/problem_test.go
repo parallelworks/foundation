@@ -196,7 +196,7 @@ func TestSharedCatalogsCoverSharedCodes(t *testing.T) {
 		params[string(c)] = nil
 	}
 	for _, typ := range append(append([]*problem.Type{problem.Validation}, problem.Rules...), problem.Others...) {
-		params[string(typ.Code)] = typ.Params
+		params[string(typ.Code)] = append(slices.Clone(typ.Params), typ.Optional...)
 	}
 
 	for _, lang := range problem.Shared.Languages() {

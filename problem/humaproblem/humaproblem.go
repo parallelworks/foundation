@@ -311,10 +311,17 @@ var matchers = func() []matcher {
 		validation.MsgExpectedRFC6901JSONPointer, validation.MsgExpectedRFC6901RelativeJSONPointer,
 		validation.MsgExpectedRegexp, validation.MsgExpectedDuration,
 		validation.MsgExpectedBase64String, validation.MsgExpectedMatchPattern,
-		validation.MsgExpectedBePattern, "invalid date/time for format %s",
+		"invalid date/time for format %s",
 	} {
-		out = append(out, m(f, is(problem.InvalidFormat)))
+		out = append(out, m(f, func([]string) classification {
+			return classification{rule: problem.InvalidFormat, params: map[string]any{"described": "false"}}
+		}))
 	}
+	// After the formats above, whose messages start the same way: a pattern's
+	// patternDescription.
+	out = append(out, m(validation.MsgExpectedBePattern, func(a []string) classification {
+		return classification{rule: problem.InvalidFormat, params: map[string]any{"described": "true", "expected": a[0]}}
+	}))
 	return out
 }()
 

@@ -18,7 +18,7 @@
   "too_many": "最多 {max, number} 项。",
   "below_minimum": "必须{exclusive, select, true {大于 {min, number}} other {至少为 {min, number}}}。",
   "above_maximum": "必须{exclusive, select, true {小于 {max, number}} other {至多为 {max, number}}}。",
-  "invalid_format": "格式不正确。",
+  "invalid_format": "{described, select, true {格式不正确（{expected}）。} other {格式不正确。}}",
   "invalid_choice": "必须是以下值之一：{allowed}",
   "invalid_type": "值的类型不正确。",
   "unexpected_field": "不接受此字段。",
