@@ -13,6 +13,7 @@ import {
   makeMessage,
   makePaste,
   makePasteText,
+  makeReplyStore,
   makeToolCallPart,
   StoryChat,
   StoryViewport,
@@ -1008,4 +1009,69 @@ export const EarlierPrompt: StoryObj<EarlierPromptArgs> = {
     await within(canvasElement).findByText(/Shard 8 passed/)
     canvasElement.querySelector('[role="log"]')?.scrollTo({ top: 60 })
   },
+}
+
+type StreamingReplyArgs = { streamingStore: boolean; durationMs: number }
+
+const STREAMED = REPORT.split(' ')
+
+function StreamingReplyExample({ streamingStore, durationMs }: StreamingReplyArgs) {
+  const [store] = useState(makeReplyStore)
+  const [reply, setReply] = useState<ChatMessage | null>(null)
+  useEffect(() => {
+    let words = 0
+    const timer = setInterval(
+      () => {
+        words = Math.min(STREAMED.length, words + 3)
+        const next = makeMessage({
+          id: 'streaming-reply',
+          content: null,
+          parts: [{ kind: 'text', text: STREAMED.slice(0, words).join(' ') }],
+        })
+        if (streamingStore) {
+          store.set(next)
+        } else {
+          setReply(next)
+        }
+        if (words >= STREAMED.length) {
+          clearInterval(timer)
+        }
+      },
+      Math.max(16, (durationMs * 3) / STREAMED.length),
+    )
+    return () => clearInterval(timer)
+  }, [store, streamingStore, durationMs])
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-streaming-reply"
+          messages={session.slice(0, 3)}
+          {...(streamingStore ? { streamingStore: store } : { streamingMessage: reply })}
+          turn={{ running: true, onStop: () => {} }}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          find
+          pinPrompt
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A reply streaming in a few words at a time. A host that holds it outside React hands the view
+ *  a store of it: each frame draws the reply's row alone, and find, the pinned prompt and following
+ *  the bottom see it as they see a reply passed as `streamingMessage`. */
+export const StreamingReply: StoryObj<StreamingReplyArgs> = {
+  args: { streamingStore: true, durationMs: 20_000 },
+  argTypes: {
+    streamingStore: {
+      control: 'boolean',
+      description: 'Hands the view a store of the reply, rather than the reply with each frame',
+    },
+    durationMs: { control: { type: 'range', min: 2000, max: 60_000, step: 1000 } },
+  },
+  render: (args) => <StreamingReplyExample key={JSON.stringify(args)} {...args} />,
 }

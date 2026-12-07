@@ -1094,6 +1094,15 @@ hears which of what `take` answered went into the box, the same objects, so a
 host that puts back parts of a message the box does not hold, such as its
 images, puts back those of the messages placed only.
 
+A host that streams the reply many times a second can keep it outside React and
+pass `streamingStore` in place of `streamingMessage`: a `StreamingStore` of
+`subscribe` and `getSnapshot`, as `useSyncExternalStore` reads one, whose
+snapshot is the reply or null. Each new snapshot redraws the reply's row alone,
+and the rest of the view redraws only as a reply starts or ends, so the host
+keeps what else a frame changes, such as a call starting or an approval, in its
+own state. Find, following the bottom and copying the reply see each frame as
+they do a `streamingMessage`.
+
 A long session can open from its end, with the host loading what came before as
 the reader needs it. History stays contiguous: `messages` is always from some
 first message to the end. `onReachStart` asks for the page before the first

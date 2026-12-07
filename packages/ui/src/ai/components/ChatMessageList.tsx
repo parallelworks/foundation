@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import { Loader } from '../../components/Loader'
 import { useStrings } from '../../components/Provider'
@@ -26,7 +27,7 @@ import { createRowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemo
 import type { TextIndex } from '../core/textIndex'
 import { rowOf, storedHolds, visibleText } from '../core/transcriptFind'
 import { type LoadReply, replyText } from '../core/useKeyboardShortcuts'
-import type { ChatMessage as Message, ToolCallPart } from '../types'
+import type { ChatMessage as Message, StreamingStore, ToolCallPart } from '../types'
 import Markdown from '../ui/Markdown'
 import AgentMessageParts, { splitReply } from './agent/AgentMessageParts'
 import ChatMessage, { type ReplySeam } from './ChatMessage'
@@ -41,6 +42,8 @@ const GLIDE_MS = 300
 const NO_MESSAGES: Message[] = []
 
 const NO_SEAMS: ReadonlyMap<string, ReplySeam> = new Map()
+
+const NO_STORE: StreamingStore = { subscribe: () => () => {}, getSnapshot: () => null }
 
 // The pinned prompt of a turn that started before the first message the list was given.
 const EARLIER_PROMPT = Symbol('earlier prompt')
@@ -57,6 +60,20 @@ const DRAW_SCREENS = 2
 // than all it passed. Further than DRAW_SCREENS, so what was let go of is not
 // drawn again at once.
 const KEEP_SCREENS = 4
+
+/** State set only when it changes. React can render a component again, for nothing, when a state
+ *  is set to the value it holds, and the list sets these as it follows every frame of a reply. */
+function useChangingState<T>(initial: T): [T, (next: T) => void] {
+  const [value, setValue] = useState(initial)
+  const held = useRef(initial)
+  const set = useCallback((next: T) => {
+    if (!Object.is(held.current, next)) {
+      held.current = next
+      setValue(next)
+    }
+  }, [])
+  return [value, set]
+}
 
 /** Where a window of about WINDOW_PARTS parts that ends before `end` starts:
  *  at the prompt of the turn it reaches into, so each turn drawn has its prompt. */
@@ -171,6 +188,9 @@ interface ChatMessageListProps {
   /** The reply being written. Left unset, the list shows the chat provider's
    *  own stream; a host that streams elsewhere passes its reply, or null. */
   streamingMessage?: Message | null
+  /** The reply being written, for a host that holds it outside React: in place of
+   *  `streamingMessage`, and each frame re-renders the reply's row alone. */
+  streamingStore?: StreamingStore | undefined
   queuedMessages?: Message[]
   onRemoveQueued?: (id: string) => void
   /** Which queued messages can still be taken back; all of them when unset.
@@ -260,6 +280,7 @@ export default function ChatMessageList({
   messages: given,
   allMessages,
   streamingMessage: streamingMessageProp,
+  streamingStore,
   queuedMessages,
   onRemoveQueued,
   canRemoveQueued,
@@ -318,8 +339,19 @@ export default function ChatMessageList({
         : null,
     [providerStreaming, streamingContent, textInParts, conversationId],
   )
-  const streamingMessage =
-    streamingMessageProp === undefined ? providerStreamingMessage : streamingMessageProp
+  const streamingMessage = streamingStore
+    ? null
+    : streamingMessageProp === undefined
+      ? providerStreamingMessage
+      : streamingMessageProp
+  // The list reads only whether a stored reply is there, so its frames re-render its row alone.
+  const store = streamingStore ?? NO_STORE
+  const storeReplies = useSyncExternalStore(
+    store.subscribe,
+    () => store.getSnapshot() !== null,
+    () => store.getSnapshot() !== null,
+  )
+  const replying = streamingStore ? storeReplies : !!streamingMessage
   const streamingPartsMessage = useMemo<Message>(
     () => ({ id: 'streaming-parts', role: 'assistant', parts: streamingParts }),
     [streamingParts],
@@ -572,7 +604,7 @@ export default function ChatMessageList({
   const lastScrollTopRef = useRef(0)
   // Mirrors the ref for the jump control; the ref stays the source of truth
   // for the scroll effects so a re-render never races them.
-  const [pinned, setPinned] = useState(true)
+  const [pinned, setPinned] = useChangingState(true)
   // When the reader last clicked or typed in the rows: growth that soon after is theirs.
   const touchedAtRef = useRef(Number.NEGATIVE_INFINITY)
   const releaseReaderHold = useCallback(() => {
@@ -599,7 +631,7 @@ export default function ChatMessageList({
     }
     setPinned(isNearBottomRef.current)
     fitWindow()
-  }, [fitWindow])
+  }, [fitWindow, setPinned])
 
   // Reads the position first: a jump up that its scroll event has not reported
   // yet has to count, or following would undo it before it was ever seen.
@@ -633,7 +665,7 @@ export default function ChatMessageList({
     jumpedRef.current = !every && (last < all.length || first !== windowRef.current.endStart)
     setFrom(null)
     setTo(null)
-  }, [])
+  }, [setPinned])
 
   const reveal = useCallback(
     (id: string) =>
@@ -654,7 +686,7 @@ export default function ChatMessageList({
         setFrom(all[from]?.id ?? null)
         setTo(to >= all.length ? null : (all[to - 1]?.id ?? null))
       }),
-    [],
+    [setPinned],
   )
 
   // A reader who left the end keeps the turns they left it from, as new
@@ -684,13 +716,13 @@ export default function ChatMessageList({
     return { msg, handedOver, delivery, reads: handedOver ? 'handedOver' : delivery }
   })
   const editable = queued.some((q) => !q.handedOver)
-  const hasContent = messages.length > 0 || !!streamingMessage || queuedCount > 0
+  const hasContent = messages.length > 0 || replying || queuedCount > 0
   const awaitingApproval = streamingParts.some((part) => part.kind === 'approval' && !part.resolved)
   const showWorkingIndicator =
     workingIndicator &&
     isStreaming &&
     !streamingReasoning &&
-    !streamingMessage &&
+    !replying &&
     !textInParts &&
     !awaitingApproval
   // biome-ignore lint/correctness/useExhaustiveDependencies: hasContent re-attaches once the container ref is set; the empty state leaves it unset.
@@ -721,8 +753,8 @@ export default function ChatMessageList({
 
   // The prompt the pin shows, and the scrollbar's width so the pin lines up
   // with the column it overlays.
-  const [anchor, setAnchor] = useState<string | typeof EARLIER_PROMPT | null>(null)
-  const [gutter, setGutter] = useState(0)
+  const [anchor, setAnchor] = useChangingState<string | typeof EARLIER_PROMPT | null>(null)
+  const [gutter, setGutter] = useChangingState(0)
   const anchorFrameRef = useRef(0)
   const findAnchor = useCallback(() => {
     if (!pinPrompt) {
@@ -736,7 +768,7 @@ export default function ChatMessageList({
       setAnchor(el && above === undefined ? promptBeforeWindow(el, all, first) : (above ?? null))
       setGutter(el ? el.offsetWidth - el.clientWidth : 0)
     })
-  }, [pinPrompt])
+  }, [pinPrompt, setGutter, setAnchor])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: hasContent re-attaches once the container ref is set; the empty state leaves it unset.
   useEffect(() => {
@@ -815,7 +847,7 @@ export default function ChatMessageList({
     }
     // The pin goes once its prompt shows, so focus moves to the prompt rather than to the page.
     row.focus({ preventScroll: true })
-  }, [anchor, reveal])
+  }, [anchor, reveal, setPinned])
 
   // Scroll to bottom on initial load / conversation switch — runs before paint
   const hadMessagesRef = useRef(false)
@@ -1079,7 +1111,7 @@ export default function ChatMessageList({
                 {...rowProps}
                 messages={drawn}
                 attached={attached}
-                streaming={!!streamingMessage}
+                streaming={replying}
               />
               {/* Thinking / "Thought for" section — visible during and after thinking */}
               {attached && isStreaming && streamingReasoning && (
@@ -1134,18 +1166,34 @@ export default function ChatMessageList({
                   </div>
                 </div>
               )}
-              {attached && streamingMessage && (
+              {attached && replying && (
                 <div key="streaming" className="animate-chat-enter">
-                  <ChatMessage
-                    message={streamingMessage}
-                    allMessages={rowMessages}
-                    flush={flush}
-                    foldEveryRun={foldEveryRun}
-                    isStreaming={isStreaming}
-                    attachmentDownloadUrl={attachmentDownloadUrl}
-                    onOpenAttachment={onOpenAttachment}
-                    onApprovalAnswer={onApprovalAnswer}
-                  />
+                  {streamingStore ? (
+                    <StoredReply
+                      store={streamingStore}
+                      onDraw={followBottom}
+                      allMessages={rowMessages}
+                      flush={flush}
+                      foldEveryRun={foldEveryRun}
+                      isStreaming={isStreaming}
+                      attachmentDownloadUrl={attachmentDownloadUrl}
+                      onOpenAttachment={onOpenAttachment}
+                      onApprovalAnswer={onApprovalAnswer}
+                    />
+                  ) : (
+                    streamingMessage && (
+                      <ChatMessage
+                        message={streamingMessage}
+                        allMessages={rowMessages}
+                        flush={flush}
+                        foldEveryRun={foldEveryRun}
+                        isStreaming={isStreaming}
+                        attachmentDownloadUrl={attachmentDownloadUrl}
+                        onOpenAttachment={onOpenAttachment}
+                        onApprovalAnswer={onApprovalAnswer}
+                      />
+                    )
+                  )}
                 </div>
               )}
               {attached &&
@@ -1428,6 +1476,24 @@ function ThinkingLabel({
   }
   return t.thoughtFor(formatDuration(finalDuration ?? 0))
 }
+
+/** The reply a host streams through a store: the one row that re-renders for each of its frames,
+ *  following the bottom as it grows, as the list does for a reply it is given. */
+const StoredReply = memo(function StoredReply({
+  store,
+  onDraw,
+  ...props
+}: { store: StreamingStore; onDraw: () => void } & Omit<
+  ComponentProps<typeof ChatMessage>,
+  'message'
+>) {
+  const message = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows each frame once it is drawn
+  useLayoutEffect(() => {
+    onDraw()
+  }, [message, onDraw])
+  return message && <ChatMessage message={message} {...props} />
+})
 
 /** A message waiting on the running turn. Memoized apart from the list, which
  *  re-renders for every streamed token while the queue waits under the reply. */

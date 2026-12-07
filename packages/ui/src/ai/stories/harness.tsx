@@ -24,6 +24,7 @@ import type {
   MessagePaste,
   ProviderInfo,
   ProviderIssue,
+  StreamingStore,
   SubagentPart,
   TodoItem,
   ToolCallPart,
@@ -1090,6 +1091,26 @@ export function useStreamedText(
     return () => clearInterval(timer)
   }, [words, durationMs, run])
   return { text: words.slice(0, shown).join(' '), done: shown >= words.length }
+}
+
+/** A reply held outside React, as a host that streams it through a store keeps one: `set` hands
+ *  the views subscribed to it the next frame. */
+export function makeReplyStore(): StreamingStore & { set: (reply: ChatMessage | null) => void } {
+  let reply: ChatMessage | null = null
+  const listeners = new Set<() => void>()
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    getSnapshot: () => reply,
+    set: (next) => {
+      reply = next
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+  }
 }
 
 /** More tools than the menu holds, so the composer lists them in a modal. */

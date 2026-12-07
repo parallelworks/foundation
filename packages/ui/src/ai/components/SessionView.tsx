@@ -17,7 +17,7 @@ import { sliceReplies } from '../core/replySlices'
 import { createTextIndex } from '../core/textIndex'
 import useDragDrop from '../core/useDragDrop'
 import { escapeClosesLayer } from '../core/useKeyboardShortcuts'
-import type { ChatMessage as Message } from '../types'
+import type { ChatMessage as Message, StreamingStore } from '../types'
 import ChatActivity from './ChatActivity'
 import ChatInput, { type ChatInputHandle } from './ChatInput'
 import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
@@ -41,6 +41,9 @@ export interface SessionViewProps {
    *  defaults to `messages`. */
   allMessages?: Message[]
   streamingMessage?: Message | null
+  /** The reply being written, held outside React, in place of `streamingMessage`: each frame
+   *  re-renders the reply's row alone, and the view only as the reply starts or ends. */
+  streamingStore?: StreamingStore | undefined
   queuedMessages?: Message[]
   onRemoveQueued?: (id: string) => void
   canRemoveQueued?: (id: string) => boolean
@@ -125,6 +128,7 @@ export default function SessionView({
   messages,
   allMessages,
   streamingMessage,
+  streamingStore,
   queuedMessages,
   onRemoveQueued,
   canRemoveQueued,
@@ -199,12 +203,16 @@ export default function SessionView({
   const markdownReady = useMarkdownReady(MARKDOWN_WAIT_MS)
   const transcript: Pick<
     ListProps,
-    'messages' | 'allMessages' | 'streamingMessage' | 'queuedMessages'
+    'messages' | 'allMessages' | 'streamingMessage' | 'streamingStore' | 'queuedMessages'
   > = markdownReady
     ? {
         messages,
         allMessages: allMessages ?? messages,
-        ...(streamingMessage !== undefined ? { streamingMessage } : {}),
+        ...(streamingStore
+          ? { streamingStore }
+          : streamingMessage !== undefined
+            ? { streamingMessage }
+            : {}),
         ...(queuedMessages ? { queuedMessages } : {}),
       }
     : { messages: [], allMessages: [], streamingMessage: null, queuedMessages: [] }

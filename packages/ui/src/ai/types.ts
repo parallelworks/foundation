@@ -342,6 +342,15 @@ export interface ChatMessage {
   continues?: boolean | undefined
 }
 
+/** The reply being written, held outside React by a host that streams it: `getSnapshot` returns
+ *  the same message until the next frame, and `subscribe` calls back after each change. Only the
+ *  row that draws the reply re-renders for a frame; the rest of the view re-renders as the reply
+ *  starts or ends. */
+export interface StreamingStore {
+  subscribe: (onChange: () => void) => () => void
+  getSnapshot: () => ChatMessage | null
+}
+
 /** A command's answer: a line, more behind it, and a document it showed. */
 export interface CommandAnswer {
   text: string
