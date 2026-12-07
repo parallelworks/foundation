@@ -458,6 +458,25 @@ export const DateChip: StoryObj = {
   },
 }
 
+function DateOutOfRangeDemo() {
+  const [starts, setStarts] = useState('')
+  return (
+    <Field label="Starts" description={`On or before March 14, ${thisYear - 1}`}>
+      <DatePicker value={starts} onValueChange={setStarts} max={`${thisYear - 1}-03-14`} />
+    </Field>
+  )
+}
+
+/** An empty date whose range ends before today opens on the range's last month, not on a month
+ *  of greyed-out days. */
+export const DateOutOfRange: StoryObj = {
+  render: () => <DateOutOfRangeDemo />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Starts' }))
+    await expect(await screen.findByRole('grid')).toHaveAccessibleName(`March ${thisYear - 1}`)
+  },
+}
+
 function CalendarNavigationDemo() {
   const [day, setDay] = useState<Date | undefined>(new Date(2026, 9, 15))
   return <Calendar mode="single" selected={day} onSelect={setDay} />

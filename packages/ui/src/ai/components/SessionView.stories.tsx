@@ -556,6 +556,45 @@ export const FindInLongSession: StoryObj<FindInLongSessionArgs> = {
   },
 }
 
+// Twenty turns, each several screens tall: a note between every few commands
+// keeps them from folding into one run.
+const tallTurns: ChatMessage[] = Array.from({ length: 20 }, (_, n) => [
+  makeMessage({
+    id: `tall-ask-${n}`,
+    role: 'user',
+    content: `Find why shard ${n + 1} fails.`,
+  }),
+  makeMessage({
+    id: `tall-work-${n}`,
+    role: 'assistant',
+    content: null,
+    parts: Array.from({ length: 30 }, (_, step) => [
+      { kind: 'text' as const, text: `Step ${step + 1}: reading what shard ${n + 1} logged.` },
+      ...Array.from({ length: 3 }, () => makeToolCallPart({ resultLines: 2 })),
+    ]).flat(),
+  }),
+]).flat()
+
+/** A pinned prompt in a long session whose turns run several screens: a click
+ *  goes back to it, and Jump to latest back down, as the view draws and lets
+ *  go of turns around it. */
+export const PinnedPromptInLongSession: StoryObj = {
+  render: () => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-pinned-prompt-long-session"
+          messages={tallTurns}
+          onSend={async () => true}
+          flush
+          pinPrompt
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+}
+
 const answeredApprovalReply = [
   'Deleted web-frontend-7d9f. Its deployment is already starting a new pod in its place, which should be serving again in about a minute.',
   'The old pod’s last logs show why it was stuck:',

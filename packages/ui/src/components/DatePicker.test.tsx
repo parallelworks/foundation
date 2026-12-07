@@ -144,6 +144,32 @@ describe('DatePicker', () => {
     ).not.toBeDisabled()
   })
 
+  it("opens without a day on today's month, or the range's end today is past", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 5, 15, 12))
+    const caption = (date: Date) =>
+      new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(date)
+    const opensOn = async (props: Partial<DatePickerProps>, month: Date) => {
+      const { unmount } = render(<Controlled {...props} />)
+      expect(await openCalendar()).toHaveAccessibleName(caption(month))
+      unmount()
+    }
+    try {
+      await opensOn({ min: '2026-01-01', max: '2026-12-31' }, new Date(2026, 5, 15))
+      await opensOn({ max: '2026-03-14' }, new Date(2026, 2, 14))
+      await opensOn({ min: '2026-09-20' }, new Date(2026, 8, 20))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('takes a time before any day on the day it opens on', async () => {
+    const onValueChange = vi.fn()
+    render(<Controlled withTime max="2001-03-14T18:00" onValueChange={onValueChange} />)
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '10:00' } })
+    expect(onValueChange).toHaveBeenLastCalledWith('2001-03-14T10:00')
+  })
+
   it('clears unless required', async () => {
     const onValueChange = vi.fn()
     const { unmount } = render(<Controlled initial="2026-03-14" onValueChange={onValueChange} />)

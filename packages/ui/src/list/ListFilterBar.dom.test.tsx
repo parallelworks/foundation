@@ -1003,3 +1003,39 @@ describe('editing values inside the filter menu', () => {
     expect(active()).toEqual([{ field: 'status', op: 'is', values: ['running'] }])
   })
 })
+
+describe('chips from outside the list', () => {
+  function Extra() {
+    const [active, setActive] = useState<ActiveFilter[]>([
+      { field: 'queue', op: 'is', values: ['ready'] },
+    ])
+    const filters = useListFilters({
+      storageKey: 'extra',
+      fields: [
+        {
+          key: 'queue',
+          label: 'Queue',
+          kind: 'enum',
+          options: [{ value: 'ready', label: 'ready' }],
+        },
+      ],
+      remember: false,
+      store: { value: active, onChange: setActive },
+    })
+    return <ListFilterBar filters={filters} extraChips={<span data-testid="extra">Picked</span>} />
+  }
+
+  it("follow the list's own chips, before + and Clear", () => {
+    const { container } = render(<Extra />)
+    const extra = screen.getByTestId('extra')
+    expect(within(screen.getByRole('group', { name: 'Active filters' })).getByTestId('extra')).toBe(
+      extra,
+    )
+    const chip = container.querySelector('[data-filter-chip]')
+    const add = container.querySelector('[data-filter-add]')
+    const clear = container.querySelector('[data-filter-clear]')
+    expect(chip?.compareDocumentPosition(extra)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(add as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(clear as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+})

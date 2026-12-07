@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useState } from 'react'
+import { type CSSProperties, useState } from 'react'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import {
   AppFrame,
@@ -434,13 +434,17 @@ const NAV_SWITCH_ITEMS: AppFrameNavSwitchItem[] = [
   { href: '/notes', label: 'Notes', icon: <FileTextIcon />, selected: false },
 ]
 
-function InNavigationExample({ collapsed, switcher }: InNavigationArgs) {
+function InNavigationExample({
+  collapsed,
+  switcher,
+  colors,
+}: InNavigationArgs & { colors?: CSSProperties }) {
   const takeover = useAppFrameTakeover(true)
   return (
     <AppFrameTakeover value={takeover.takeover}>
       <AppFrame
         defaultExpanded={!collapsed}
-        style={{ height: '100dvh' }}
+        style={{ height: '100dvh', ...colors }}
         brand={({ expanded }) =>
           takeover.active ? (
             <AppFrameTakeoverBack onBack={takeover.showNavigation} />
@@ -524,6 +528,34 @@ export const InAppNavigationRail: StoryObj<InNavigationArgs> = {
 export const InAppNavigationDark: StoryObj<InNavigationArgs> = {
   ...inNavigation,
   globals: { mode: 'dark' },
+}
+
+const DARK_NAVIGATION = {
+  '--theme-sidebar-bg': '#0e2a3b',
+  '--theme-sidebar-text': '#e6eef4',
+  '--theme-sidebar-hover': '#1d3d51',
+  '--theme-sidebar-active-bg': '#dcecf7',
+  '--theme-sidebar-active-text': '#0e2a3b',
+} as CSSProperties
+
+/** A navigation in colors of its own, dark beside a light page. A row's menu button, open here,
+ *  fills in a tint of the navigation's text rather than the page's light panel, so its icon
+ *  shows. */
+export const InAppNavigationOwnColors: StoryObj<InNavigationArgs> = {
+  ...inNavigation,
+  render: (args) => (
+    <InNavigationExample key={String(args.collapsed)} {...args} colors={DARK_NAVIGATION} />
+  ),
+  play: async ({ canvasElement }) => {
+    const list = within(canvasElement).getByRole('region', { name: 'Tasks' })
+    const [button] = within(list).getAllByRole('button', { name: 'More actions' })
+    if (!button) {
+      throw new Error('no row menu button')
+    }
+    await userEvent.click(button)
+    await expect(await screen.findByRole('menuitem', { name: 'Rename' })).toBeVisible()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+  },
 }
 
 const rowNamed = (root: HTMLElement, name: string) => {
