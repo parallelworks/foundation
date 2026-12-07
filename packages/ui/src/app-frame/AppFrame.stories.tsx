@@ -294,6 +294,49 @@ const takeoverGroups = [
     ],
   },
 ]
+const LONG_GROUPS: [string, number][] = [
+  ['Needs you', 4],
+  ['Pinned', 6],
+  ['Cluster upgrades', 14],
+  ['Docs site', 9],
+  ['Running', 7],
+  ['Today', 28],
+  ['Yesterday', 33],
+  ['Previous 7 days', 45],
+  ['Older', 60],
+]
+const TASKS = [
+  'Fix the flaky sign-in test',
+  'Resize the node pool',
+  'Queue time report',
+  'Upgrade the cluster to the latest release',
+  'Investigate slow builds',
+  'Write docs for storage mounts',
+  'Migrate the billing export',
+  'Add retries to the uploader',
+  'Clean up old snapshots',
+  'Tune the scheduler limits',
+  'Review access rules',
+  'Profile memory in the worker',
+]
+const AGES = ['now', '2m', '14m', '1h', '3h', '9h', '1d', '2d', '5d', '2w', '1mo']
+/** The first `rows` of a long list, in groups as a busy one has them. */
+function longTakeoverGroups(rows: number) {
+  let next = 0
+  return LONG_GROUPS.map(([label, size]) => ({
+    key: label.toLowerCase().replaceAll(' ', '-'),
+    label,
+    rows: Array.from({ length: Math.max(0, Math.min(size, rows - next)) }, () => {
+      const n = next++
+      return {
+        key: `s${n + 1}`,
+        label: `${TASKS[n % TASKS.length]} ${Math.floor(n / TASKS.length) + 1}`,
+        time: AGES[(n * 5) % AGES.length],
+        ...(n % 3 === 0 ? { detail: n % 2 ? 'Needs approval' : 'build-01' } : {}),
+      }
+    }),
+  })).filter((group) => group.rows.length > 0)
+}
 const listSwitchItems = [
   { href: '/sessions', label: 'Sessions', icon: <ListViewIcon />, selected: true },
   { href: '/notes', label: 'Notes', icon: <FileTextIcon />, selected: false },
@@ -303,13 +346,16 @@ function SessionsPage({
   top,
   header,
   groupsStorageKey,
+  rows,
 }: {
   empty: boolean
   top: boolean
   header: boolean
   groupsStorageKey: string
+  rows: number | undefined
 }) {
-  const [open, setOpen] = useState<string | null>('flaky')
+  const groups = rows === undefined ? takeoverGroups : longTakeoverGroups(rows)
+  const [open, setOpen] = useState<string | null>(rows === undefined ? 'flaky' : 's150')
   const [searching, setSearching] = useState(false)
   const [query, setQuery] = useState('')
   const openMenu = useOpenMenu()
@@ -331,7 +377,7 @@ function SessionsPage({
         groups={
           empty
             ? []
-            : takeoverGroups.map((group) => ({
+            : groups.map((group) => ({
                 ...group,
                 rows: group.rows.map((row) => ({
                   ...row,
@@ -364,12 +410,15 @@ type TakeoverArgs = AppFrameProps & {
   top?: boolean
   header?: boolean
   groupsStorageKey?: string
+  /** A long list of this many rows, in place of the short one. */
+  rows?: number
 }
 function TakeoverDemo({
   empty = false,
   top = false,
   header = false,
   groupsStorageKey = 'storyTakeoverGroups',
+  rows,
   ...args
 }: TakeoverArgs) {
   // The story's page always has a list; a host also asks for a narrow viewport.
@@ -404,6 +453,7 @@ function TakeoverDemo({
             top={top}
             header={header}
             groupsStorageKey={groupsStorageKey}
+            rows={rows}
           />
         </AppFrame>
       </AppFrameTakeover>
@@ -459,6 +509,14 @@ export const ListTakeoverEmpty: StoryObj<TakeoverArgs> = {
 export const ListTakeoverMoreItems: StoryObj<TakeoverArgs> = {
   render: TakeoverDemo,
   args: { empty: false, top: true },
+}
+/** A long list draws the rows through the reader's place first and the rest once those show.
+ *  The drawer opens where the reader left the list, scrolled the least that shows the selected
+ *  row: here the 150th, on a phone. */
+export const ListTakeoverLong: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { top: true, rows: 206, groupsStorageKey: 'storyTakeoverLongGroups' },
+  argTypes: { rows: { control: { type: 'number', min: 0, max: 206 } } },
 }
 const TAKEOVER_FOLDED_KEY = 'storyTakeoverFoldedGroups'
 /** A group's heading folds its rows away and brings them back, and the list remembers which
