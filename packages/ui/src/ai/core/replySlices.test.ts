@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage as Message, MessagePart } from '../types'
-import { laterSlice, replyOf, SLICE_AT, SLICE_PARTS, sliceReplies } from './replySlices'
+import { replyOf, SLICE_AT, SLICE_PARTS, sliceReplies } from './replySlices'
 
 const call = (i: number): MessagePart => ({
   kind: 'tool_call',
@@ -50,10 +50,10 @@ describe('sliceReplies', () => {
       SLICE_PARTS,
       HALF,
     ])
-    expect(drawn.slice(1).map((m) => !!m.continues)).toEqual([false, true, true, true, true])
+    // Each slice after the first continues the one before; the prompt and the first don't.
+    expect(drawn.map((m) => !!m.continues)).toEqual([false, false, true, true, true, true])
     expect(drawn.slice(1).flatMap((m) => m.parts)).toEqual(whole.parts)
     expect(drawn.slice(1).every((m) => replyOf(m) === whole)).toBe(true)
-    expect(drawn.map(laterSlice)).toEqual([false, false, true, true, true, true])
     expect(replyOf(prompt)).toBe(prompt)
   })
 

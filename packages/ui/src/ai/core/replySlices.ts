@@ -79,8 +79,3 @@ export function sliceReplies(messages: Message[]): Message[] {
 export function replyOf(message: Message): Message {
   return replies.get(message) ?? message
 }
-
-/** A slice after a long reply's first: a row the list may start or end what it draws at. */
-export function laterSlice(message: Message | undefined): boolean {
-  return !!message && replies.has(message) && replies.get(message)?.id !== message.id
-}

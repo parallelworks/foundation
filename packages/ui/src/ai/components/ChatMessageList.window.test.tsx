@@ -112,6 +112,8 @@ function renderList(messages: Message[], props: ListProps = {}) {
   const result = render(
     <ChatMessageList ref={ref} messages={messages} allMessages={messages} {...props} />,
   )
+  // The list has been open a while: no frame it asked for at mount is still to come.
+  settle()
   const log = screen.getByRole('log')
   const rerender = (next: Message[], nextProps: ListProps = {}) => {
     result.rerender(<ChatMessageList ref={ref} messages={next} allMessages={next} {...nextProps} />)
@@ -214,7 +216,6 @@ describe('ChatMessageList in a long conversation', () => {
 
     scrollTo(log, 100)
 
-    // A turn a frame, until two screens of them lie above the view.
     expect(drawnIds()).toEqual(turns(5, 10).map((m) => m.id))
     // u8 was 100px above the view's top and still is, six rows further down.
     expect(log.scrollTop).toBe(100 + 6 * ROW)
@@ -549,6 +550,18 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     scrollWithin(log, 7 * ROW + 50)
     const pin = await screen.findByRole('button', { name: 'Go to message: Question 23' })
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+    // As a browser's smooth scroll does, a scroll to an offset heads for it a frame at a time.
+    log.scrollTo = ((options: ScrollToOptions) => {
+      const target = options.top ?? log.scrollTop
+      const step = () => {
+        const left = target - log.scrollTop
+        log.scrollTop += Math.sign(left) * Math.min(Math.abs(left), ROW / 2)
+        if (log.scrollTop !== target) {
+          requestAnimationFrame(step)
+        }
+      }
+      requestAnimationFrame(step)
+    }) as HTMLElement['scrollTo']
 
     fireEvent.click(pin)
     // A browser tells the list of each frame's scroll.

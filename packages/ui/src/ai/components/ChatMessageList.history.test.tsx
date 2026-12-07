@@ -173,6 +173,8 @@ function renderList(messages: Message[], props: ListProps = {}) {
     <ChatMessageList messages={next} allMessages={next} {...nextProps} />
   )
   const result = render(list(messages, props))
+  // The list has been open a while: no frame it asked for at mount is still to come.
+  settle()
   const rerender = (next: Message[], nextProps: ListProps = props) => {
     result.rerender(list(next, nextProps))
     settle()
@@ -189,7 +191,6 @@ describe('ChatMessageList asking for earlier messages', () => {
       expect(onReachStart).not.toHaveBeenCalled()
       scrollWithin(log, 0)
     }
-    scrollWithin(log, 0)
     expect(onReachStart).toHaveBeenCalledTimes(1)
   })
 

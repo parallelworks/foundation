@@ -121,6 +121,8 @@ function renderList(messages: Message[], props: ListProps = {}) {
     <ChatMessageList ref={ref} messages={next} allMessages={next} {...nextProps} />
   )
   const result = render(list(messages, props))
+  // The list has been open a while: no frame it asked for at mount is still to come.
+  settle()
   const log = screen.getByRole('log')
   return {
     log,

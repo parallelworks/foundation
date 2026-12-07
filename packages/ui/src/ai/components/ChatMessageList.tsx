@@ -22,7 +22,7 @@ import { prefersReducedMotion } from '../../reducedMotion'
 import { useChat, useChatStream } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
 import { ReaderHoldContext } from '../core/readerHold'
-import { laterSlice, replyOf, SLICE_PARTS, sliceReplies } from '../core/replySlices'
+import { replyOf, SLICE_PARTS, sliceReplies } from '../core/replySlices'
 import { createRowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
 import type { TextIndex } from '../core/textIndex'
 import { rowOf, storedHolds, visibleText } from '../core/transcriptFind'
@@ -103,10 +103,10 @@ function windowEnd(messages: Message[], start: number, parts = WINDOW_PARTS): nu
   return i > start ? turnEnd(messages, i - 1) : i
 }
 
-/** Where the list may start or end what it draws: at a prompt, or at a part of a long reply,
- *  a slice of it or a message a host split it into. */
+/** Where the list may start or end what it draws: at a prompt, or at a part of a long reply
+ *  that continues the one before, a slice of it or a message a host split it into. */
 function opens(message: Message | undefined): boolean {
-  return message?.role === 'user' || laterSlice(message) || !!message?.continues
+  return message?.role === 'user' || !!message?.continues
 }
 
 /** The prompt that opens the turn `i` is in, or the part of a long reply it is. */
