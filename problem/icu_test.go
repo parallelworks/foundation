@@ -49,7 +49,7 @@ func TestFormatErrors(t *testing.T) {
 
 // Every shared message formats in every language with the params its type needs.
 func TestSharedMessagesFormat(t *testing.T) {
-	params := map[string]any{"min": 2, "max": 64, "exclusive": false, "allowed": "a, b", "size": "5 MiB", "described": "true", "expected": "a date"}
+	params := map[string]any{"min": 2, "max": 64, "exclusive": false, "allowed": "a, b", "size": "5 MiB"}
 	for _, lang := range Shared.Languages() {
 		for code := range Shared.messages["en"] {
 			if _, err := format(lang, Shared.messages[lang][code], params); err != nil {

@@ -18,7 +18,7 @@
   "too_many": "{max, number}個以下にしてください。",
   "below_minimum": "{exclusive, select, true {{min, number}より大きい値} other {{min, number}以上の値}}にしてください。",
   "above_maximum": "{exclusive, select, true {{max, number}より小さい値} other {{max, number}以下の値}}にしてください。",
-  "invalid_format": "{described, select, true {形式が正しくありません（{expected}）。} other {形式が正しくありません。}}",
+  "invalid_format": "形式が正しくありません。",
   "invalid_choice": "次のいずれかを指定してください: {allowed}",
   "invalid_type": "値の型が正しくありません。",
   "unexpected_field": "この項目は受け付けられません。",

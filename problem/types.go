@@ -18,9 +18,6 @@ type Type struct {
 	Doc string
 	// Params names the values the type's localized message shows.
 	Params []string
-	// Optional names values its message shows only in some cases, which a
-	// problem may leave out.
-	Optional []string
 
 	uri string
 }
@@ -102,7 +99,6 @@ func define(t Type, prefix string) *Type {
 		panic(fmt.Sprintf("problem: %q needs a title", t.Code))
 	}
 	t.Params = slices.Clone(t.Params)
-	t.Optional = slices.Clone(t.Optional)
 	t.uri = prefix + string(t.Code)
 	return &t
 }
@@ -144,12 +140,8 @@ var (
 		"The number is below the field's minimum. exclusive is \"true\" when the minimum itself is not allowed.", "min", "exclusive")
 	AboveMaximum = rule("above_maximum", "Number too large",
 		"The number is above the field's maximum. exclusive is \"true\" when the maximum itself is not allowed.", "max", "exclusive")
-	InvalidFormat = define(Type{
-		Code: "invalid_format", Status: http.StatusUnprocessableEntity, Title: "Invalid format",
-		Doc:      "The value does not have the field's format, such as an email address, a URI or a date. described is \"true\" when the field describes its format, and expected then says what the value must be.",
-		Params:   []string{"described"},
-		Optional: []string{"expected"},
-	}, "/problems/")
+	InvalidFormat = rule("invalid_format", "Invalid format",
+		"The value does not have the field's format, such as an email address, a URI or a date. When the field describes its format, the error's expected param says what the value must be.")
 	InvalidChoice = rule("invalid_choice", "Not an allowed value",
 		"The value is not one of the field's allowed values, listed in allowed.", "allowed")
 	InvalidType = rule("invalid_type", "Wrong type",

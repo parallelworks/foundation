@@ -18,7 +18,7 @@
   "too_many": "{max, number}개 이하여야 합니다.",
   "below_minimum": "{exclusive, select, true {{min, number}보다 커야} other {{min, number} 이상이어야}} 합니다.",
   "above_maximum": "{exclusive, select, true {{max, number}보다 작아야} other {{max, number} 이하여야}} 합니다.",
-  "invalid_format": "{described, select, true {형식이 올바르지 않습니다({expected}).} other {형식이 올바르지 않습니다.}}",
+  "invalid_format": "형식이 올바르지 않습니다.",
   "invalid_choice": "다음 중 하나여야 합니다: {allowed}",
   "invalid_type": "값의 유형이 올바르지 않습니다.",
   "unexpected_field": "허용되지 않는 항목입니다.",

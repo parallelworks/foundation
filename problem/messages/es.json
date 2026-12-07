@@ -18,7 +18,7 @@
   "too_many": "Puede tener como máximo {max, plural, one {# elemento} other {# elementos}}.",
   "below_minimum": "Debe ser {exclusive, select, true {mayor que} other {al menos}} {min, number}.",
   "above_maximum": "Debe ser {exclusive, select, true {menor que} other {como máximo}} {max, number}.",
-  "invalid_format": "{described, select, true {Debe ser {expected}.} other {No tiene el formato esperado.}}",
+  "invalid_format": "No tiene el formato esperado.",
   "invalid_choice": "Debe ser uno de estos valores: {allowed}.",
   "invalid_type": "Este valor es de un tipo incorrecto.",
   "unexpected_field": "Este campo no se admite.",

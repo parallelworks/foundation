@@ -313,14 +313,12 @@ var matchers = func() []matcher {
 		validation.MsgExpectedBase64String, validation.MsgExpectedMatchPattern,
 		"invalid date/time for format %s",
 	} {
-		out = append(out, m(f, func([]string) classification {
-			return classification{rule: problem.InvalidFormat, params: map[string]any{"described": "false"}}
-		}))
+		out = append(out, m(f, is(problem.InvalidFormat)))
 	}
-	// After the formats above, whose messages start the same way: a pattern's
-	// patternDescription.
+	// After the formats above, whose messages start the same way: a pattern
+	// that has a patternDescription, kept as expected.
 	out = append(out, m(validation.MsgExpectedBePattern, func(a []string) classification {
-		return classification{rule: problem.InvalidFormat, params: map[string]any{"described": "true", "expected": a[0]}}
+		return classification{rule: problem.InvalidFormat, params: map[string]any{"expected": a[0]}}
 	}))
 	return out
 }()

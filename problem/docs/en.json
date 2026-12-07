@@ -43,7 +43,7 @@
   "too_many": {"why": "The list has more items than the field allows; params.max is the maximum.", "fix": ["Remove items until the list has at most params.max."]},
   "below_minimum": {"why": "The number is below the lowest value the field allows, params.min; when params.exclusive is true, params.min itself isn't allowed either.", "fix": ["Use a larger number."]},
   "above_maximum": {"why": "The number is above the highest value the field allows, params.max; when params.exclusive is true, params.max itself isn't allowed either.", "fix": ["Use a smaller number."]},
-  "invalid_format": {"why": "The value doesn't match the format the field requires, such as an email address, date, UUID or pattern. When params.described is \"true\", params.expected says what the value must be.", "fix": ["Check the field's format in the API reference and correct the value."]},
+  "invalid_format": {"why": "The value doesn't match the format the field requires, such as an email address, date, UUID or pattern. When the field describes its format, params.expected says what the value must be.", "fix": ["Check the field's format in the API reference and correct the value."]},
   "invalid_choice": {"why": "The value isn't one of the values the field allows; params.allowed lists them.", "fix": ["Use one of the values in params.allowed."]},
   "invalid_type": {"why": "The value has the wrong JSON type, such as a string where a number is expected.", "fix": ["Send the value as the type the API reference shows."]},
   "unexpected_field": {"why": "The request has a field this operation doesn't know. It may be misspelled, or belong to a different operation or API version.", "fix": ["Check the field's spelling.", "Remove fields the operation doesn't document."]},
