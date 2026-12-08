@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.163.0](https://github.com/parallelworks/foundation/compare/ui-v0.162.0...ui-v0.163.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** DatePicker's time opens a typed box over a list of the day's times, in place of the browser's own time picker ([#905](https://github.com/parallelworks/foundation/issues/905)) ([36a736d](https://github.com/parallelworks/foundation/commit/36a736da286867c06c2d7fd56a2c5054765c2511))
+
 ## [0.162.0](https://github.com/parallelworks/foundation/compare/ui-v0.161.1...ui-v0.162.0) (2026-12-07)
 
 
