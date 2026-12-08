@@ -1464,10 +1464,23 @@ function PinnedPrompt({
   )
 }
 
+/** Ends each piece of a queued message's status line. The line reaches one
+ *  separator past its right edge and clips it, so the separator ending each
+ *  visual line is hidden: none dangles before actions that wrap below the
+ *  status. The line's last piece takes a blank one. */
+function QueueSeparator({ last }: { last: boolean }) {
+  return (
+    <span aria-hidden="true" className="w-5 shrink-0 text-center">
+      {last ? null : '·'}
+    </span>
+  )
+}
+
 function QueueAction({
   label,
   hint,
   shortcut,
+  last,
   onClick,
   children,
 }: {
@@ -1476,6 +1489,7 @@ function QueueAction({
   hint?: string | undefined
   /** Keys that do the same, shown beside the hint. */
   shortcut?: string | undefined
+  last: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -1491,7 +1505,6 @@ function QueueAction({
   )
   return (
     <>
-      <span aria-hidden="true">·</span>
       {hint ? (
         <Tooltip content={hint} shortcut={shortcut} describesAnchor>
           {button}
@@ -1499,6 +1512,7 @@ function QueueAction({
       ) : (
         button
       )}
+      <QueueSeparator last={last} />
     </>
   )
 }
@@ -1594,49 +1608,55 @@ const QueuedMessage = memo(function QueuedMessage({
         stacked={stacked}
         status={
           showStatus && (
-            <div
-              data-testid="queued-status"
-              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-xs theme-muted-text"
-            >
-              <span className="flex items-center gap-2">
-                {handedOver ? (
-                  <CheckIcon className="h-3 w-3 shrink-0" />
-                ) : (
-                  <ClockIcon className="h-3 w-3 shrink-0" />
+            // Clips what reaches past the edge: the separator ending each line.
+            // The padding keeps the actions' focus rings inside the clip.
+            <div className="-m-0.5 overflow-hidden p-0.5">
+              <div
+                data-testid="queued-status"
+                className="-mr-5 flex flex-wrap items-center justify-end gap-y-0.5 text-xs theme-muted-text"
+              >
+                <span className="flex items-center">
+                  {handedOver ? (
+                    <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
+                  ) : (
+                    <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
+                  )}
+                  <span>
+                    {handedOver
+                      ? queue.handedOver
+                      : delivery === 'nextStep'
+                        ? queue.waitingNextStep
+                        : queue.waiting}
+                  </span>
+                  <QueueSeparator last={!(onSendNow || onEdit || onRemove)} />
+                </span>
+                {/* Kept together, so a narrow line moves them below the status as one. */}
+                {(onSendNow || onEdit || onRemove) && (
+                  <span className="flex items-center whitespace-nowrap">
+                    {onSendNow && (
+                      <QueueAction
+                        label={queue.sendNowLabel}
+                        hint={queue.sendNowHint}
+                        shortcut={sendNowShortcut}
+                        last={!(onEdit || onRemove)}
+                        onClick={onSendNow}
+                      >
+                        {queue.sendNow}
+                      </QueueAction>
+                    )}
+                    {onEdit && (
+                      <QueueAction label={queue.editLabel} last={!onRemove} onClick={onEdit}>
+                        {queue.edit}
+                      </QueueAction>
+                    )}
+                    {onRemove && (
+                      <QueueAction label={queue.remove} last onClick={() => onRemove(message.id)}>
+                        {common.remove}
+                      </QueueAction>
+                    )}
+                  </span>
                 )}
-                <span>
-                  {handedOver
-                    ? queue.handedOver
-                    : delivery === 'nextStep'
-                      ? queue.waitingNextStep
-                      : queue.waiting}
-                </span>
-              </span>
-              {/* Kept together, so a narrow line moves them below the status as one. */}
-              {(onSendNow || onEdit || onRemove) && (
-                <span className="flex items-center gap-2 whitespace-nowrap">
-                  {onSendNow && (
-                    <QueueAction
-                      label={queue.sendNowLabel}
-                      hint={queue.sendNowHint}
-                      shortcut={sendNowShortcut}
-                      onClick={onSendNow}
-                    >
-                      {queue.sendNow}
-                    </QueueAction>
-                  )}
-                  {onEdit && (
-                    <QueueAction label={queue.editLabel} onClick={onEdit}>
-                      {queue.edit}
-                    </QueueAction>
-                  )}
-                  {onRemove && (
-                    <QueueAction label={queue.remove} onClick={() => onRemove(message.id)}>
-                      {common.remove}
-                    </QueueAction>
-                  )}
-                </span>
-              )}
+              </div>
             </div>
           )
         }
