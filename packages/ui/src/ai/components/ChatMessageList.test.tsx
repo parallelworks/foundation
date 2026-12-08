@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render, within } from '@testing-library/react'
 import { createRef, type ReactNode, type Ref } from 'react'
 import type { useChat, useChatStream } from '../core/ChatProvider'
 import type { ApprovalPart, ChatMessage as Message, ToolCallPart } from '../types'
@@ -804,6 +804,58 @@ describe('ChatMessageList queued messages', () => {
     fireEvent.click(edit[0]!)
     expect(onEditQueued).toHaveBeenCalledTimes(1)
     expect(onRemoveQueued).not.toHaveBeenCalled()
+  })
+
+  it('offers Send now only where a message waits for the next step', () => {
+    const onSendQueuedNow = vi.fn()
+    const queued = ['read', 'steered', 'plan'].map((id) => createMockMessage({ id }))
+    const { getAllByTestId, getAllByRole } = render(
+      <ChatMessageList
+        messages={[]}
+        allMessages={[]}
+        queuedMessages={queued}
+        canRemoveQueued={(id) => id !== 'read'}
+        queueDelivery={(id) => (id === 'plan' ? 'afterReply' : 'nextStep')}
+        onSendQueuedNow={onSendQueuedNow}
+      />,
+    )
+    const actions = getAllByTestId('queued-status').map((el) =>
+      within(el)
+        .queryAllByRole('button')
+        .map((b) => b.textContent),
+    )
+    expect(actions).toEqual([[], ['Send now'], []])
+    const sendNow = getAllByRole('button', { name: 'Send queued messages now' })
+    expect(sendNow).toHaveLength(1)
+    fireEvent.click(sendNow[0]!)
+    expect(onSendQueuedNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('with Edit, offers Send now once, on the line of the run that waits for the next step', () => {
+    const queued = ['steered-1', 'steered-2', 'plan'].map((id) => createMockMessage({ id }))
+    const { getAllByTestId, getByRole } = render(
+      <ChatMessageList
+        messages={[]}
+        allMessages={[]}
+        queuedMessages={queued}
+        queueDelivery={(id) => (id === 'plan' ? 'afterReply' : 'nextStep')}
+        onEditQueued={vi.fn()}
+        onSendQueuedNow={vi.fn()}
+        sendQueuedNowShortcut="Mod+Enter"
+      />,
+    )
+    const actions = getAllByTestId('queued-status').map((el) =>
+      within(el)
+        .queryAllByRole('button')
+        .map((b) => b.textContent),
+    )
+    expect(actions).toEqual([['Send now'], ['Edit']])
+    expect(
+      getByRole('button', {
+        name: 'Send queued messages now',
+        description: 'The agent reads it right away',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('offers no Edit once everything queued has been handed to the turn', () => {

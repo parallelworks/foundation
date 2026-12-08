@@ -77,21 +77,36 @@ export const Pastes: StoryObj = {
 // removed. delivery says when the rest reach the model: after the reply (the
 // chat provider) or between the agent's steps (a steering host). edit is a host
 // that takes them back into the composer: each run says its status once, and
-// Edit on the last line replaces Remove on each.
+// Edit on the last line replaces Remove on each. sendNow is a steering host that
+// can hand what waits for the next step to the turn at once.
 export const QueuedMessages: StoryObj<{
   queued: number
   handedOver: number
   delivery: 'afterReply' | 'nextStep'
   edit: boolean
+  sendNow: boolean
+  sendNowShortcut: string
 }> = {
-  args: { queued: 2, handedOver: 1, delivery: 'nextStep', edit: false },
+  args: {
+    queued: 2,
+    handedOver: 1,
+    delivery: 'nextStep',
+    edit: false,
+    sendNow: false,
+    sendNowShortcut: 'Mod+Enter',
+  },
   argTypes: {
     queued: { control: { type: 'range', min: 0, max: QUEUED.length } },
     handedOver: { control: { type: 'range', min: 0, max: QUEUED.length } },
     delivery: { control: 'inline-radio', options: ['afterReply', 'nextStep'] },
     edit: { control: 'boolean', description: 'The host sets onEditQueued' },
+    sendNow: { control: 'boolean', description: 'The host sets onSendQueuedNow' },
+    sendNowShortcut: {
+      control: 'text',
+      description: 'sendQueuedNowShortcut, shown as keycaps in the tooltip',
+    },
   },
-  render: ({ queued, handedOver, delivery, edit }) => {
+  render: ({ queued, handedOver, delivery, edit, sendNow, sendNowShortcut }) => {
     const messages = QUEUED.slice(0, queued).map((content, i) =>
       makeMessage({ id: `queued-${i + 1}`, role: 'user', content }),
     )
@@ -104,6 +119,8 @@ export const QueuedMessages: StoryObj<{
         canRemoveQueued={(id) => !taken.has(id)}
         queueDelivery={delivery}
         onEditQueued={edit ? () => console.info('[edit queued]') : undefined}
+        onSendQueuedNow={sendNow ? () => console.info('[send queued now]') : undefined}
+        sendQueuedNowShortcut={sendNowShortcut || undefined}
       />
     )
   },

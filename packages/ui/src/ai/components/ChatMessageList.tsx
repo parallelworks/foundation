@@ -15,6 +15,7 @@ import {
 import { Loader } from '../../components/Loader'
 import { useStrings } from '../../components/Provider'
 import { useElapsed } from '../../components/relativeTime'
+import { Tooltip } from '../../components/Tooltip'
 import { cx } from '../../cx'
 import { formatDuration } from '../../format'
 import { CheckIcon, ClockIcon } from '../../icons'
@@ -211,6 +212,12 @@ interface ChatMessageListProps {
    *  host that steers the turn in progress. A host with both kinds says which
    *  each message is. */
   queueDelivery?: QueueDelivery | ((messageId: string) => QueueDelivery)
+  /** Hands the queued messages that wait for the agent's next step to the
+   *  running turn at once. Set, their status line offers Send now. */
+  onSendQueuedNow?: (() => void) | undefined
+  /** The composer's keys for the same, shown as keycaps in Send now's
+   *  tooltip, written as `Kbd` takes them, such as `Mod+Enter`. */
+  sendQueuedNowShortcut?: string | undefined
   editingMessageId?: string | null | undefined
   showAuthor?: boolean
   currentUsername?: string
@@ -291,6 +298,8 @@ export default function ChatMessageList({
   canRemoveQueued,
   onEditQueued,
   queueDelivery = 'afterReply',
+  onSendQueuedNow,
+  sendQueuedNowShortcut,
   editingMessageId,
   showAuthor,
   currentUsername,
@@ -1234,6 +1243,8 @@ export default function ChatMessageList({
                     onEdit={
                       grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
                     }
+                    onSendNow={!handedOver && delivery === 'nextStep' ? onSendQueuedNow : undefined}
+                    sendNowShortcut={sendQueuedNowShortcut}
                   />
                 ))}
               {attached && footer}
@@ -1453,26 +1464,55 @@ function PinnedPrompt({
   )
 }
 
+/** Ends each piece of a queued message's status line. The line reaches one
+ *  separator past its right edge and clips it, so the separator ending each
+ *  visual line is hidden: none dangles before actions that wrap below the
+ *  status. The line's last piece takes a blank one. */
+function QueueSeparator({ last }: { last: boolean }) {
+  return (
+    <span aria-hidden="true" className="w-5 shrink-0 text-center">
+      {last ? null : '·'}
+    </span>
+  )
+}
+
 function QueueAction({
   label,
+  hint,
+  shortcut,
+  last,
   onClick,
   children,
 }: {
   label: string
+  /** Says more about the action on hover and focus. */
+  hint?: string | undefined
+  /** Keys that do the same, shown beside the hint. */
+  shortcut?: string | undefined
+  last: boolean
   onClick: () => void
   children: ReactNode
 }) {
+  const button = (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="rounded font-medium underline-offset-2 hover:theme-text hover:underline"
+    >
+      {children}
+    </button>
+  )
   return (
     <>
-      <span aria-hidden="true">·</span>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="rounded font-medium underline-offset-2 hover:theme-text hover:underline"
-      >
-        {children}
-      </button>
+      {hint ? (
+        <Tooltip content={hint} shortcut={shortcut} describesAnchor>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
+      <QueueSeparator last={last} />
     </>
   )
 }
@@ -1529,6 +1569,8 @@ const QueuedMessage = memo(function QueuedMessage({
   stacked,
   onRemove,
   onEdit,
+  onSendNow,
+  sendNowShortcut,
 }: {
   message: Message
   allMessages: Message[]
@@ -1546,6 +1588,8 @@ const QueuedMessage = memo(function QueuedMessage({
   stacked: boolean
   onRemove: ((id: string) => void) | undefined
   onEdit: (() => void) | undefined
+  onSendNow: (() => void) | undefined
+  sendNowShortcut: string | undefined
 }) {
   const { queue } = useChatConfig().strings
   const { common } = useStrings()
@@ -1564,28 +1608,55 @@ const QueuedMessage = memo(function QueuedMessage({
         stacked={stacked}
         status={
           showStatus && (
-            <div
-              data-testid="queued-status"
-              className="flex items-center justify-end gap-2 text-xs theme-muted-text"
-            >
-              {handedOver ? <CheckIcon className="h-3 w-3" /> : <ClockIcon className="h-3 w-3" />}
-              <span>
-                {handedOver
-                  ? queue.handedOver
-                  : delivery === 'nextStep'
-                    ? queue.waitingNextStep
-                    : queue.waiting}
-              </span>
-              {onEdit && (
-                <QueueAction label={queue.editLabel} onClick={onEdit}>
-                  {queue.edit}
-                </QueueAction>
-              )}
-              {onRemove && (
-                <QueueAction label={queue.remove} onClick={() => onRemove(message.id)}>
-                  {common.remove}
-                </QueueAction>
-              )}
+            // Clips what reaches past the edge: the separator ending each line.
+            // The padding keeps the actions' focus rings inside the clip.
+            <div className="-m-0.5 overflow-hidden p-0.5">
+              <div
+                data-testid="queued-status"
+                className="-mr-5 flex flex-wrap items-center justify-end gap-y-0.5 text-xs theme-muted-text"
+              >
+                <span className="flex items-center">
+                  {handedOver ? (
+                    <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
+                  ) : (
+                    <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
+                  )}
+                  <span>
+                    {handedOver
+                      ? queue.handedOver
+                      : delivery === 'nextStep'
+                        ? queue.waitingNextStep
+                        : queue.waiting}
+                  </span>
+                  <QueueSeparator last={!(onSendNow || onEdit || onRemove)} />
+                </span>
+                {/* Kept together, so a narrow line moves them below the status as one. */}
+                {(onSendNow || onEdit || onRemove) && (
+                  <span className="flex items-center whitespace-nowrap">
+                    {onSendNow && (
+                      <QueueAction
+                        label={queue.sendNowLabel}
+                        hint={queue.sendNowHint}
+                        shortcut={sendNowShortcut}
+                        last={!(onEdit || onRemove)}
+                        onClick={onSendNow}
+                      >
+                        {queue.sendNow}
+                      </QueueAction>
+                    )}
+                    {onEdit && (
+                      <QueueAction label={queue.editLabel} last={!onRemove} onClick={onEdit}>
+                        {queue.edit}
+                      </QueueAction>
+                    )}
+                    {onRemove && (
+                      <QueueAction label={queue.remove} last onClick={() => onRemove(message.id)}>
+                        {common.remove}
+                      </QueueAction>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
           )
         }
