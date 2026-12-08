@@ -59,3 +59,65 @@ export function formatNumericDate(date: Date, locale: string | undefined): strin
     numberingSystem: 'latn',
   }).format(date)
 }
+
+// The locale's words for before and after noon, lowercased without dots or spaces; built once
+// per locale.
+const periods = new Map<string | undefined, { am: string[]; pm: string[] }>()
+const bare = (word: string) => word.toLowerCase().replace(/[.\s]/g, '')
+function dayPeriods(locale: string | undefined) {
+  let words = periods.get(locale)
+  if (!words) {
+    const format = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true })
+    const word = (hour: number) =>
+      bare(
+        format.formatToParts(new Date(2001, 10, 22, hour)).find((part) => part.type === 'dayPeriod')
+          ?.value ?? '',
+      )
+    // English's too, which a keyboard anywhere types.
+    words = {
+      am: ['a', 'am', word(1)].filter(Boolean),
+      pm: ['p', 'pm', word(13)].filter(Boolean),
+    }
+    periods.set(locale, words)
+  }
+  return words
+}
+
+/** The minutes after midnight typed text names: `14:30`, `1430`, `2:30 pm`, `9` or `9a`, with
+ *  the locale's own words for before and after noon, on either side as it writes them, as well
+ *  as English's. */
+export function parseTypedTime(text: string, locale: string | undefined): number | undefined {
+  const match = text.trim().match(/^(\D*?)\s*(\d{1,2})(?:[:h]?(\d{2}))?\s*(\D*)$/)
+  if (!match) {
+    return undefined
+  }
+  const before = bare(match[1] ?? '')
+  const after = bare(match[4] ?? '')
+  let hour = Number(match[2])
+  const minute = Number(match[3] ?? 0)
+  if (minute > 59 || (before && after)) {
+    return undefined
+  }
+  const period = before || after
+  if (period) {
+    const { am, pm } = dayPeriods(locale)
+    const afternoon = pm.includes(period)
+    if ((!afternoon && !am.includes(period)) || hour < 1 || hour > 12) {
+      return undefined
+    }
+    hour = (hour % 12) + (afternoon ? 12 : 0)
+  } else if (hour > 23) {
+    return undefined
+  }
+  return hour * 60 + minute
+}
+
+/** A time as the locale writes it, from minutes after midnight; `typed` writes it in the
+ *  digits `parseTypedTime` reads back. */
+export function formatTime(minutes: number, locale: string | undefined, typed = false): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(typed && { numberingSystem: 'latn' }),
+  }).format(new Date(2001, 10, 22, Math.floor(minutes / 60), minutes % 60))
+}

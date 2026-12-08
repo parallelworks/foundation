@@ -1,16 +1,17 @@
 import { Popover } from '@base-ui/react/popover'
 import { type ClassNames, type DateRange, DayPicker, type Matcher } from '@daypicker/react'
-import { type ReactElement, type ReactNode, useId, useRef, useState } from 'react'
+import { type ReactElement, type ReactNode, useCallback, useId, useRef, useState } from 'react'
 import { cx } from '../cx'
-import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon } from '../icons'
+import { CalendarIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon } from '../icons'
 import { buttonClasses } from './buttonClasses'
 import { useFieldLabelledControl } from './Field'
 import { type FieldBoxSize, fieldBox } from './fieldBox'
-import { panelClassName, positionerClassName } from './floating'
+import { panelClassName, panelListClassName, positionerClassName } from './floating'
+import { ListboxOption, useListboxNavigation } from './Listbox'
 import { useLocale, useStrings } from './Provider'
 import { usePopupContainer } from './popupContainer'
 import { Tooltip } from './Tooltip'
-import { formatNumericDate, parseTypedDate } from './typedDate'
+import { formatNumericDate, formatTime, parseTypedDate, parseTypedTime } from './typedDate'
 
 export interface DatePickerProps {
   /** As a native date input holds it: `yyyy-MM-dd`, or with `withTime` the local
@@ -82,6 +83,15 @@ function parseDay(value: string | undefined): Date | undefined {
 }
 
 const timeOf = (value: string | undefined) => value?.match(/T(\d{2}:\d{2}(?::\d{2})?)/)?.[1]
+
+/** The minutes after midnight of an `HH:mm` time, or undefined for none. */
+const minutesOf = (time: string | undefined) => {
+  const match = time?.match(/^(\d{2}):(\d{2})/)
+  return match ? Number(match[1]) * 60 + Number(match[2]) : undefined
+}
+
+/** An `HH:mm` time from minutes after midnight, as datetime-local holds it. */
+const toTime = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`
 
 /** The locale's first day of the week, where the browser reports it; Sunday otherwise. */
 function firstWeekday(tag: string | undefined): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
@@ -366,26 +376,228 @@ export function DatePicker({
     >
       {picker}
       {withTime && (
-        <input
-          type="time"
-          aria-label={t.time}
-          value={day ? time : ''}
+        <TimeField
+          minutes={day ? minutesOf(time) : undefined}
+          earliest={sameDay(min) ? minutesOf(timeOf(min)) : undefined}
+          latest={sameDay(max) ? minutesOf(timeOf(max)) : undefined}
           step={timeStep}
-          min={sameDay(min) ? timeOf(min) : undefined}
-          max={sameDay(max) ? timeOf(max) : undefined}
           disabled={disabled}
-          aria-invalid={ariaInvalid || field?.['aria-invalid']}
-          onChange={(event) => {
-            const next = event.target.value
-            if (next) {
-              // A time before any day is chosen lands on the day the calendar opens on.
-              emit(day ?? opensOn, next)
-            }
-          }}
-          className={cx(fieldBox({ size }), 'w-auto tabular-nums')}
+          invalid={ariaInvalid || field?.['aria-invalid']}
+          size={size}
+          // A time before any day is chosen lands on the day the calendar opens on.
+          onPick={(minutes) => emit(day ?? opensOn, toTime(minutes))}
         />
       )}
     </div>
+  )
+}
+
+/**
+ * The time beside a day: a button that shows it and opens a box to type one in, over a list of
+ * the day's times, as the date's button opens a box over its calendar. The list steps by the
+ * field's step, or by half hours where that is finer than a quarter hour, so it stays short to
+ * scroll; a typed time takes any minute the step allows, and a chosen one off the list joins it.
+ */
+function TimeField({
+  minutes,
+  earliest,
+  latest,
+  step,
+  disabled,
+  invalid,
+  size,
+  onPick,
+}: {
+  /** The time chosen, in minutes after midnight; none while no day is. */
+  minutes: number | undefined
+  /** The first and last times that can be chosen on the day chosen. */
+  earliest: number | undefined
+  latest: number | undefined
+  /** Seconds the time steps by. */
+  step: number
+  disabled: boolean
+  invalid: boolean | undefined
+  size: FieldBoxSize
+  onPick: (minutes: number) => void
+}) {
+  const portal = usePopupContainer()
+  const t = useStrings().datePicker
+  const locale = useLocale()
+  const uid = useId()
+  const [open, setOpen] = useState(false)
+  const [typed, setTyped] = useState('')
+  // Whether the arrow keys or the pointer moved the highlight since a key was last typed, so
+  // Enter takes the time highlighted rather than the one typed.
+  const [walked, setWalked] = useState(false)
+  const box = useRef<HTMLInputElement>(null)
+
+  const every = step >= 900 ? step / 60 : 30
+  const times = Array.from({ length: Math.ceil(1440 / every) }, (_, index) => index * every)
+  if (minutes !== undefined && !times.includes(minutes)) {
+    times.push(minutes)
+    times.sort((a, b) => a - b)
+  }
+  const inRange = (time: number) =>
+    (earliest === undefined || time >= earliest) && (latest === undefined || time <= latest)
+  const typedTime = typed.trim() ? parseTypedTime(typed, locale) : undefined
+  const typedInvalid =
+    typed.trim() !== '' &&
+    (typedTime === undefined ||
+      !inRange(typedTime) ||
+      (step >= 60 && (typedTime * 60) % step !== 0))
+
+  const shown = minutes === undefined ? undefined : formatTime(minutes, locale)
+  const pick = (time: number) => {
+    onPick(time)
+    setOpen(false)
+  }
+  const nav = useListboxNavigation({
+    items: times,
+    onChoose: pick,
+    open,
+    loop: false,
+    chooseKeys: [],
+    isDisabled: (time) => !inRange(time),
+  })
+  // The listed time nearest one, of those that can be chosen.
+  const nearest = (time: number) =>
+    times.reduce(
+      (best, next, index) =>
+        inRange(next) && (best < 0 || Math.abs(next - time) < Math.abs((times[best] ?? 0) - time))
+          ? index
+          : best,
+      -1,
+    )
+
+  // Opened, the list starts with the chosen time, or the nearest to now, in its middle; the
+  // arrow keys keep the highlight in view from there.
+  const centerHighlighted = useCallback((element: HTMLDivElement | null) => {
+    const option = element?.querySelector<HTMLElement>('[data-highlighted]')
+    if (element && option) {
+      element.scrollTop = option.offsetTop - (element.clientHeight - option.offsetHeight) / 2
+    }
+  }, [])
+
+  const onOpenChange = (next: boolean) => {
+    if (next) {
+      const now = new Date()
+      setTyped(minutes === undefined ? '' : formatTime(minutes, locale, true))
+      nav.setActive(nearest(minutes ?? now.getHours() * 60 + now.getMinutes()))
+      setWalked(false)
+    }
+    setOpen(next)
+  }
+
+  return (
+    <Popover.Root open={open} onOpenChange={onOpenChange}>
+      <Popover.Trigger
+        disabled={disabled}
+        aria-invalid={invalid}
+        // Says what the time is of, before the time it shows.
+        aria-label={minutes === undefined ? undefined : `${t.time} ${shown}`}
+        className={cx(
+          fieldBox({ size }),
+          'flex w-auto shrink-0 cursor-pointer items-center tabular-nums',
+          size === 'sm' ? 'gap-1.5' : 'gap-2',
+        )}
+      >
+        <ClockIcon
+          aria-hidden="true"
+          className={cx(
+            'shrink-0 text-(--theme-muted-text-color)',
+            size === 'sm' ? 'size-3' : 'size-3.5',
+          )}
+        />
+        <span className={cx(minutes === undefined && 'text-(--theme-placeholder)')}>
+          {shown ?? t.time}
+        </span>
+      </Popover.Trigger>
+      <Popover.Portal {...portal}>
+        <Popover.Positioner align="start" sideOffset={4} className={positionerClassName}>
+          {/* As the date's: typing is the quickest way in, and the arrow keys walk the list. */}
+          <Popover.Popup initialFocus={box} className={cx(panelClassName, 'w-44')}>
+            <div className="border-b border-(--theme-border) p-2">
+              <input
+                type="text"
+                role="combobox"
+                aria-expanded={true}
+                {...nav.hostProps}
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={t.typeTime}
+                aria-invalid={typedInvalid || undefined}
+                aria-describedby={typedInvalid ? `${uid}invalid` : undefined}
+                placeholder={formatTime(9 * 60 + 30, locale, true)}
+                value={typed}
+                ref={box}
+                onChange={(event) => {
+                  const next = event.target.value
+                  setTyped(next)
+                  setWalked(false)
+                  const parsed = parseTypedTime(next, locale)
+                  if (parsed !== undefined && nearest(parsed) >= 0) {
+                    nav.setActive(nearest(parsed))
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !walked) {
+                    event.preventDefault()
+                    if (typedTime !== undefined && !typedInvalid) {
+                      pick(typedTime)
+                    }
+                    return
+                  }
+                  if (nav.handleKey(event)) {
+                    setWalked(true)
+                  }
+                }}
+                className={cx(fieldBox({ size: 'sm' }), 'tabular-nums')}
+              />
+              {typedInvalid && (
+                <div
+                  id={`${uid}invalid`}
+                  className="mt-1 text-xs text-(--theme-error-text)"
+                  aria-live="polite"
+                >
+                  {t.invalidTime}
+                </div>
+              )}
+            </div>
+            <div
+              {...nav.listProps}
+              // Named here as well as in `listProps`, so the checks see the role the name is for.
+              role="listbox"
+              aria-label={t.times}
+              ref={centerHighlighted}
+              className={cx(
+                panelListClassName,
+                'relative max-h-56 overflow-y-auto overscroll-contain',
+              )}
+            >
+              {times.map((time, index) => {
+                const option = nav.optionProps(index)
+                return (
+                  <ListboxOption
+                    key={time}
+                    option={{
+                      ...option,
+                      onMouseMove: () => {
+                        option.onMouseMove()
+                        setWalked(true)
+                      },
+                    }}
+                    label={formatTime(time, locale)}
+                    checked={time === minutes}
+                    // Its time lines up with the typed one above it.
+                    className="px-3 tabular-nums"
+                  />
+                )
+              })}
+            </div>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   )
 }
 
