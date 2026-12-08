@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.0](https://github.com/parallelworks/foundation/compare/ui-v0.163.0...ui-v0.164.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** a queued message waiting for the agent's next step offers Send now ([#904](https://github.com/parallelworks/foundation/issues/904)) ([f6f0f52](https://github.com/parallelworks/foundation/commit/f6f0f52187537ba83fd87919e0989ec7ce441a66))
+
 ## [0.163.0](https://github.com/parallelworks/foundation/compare/ui-v0.162.0...ui-v0.163.0) (2026-12-08)
 
 
