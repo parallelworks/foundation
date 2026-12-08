@@ -102,6 +102,12 @@ export interface ChatStrings {
     editLabel: string
     /** The composer's placeholder while messages wait, where ↑ takes them back. */
     editHint: string
+    /** Under a message waiting for the agent's next step: hands it over at once. */
+    sendNow: string
+    /** Names that button for assistive technology. */
+    sendNowLabel: string
+    /** That button's tooltip. */
+    sendNowHint: string
   }
   activity: {
     tokens: (input: string, output: string) => string
@@ -478,6 +484,9 @@ export const defaultChatStrings: ChatStrings = {
     edit: 'Edit',
     editLabel: 'Edit queued messages',
     editHint: 'Press ↑ to edit queued messages',
+    sendNow: 'Send now',
+    sendNowLabel: 'Send queued messages now',
+    sendNowHint: 'The agent reads it right away',
   },
   providerIssue: {
     keyRejected: 'API key rejected',

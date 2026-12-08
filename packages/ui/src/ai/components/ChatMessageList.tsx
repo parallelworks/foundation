@@ -15,6 +15,7 @@ import {
 import { Loader } from '../../components/Loader'
 import { useStrings } from '../../components/Provider'
 import { useElapsed } from '../../components/relativeTime'
+import { Tooltip } from '../../components/Tooltip'
 import { cx } from '../../cx'
 import { formatDuration } from '../../format'
 import { CheckIcon, ClockIcon } from '../../icons'
@@ -211,6 +212,12 @@ interface ChatMessageListProps {
    *  host that steers the turn in progress. A host with both kinds says which
    *  each message is. */
   queueDelivery?: QueueDelivery | ((messageId: string) => QueueDelivery)
+  /** Hands the queued messages that wait for the agent's next step to the
+   *  running turn at once. Set, their status line offers Send now. */
+  onSendQueuedNow?: (() => void) | undefined
+  /** The composer's keys for the same, shown as keycaps in Send now's
+   *  tooltip, written as `Kbd` takes them, such as `Mod+Enter`. */
+  sendQueuedNowShortcut?: string | undefined
   editingMessageId?: string | null | undefined
   showAuthor?: boolean
   currentUsername?: string
@@ -291,6 +298,8 @@ export default function ChatMessageList({
   canRemoveQueued,
   onEditQueued,
   queueDelivery = 'afterReply',
+  onSendQueuedNow,
+  sendQueuedNowShortcut,
   editingMessageId,
   showAuthor,
   currentUsername,
@@ -1234,6 +1243,8 @@ export default function ChatMessageList({
                     onEdit={
                       grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
                     }
+                    onSendNow={!handedOver && delivery === 'nextStep' ? onSendQueuedNow : undefined}
+                    sendNowShortcut={sendQueuedNowShortcut}
                   />
                 ))}
               {attached && footer}
@@ -1455,24 +1466,39 @@ function PinnedPrompt({
 
 function QueueAction({
   label,
+  hint,
+  shortcut,
   onClick,
   children,
 }: {
   label: string
+  /** Says more about the action on hover and focus. */
+  hint?: string | undefined
+  /** Keys that do the same, shown beside the hint. */
+  shortcut?: string | undefined
   onClick: () => void
   children: ReactNode
 }) {
+  const button = (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="rounded font-medium underline-offset-2 hover:theme-text hover:underline"
+    >
+      {children}
+    </button>
+  )
   return (
     <>
       <span aria-hidden="true">·</span>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={onClick}
-        className="rounded font-medium underline-offset-2 hover:theme-text hover:underline"
-      >
-        {children}
-      </button>
+      {hint ? (
+        <Tooltip content={hint} shortcut={shortcut} describesAnchor>
+          {button}
+        </Tooltip>
+      ) : (
+        button
+      )}
     </>
   )
 }
@@ -1529,6 +1555,8 @@ const QueuedMessage = memo(function QueuedMessage({
   stacked,
   onRemove,
   onEdit,
+  onSendNow,
+  sendNowShortcut,
 }: {
   message: Message
   allMessages: Message[]
@@ -1546,6 +1574,8 @@ const QueuedMessage = memo(function QueuedMessage({
   stacked: boolean
   onRemove: ((id: string) => void) | undefined
   onEdit: (() => void) | undefined
+  onSendNow: (() => void) | undefined
+  sendNowShortcut: string | undefined
 }) {
   const { queue } = useChatConfig().strings
   const { common } = useStrings()
@@ -1566,25 +1596,46 @@ const QueuedMessage = memo(function QueuedMessage({
           showStatus && (
             <div
               data-testid="queued-status"
-              className="flex items-center justify-end gap-2 text-xs theme-muted-text"
+              className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 text-xs theme-muted-text"
             >
-              {handedOver ? <CheckIcon className="h-3 w-3" /> : <ClockIcon className="h-3 w-3" />}
-              <span>
-                {handedOver
-                  ? queue.handedOver
-                  : delivery === 'nextStep'
-                    ? queue.waitingNextStep
-                    : queue.waiting}
+              <span className="flex items-center gap-2">
+                {handedOver ? (
+                  <CheckIcon className="h-3 w-3 shrink-0" />
+                ) : (
+                  <ClockIcon className="h-3 w-3 shrink-0" />
+                )}
+                <span>
+                  {handedOver
+                    ? queue.handedOver
+                    : delivery === 'nextStep'
+                      ? queue.waitingNextStep
+                      : queue.waiting}
+                </span>
               </span>
-              {onEdit && (
-                <QueueAction label={queue.editLabel} onClick={onEdit}>
-                  {queue.edit}
-                </QueueAction>
-              )}
-              {onRemove && (
-                <QueueAction label={queue.remove} onClick={() => onRemove(message.id)}>
-                  {common.remove}
-                </QueueAction>
+              {/* Kept together, so a narrow line moves them below the status as one. */}
+              {(onSendNow || onEdit || onRemove) && (
+                <span className="flex items-center gap-2 whitespace-nowrap">
+                  {onSendNow && (
+                    <QueueAction
+                      label={queue.sendNowLabel}
+                      hint={queue.sendNowHint}
+                      shortcut={sendNowShortcut}
+                      onClick={onSendNow}
+                    >
+                      {queue.sendNow}
+                    </QueueAction>
+                  )}
+                  {onEdit && (
+                    <QueueAction label={queue.editLabel} onClick={onEdit}>
+                      {queue.edit}
+                    </QueueAction>
+                  )}
+                  {onRemove && (
+                    <QueueAction label={queue.remove} onClick={() => onRemove(message.id)}>
+                      {common.remove}
+                    </QueueAction>
+                  )}
+                </span>
               )}
             </div>
           )
