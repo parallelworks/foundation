@@ -143,7 +143,7 @@ export interface UIStrings {
   datePicker: {
     /** The button's text while no date is chosen. */
     pickDate: string
-    /** Names the time beside the date. */
+    /** Names the button beside the date that opens its times, before the time it shows. */
     time: string
     previousMonth: string
     nextMonth: string
@@ -151,6 +151,12 @@ export interface UIStrings {
     typeDate: string
     /** Under the box while what is typed isn't a date that can be chosen. */
     invalidDate: string
+    /** Names the box in the time's popup that takes a typed time. */
+    typeTime: string
+    /** Under that box while what is typed isn't a time that can be chosen. */
+    invalidTime: string
+    /** Names the list of times under that box. */
+    times: string
   }
   colorInput: {
     /** Names the picker beside the hex field: the field's name, or none when it has no plain one. */
@@ -713,6 +719,9 @@ const DEFAULT_STRINGS: UIStrings = {
     nextMonth: 'Next month',
     typeDate: 'Type a date',
     invalidDate: 'Not a date that can be chosen',
+    typeTime: 'Type a time',
+    invalidTime: 'Not a time that can be chosen',
+    times: 'Times',
   },
   colorInput: {
     pick: (name) => (name ? `Pick ${name.toLowerCase()}` : 'Pick a color'),

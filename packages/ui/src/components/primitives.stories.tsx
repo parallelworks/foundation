@@ -2445,8 +2445,9 @@ function DatePickerDemo({
   )
 }
 
-/** A day from a calendar in the reader's locale; with a time, a time input beside it. The
- *  value reads as a native date or datetime-local input's would. */
+/** A day from a calendar in the reader's locale; with a time, a button beside it that opens a
+ *  typed box over the day's times. The value reads as a native date or datetime-local input's
+ *  would. */
 export const DatePickers: StoryObj<{
   withTime: boolean
   bounded: boolean
@@ -2471,6 +2472,17 @@ export const DatePickers: StoryObj<{
       expect(canvas.getByTestId('date-value')).toHaveTextContent(
         args.withTime ? '2026-03-20T09:30' : '2026-03-20',
       ),
+    )
+    if (!args.withTime) {
+      return
+    }
+    // The time opens a typed box over the day's times; the arrow keys walk them.
+    await userEvent.click(canvas.getByRole('button', { name: /^Time/ }))
+    const box = await screen.findByRole('combobox', { name: 'Type a time' })
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(box).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(canvas.getByTestId('date-value')).toHaveTextContent('2026-03-20T09:45'),
     )
   },
 }

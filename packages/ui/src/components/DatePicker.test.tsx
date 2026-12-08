@@ -35,6 +35,22 @@ const openCalendar = async () => {
 const longDay = (date: Date) =>
   new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(date)
 
+const timeText = (hours: number, minutes: number) =>
+  new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(
+    new Date(2001, 10, 22, hours, minutes),
+  )
+
+const openTimes = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Time/ }))
+  return screen.findByRole('listbox', { name: 'Times' })
+}
+
+const typeTime = (text: string) => {
+  const box = screen.getByRole('combobox', { name: 'Type a time' })
+  fireEvent.change(box, { target: { value: text } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+}
+
 describe('DatePicker', () => {
   it('shows the chosen day, or its prompt without one', () => {
     const { unmount } = render(<Controlled />)
@@ -113,12 +129,55 @@ describe('DatePicker', () => {
   it('keeps the time when the day changes, as datetime-local does', async () => {
     const onValueChange = vi.fn()
     render(<Controlled withTime initial="2026-03-14T09:30" onValueChange={onValueChange} />)
-    expect(screen.getByLabelText('Time')).toHaveValue('09:30')
+    expect(screen.getByRole('button', { name: `Time ${timeText(9, 30)}` })).toBeInTheDocument()
     const grid = await openCalendar()
     fireEvent.click(within(grid).getByRole('button', { name: longDay(new Date(2026, 2, 2)) }))
     expect(onValueChange).toHaveBeenLastCalledWith('2026-03-02T09:30')
-    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '17:45' } })
+    await waitFor(() => expect(screen.queryByRole('grid')).not.toBeInTheDocument())
+    await openTimes()
+    typeTime('17:45')
     expect(onValueChange).toHaveBeenLastCalledWith('2026-03-02T17:45')
+  })
+
+  it('opens its times on the chosen one, takes a click, and the arrow keys walk them', async () => {
+    const onValueChange = vi.fn()
+    render(<Controlled withTime initial="2026-03-14T09:30" onValueChange={onValueChange} />)
+    let times = await openTimes()
+    expect(screen.getByRole('combobox', { name: 'Type a time' })).toHaveValue(timeText(9, 30))
+    const chosen = within(times).getByRole('option', { name: timeText(9, 30) })
+    expect(chosen).toHaveAttribute('aria-checked', 'true')
+    expect(chosen).toHaveAttribute('data-highlighted')
+    fireEvent.click(within(times).getByRole('option', { name: timeText(14, 0) }))
+    expect(onValueChange).toHaveBeenLastCalledWith('2026-03-14T14:00')
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    times = await openTimes()
+    const box = screen.getByRole('combobox', { name: 'Type a time' })
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(box).toHaveAttribute(
+      'aria-activedescendant',
+      within(times).getByRole('option', { name: timeText(14, 30) }).id,
+    )
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onValueChange).toHaveBeenLastCalledWith('2026-03-14T14:30')
+  })
+
+  it('lists half hours, a quarter-hour step by quarter hours, and a chosen time off them', async () => {
+    const { unmount } = render(<Controlled withTime initial="2026-03-14T23:59" />)
+    let times = await openTimes()
+    expect(within(times).getAllByRole('option')).toHaveLength(49)
+    expect(within(times).getByRole('option', { name: timeText(23, 59) })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    unmount()
+    render(<Controlled withTime timeStep={900} initial="2026-03-14T09:30" />)
+    times = await openTimes()
+    expect(within(times).getAllByRole('option')).toHaveLength(96)
+    // A typed time off the step is refused, as a time input's step refuses it.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Type a time' }), {
+      target: { value: '9:10' },
+    })
+    expect(screen.getByText('Not a time that can be chosen')).toBeInTheDocument()
   })
 
   it('offers no day outside min and max, and bounds the time on their days', async () => {
@@ -130,8 +189,22 @@ describe('DatePicker', () => {
         max="2026-03-20T18:00"
       />,
     )
-    expect(screen.getByLabelText('Time')).toHaveAttribute('min', '08:00')
-    expect(screen.getByLabelText('Time')).not.toHaveAttribute('max')
+    const times = await openTimes()
+    expect(within(times).getByRole('option', { name: timeText(7, 30) })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(within(times).getByRole('option', { name: timeText(8, 0) })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+    expect(within(times).getByRole('option', { name: timeText(23, 30) })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+    const box = screen.getByRole('combobox', { name: 'Type a time' })
+    fireEvent.change(box, { target: { value: '7:00' } })
+    expect(box).toHaveAccessibleDescription('Not a time that can be chosen')
+    fireEvent.keyDown(box, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
     const grid = await openCalendar()
     expect(
       within(grid).getByRole('button', { name: longDay(new Date(2026, 2, 13)) }),
@@ -166,7 +239,9 @@ describe('DatePicker', () => {
   it('takes a time before any day on the day it opens on', async () => {
     const onValueChange = vi.fn()
     render(<Controlled withTime max="2001-03-14T18:00" onValueChange={onValueChange} />)
-    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '10:00' } })
+    expect(screen.getByRole('button', { name: 'Time' })).toBeInTheDocument()
+    await openTimes()
+    typeTime('10:00')
     expect(onValueChange).toHaveBeenLastCalledWith('2001-03-14T10:00')
   })
 
@@ -195,6 +270,15 @@ describe('DatePicker', () => {
     expect(screen.getByRole('textbox', { name: 'Type a date' })).toHaveValue('14.03.2025')
     // Weeks start on Monday there, where the browser reports it.
     expect(grid.querySelector('thead th')).toHaveAttribute('aria-label', 'Montag')
+  })
+
+  it("writes times in the provider's locale", () => {
+    render(
+      <UIProvider locale="de-DE">
+        <Controlled withTime initial="2025-03-14T21:30" />
+      </UIProvider>,
+    )
+    expect(screen.getByRole('button', { name: 'Time 21:30' })).toBeInTheDocument()
   })
 
   it("names a standalone calendar's months and weekdays in the provider's locale too", () => {
