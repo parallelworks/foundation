@@ -1317,6 +1317,35 @@ function groupOwners(
   )
 }
 
+// A run is the same while it holds the same calls from the same messages; its key is its first
+// call's place, and nothing it draws reads the others'.
+function sameMembers(a: RunMember[], b: RunMember[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((m, i) => {
+      const other = b[i]
+      return other?.part === m.part && other.from === m.from
+    })
+  )
+}
+
+/** The items, each run keeping the members it was drawn with while it holds the same parts. */
+function keepRuns(before: RenderItem[], items: RenderItem[]): RenderItem[] {
+  const runs = new Map<number, RunMember[]>()
+  for (const item of before) {
+    if (item.kind === 'rollup') {
+      runs.set(item.members[0]?.index ?? 0, item.members)
+    }
+  }
+  return items.map((item) => {
+    if (item.kind !== 'rollup') {
+      return item
+    }
+    const kept = runs.get(item.members[0]?.index ?? 0)
+    return kept && sameMembers(kept, item.members) ? { ...item, members: kept } : item
+  })
+}
+
 function isReasoning(m: RunMember): m is RunMember & { part: ReasoningPart } {
   return m.part.kind === 'reasoning'
 }
@@ -1626,6 +1655,9 @@ function RunningCallRow({
   )
 }
 
+// Runs whose calls have been drawn, by their members.
+const drawnRuns = new WeakSet<RunMember[]>()
+
 function RollupGroup({
   members,
   message,
@@ -1644,6 +1676,11 @@ function RollupGroup({
   if (open && !opened) {
     setOpened(true)
   }
+  useEffect(() => {
+    if (opened) {
+      drawnRuns.add(members)
+    }
+  }, [opened, members])
   const live = members.filter(isRunningCall)
   const settled = members.filter((m) => !isRunningCall(m))
   const running = live.length > 0
@@ -1666,7 +1703,7 @@ function RollupGroup({
   }
   const namedClauses = [...named.values()].map((n) => n.rollup(n.count))
   const allNamed = named.size > 0 && builtin.length === 0
-  // The run and its message are new for every token of a reply streaming after it, while what
+  // The message is new for every token of a reply streaming after a run that takes it, while what
   // the sentence says only moves with the run's calls: wording it counts each kind in the
   // reader's language, for every run of a long turn.
   const said = JSON.stringify([namedClauses, builtin])
@@ -1748,6 +1785,18 @@ function RollupGroup({
     </div>
   )
 }
+
+/** A run of calls folded into one line. A reply streaming after it hands it a new message for
+ *  every token, which a folded run of finished calls doesn't draw: it shows only its line, which
+ *  words its calls. One whose calls are drawn, or still running, takes each message. */
+const FoldedRun = memo(
+  RollupGroup,
+  (before, after) =>
+    before.members === after.members &&
+    before.foldEveryRun === after.foldEveryRun &&
+    (before.message === after.message ||
+      (!drawnRuns.has(after.members) && !after.members.some(isRunningCall))),
+)
 
 /** Files a run of file calls named; a call that names none counts as its own. */
 function filesNamed(parts: ToolCallPart[]): number {
@@ -1905,6 +1954,7 @@ export default function AgentMessageParts({
   const toolRenderers = slots.toolRenderers
   const toolPresentation = slots.toolPresentation
   const lead = seam?.lead.length ?? 0
+  const drawnBefore = useRef<RenderItem[]>([])
   const parts = useMemo(
     () => (seam ? [...seam.lead.map((l) => l.part), ...own.slice(0, own.length - seam.cut)] : own),
     [own, seam],
@@ -1923,8 +1973,12 @@ export default function AgentMessageParts({
     )
     // Indexes count from the message's own first part, so its rows keep their keys as the
     // parts before them arrive.
-    return lead > 0 ? built.map((item) => moved(item, -lead, from)) : built
+    const placed = lead > 0 ? built.map((item) => moved(item, -lead, from)) : built
+    return keepRuns(drawnBefore.current, placed)
   }, [parts, message, seam, lead, toolRenderers, toolPresentation, foldEveryRun])
+  useEffect(() => {
+    drawnBefore.current = items
+  }, [items])
   const lastIndex = parts.length - lead - 1
   // A group that starts in the message before keeps the key it had before that message arrived.
   const key = (index: number) => Math.max(index, 0)
@@ -1932,7 +1986,7 @@ export default function AgentMessageParts({
     <div className="w-full" data-testid="agent-parts">
       {items.map((item) =>
         item.kind === 'rollup' ? (
-          <RollupGroup
+          <FoldedRun
             key={key(item.members[0]?.index ?? 0)}
             members={item.members}
             message={reply}
