@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.164.1](https://github.com/parallelworks/foundation/compare/ui-v0.164.0...ui-v0.164.1) (2026-12-09)
+
+
+### Performance Improvements
+
+* **ui:** a folded run of tool calls above a streaming reply is no longer drawn again for every chunk ([#911](https://github.com/parallelworks/foundation/issues/911)) ([f785caa](https://github.com/parallelworks/foundation/commit/f785caa3c082323a8bd732824d9781da36fb9868))
+* **ui:** a long session shows its last screen sooner as it opens, filling in the turns above over the next few frames ([#914](https://github.com/parallelworks/foundation/issues/914)) ([2f52be6](https://github.com/parallelworks/foundation/commit/2f52be631fc10cb3cb92ad03f0c245b6b20ae53f))
+* **ui:** find in a long transcript no longer hitches on a phone while it reads the turns out of view ([#908](https://github.com/parallelworks/foundation/issues/908)) ([aa3699a](https://github.com/parallelworks/foundation/commit/aa3699a2538314c7cefa3efcaf330ac5f2aeb8ac))
+* **ui:** streaming a code block costs a phone a fifth to a third less, and code in view is colored first when a session opens ([#912](https://github.com/parallelworks/foundation/issues/912)) ([8ade489](https://github.com/parallelworks/foundation/commit/8ade489a5793172122d90dc6d26e9236216a106d))
+* **ui:** switching back to a conversation, reopening it and stepping through Find are about a quarter faster on a phone ([#909](https://github.com/parallelworks/foundation/issues/909)) ([2f23ce6](https://github.com/parallelworks/foundation/commit/2f23ce62fc6645f5da629d546c06b354563fb5d7))
+
 ## [0.164.0](https://github.com/parallelworks/foundation/compare/ui-v0.163.0...ui-v0.164.0) (2026-12-08)
 
 
