@@ -220,10 +220,13 @@ describe('SessionView find stepping as the list draws and lets go of turns', () 
     expect(screen.queryByText('pelican 30')).not.toBeInTheDocument()
     act(() => enter(input))
     frames()
+    // The step shows its match once the turn is drawn again, before find searches again.
+    await act(() => Promise.resolve())
 
-    expect(count()).toHaveTextContent(/^3 of 3$/)
-    await waitFor(() => expect(shown()).toEqual({ text: 'pelican', turn: 'u30', inView: true }))
-    await findAgain()
+    expect(shown()).toEqual({ text: 'pelican', turn: 'u30', inView: true })
+    // The turns the step let go of are read again, and find counts every match once more.
+    await waitFor(() => expect(count()).toHaveTextContent(/^3 of 3$/))
+    frames()
     expect(shown()).toEqual({ text: 'pelican', turn: 'u30', inView: true })
   })
 

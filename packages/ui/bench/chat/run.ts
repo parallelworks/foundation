@@ -458,10 +458,12 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
       m['frames'] = []
       m['from'] = performance.now()
       m['recording'] = true
+      // A count that says more may match, for a moment after the list lets go of turns, still
+      // names the match.
       const label = () =>
         (document.querySelector('[data-testid="transcript-find-count"]')?.textContent ?? '')
           .replace(/,/g, '')
-          .match(/^(\d+) of (\d+)$/)
+          .match(/^(\d+) of (\d+)\+?$/)
       const shows = (want: number) => {
         if (Number(label()?.[1]) !== want) {
           return false
