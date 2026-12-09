@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.3](https://github.com/parallelworks/foundation/compare/ui-v0.164.2...ui-v0.164.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** a section link or scrollIntoView() no longer shifts the app frame out of reach, scrolling only the page ([#919](https://github.com/parallelworks/foundation/issues/919)) ([72aedcc](https://github.com/parallelworks/foundation/commit/72aedcc900d4f0930afa8561fb72a003174c5b64))
+
 ## [0.164.2](https://github.com/parallelworks/foundation/compare/ui-v0.164.1...ui-v0.164.2) (2026-12-09)
 
 
