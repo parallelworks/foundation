@@ -4,6 +4,9 @@
 //   node bench/chat/run.ts [--rounds 5] [--flows load,find] [--profiles phone,desktop] [--profile]
 //     [--count] [--json out.json] <name>=<built dir>...
 //
+// `--flows steps` also steps through every match of find as fast as frames allow, and counts the
+// steps that showed no match.
+//
 // Each round measures every build in turn, the first of them alternating, so a busy moment of the
 // machine slows each about alike. Every time is taken in the page (frames, event and long-task
 // timing) or from CDP (CPU profiles); Playwright's waits only decide when to stop. `--count` reads
@@ -418,6 +421,142 @@ async function find(
   }
 }
 
+// How long a step through the matches waits for its match to show before the next.
+const STEP_MS = 1000
+
+/** Opens find on `query` once every turn is read, then steps through every match as fast as frames
+ *  allow: the next Enter once a step shows its match, or after STEP_MS without. A step shows its
+ *  match once the count names it and the current match's highlight is on text the reader sees,
+ *  above the composer. From the first Enter: the steps that showed no match, each step to the next
+ *  paint and to its match showing, the frames over 50 ms and the long tasks. */
+async function steps(browser: Browser, profile: string, url: string, query: string) {
+  const { context, page } = await open(browser, profile)
+  try {
+    await page.goto(url, { waitUntil: 'load' })
+    await page.waitForFunction(() => (window as never as { __m: { drawn: number } }).__m.drawn, {
+      timeout: 120_000,
+      polling: 100,
+    })
+    await page.waitForTimeout(1500)
+    await page.evaluate(() => (window as never as { openFind: () => void }).openFind())
+    const input = page.getByRole('textbox', { name: 'Find in conversation' })
+    await input.fill(query)
+    await page.waitForFunction(
+      () =>
+        /^[\d,]+ of [\d,]+$/.test(
+          document.querySelector('[data-testid="transcript-find-count"]')?.textContent ?? '',
+        ),
+      undefined,
+      { timeout: 120_000, polling: 100 },
+    )
+    await page.waitForTimeout(500)
+    const total = await page.evaluate(() => {
+      type Step = { at: number; want: number; paint?: number; shown?: number }
+      const m = (window as never as { __m: Record<string, unknown> }).__m
+      const taken: Step[] = []
+      m['steps'] = taken
+      m['frames'] = []
+      m['from'] = performance.now()
+      m['recording'] = true
+      const label = () =>
+        (document.querySelector('[data-testid="transcript-find-count"]')?.textContent ?? '')
+          .replace(/,/g, '')
+          .match(/^(\d+) of (\d+)$/)
+      const shows = (want: number) => {
+        if (Number(label()?.[1]) !== want) {
+          return false
+        }
+        const highlight = (
+          CSS as never as { highlights: Map<string, Iterable<Range>> }
+        ).highlights.get('transcript-find-current')
+        const range = highlight ? [...highlight][0] : undefined
+        const log = document.querySelector('[role="log"]')
+        if (!range || range.collapsed || !range.startContainer.isConnected || !log) {
+          return false
+        }
+        const box = log.getBoundingClientRect()
+        const bottom =
+          log.querySelector('[data-composer-dock]')?.getBoundingClientRect().top ?? box.bottom
+        const rect = range.getBoundingClientRect()
+        return rect.height > 0 && rect.top >= box.top && rect.bottom <= bottom
+      }
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key !== 'Enter') {
+            return
+          }
+          const [, at = '0', of = '1'] = label() ?? []
+          const step: Step = { at: e.timeStamp, want: (Number(at) % Number(of)) + 1 }
+          taken.push(step)
+          const channel = new MessageChannel()
+          channel.port1.onmessage = () => {
+            step.paint = performance.now()
+          }
+          requestAnimationFrame(() => channel.port2.postMessage(0))
+          const watch = () => {
+            if (shows(step.want)) {
+              step.shown = performance.now()
+            } else if (taken.at(-1) === step) {
+              requestAnimationFrame(watch)
+            }
+          }
+          requestAnimationFrame(watch)
+        },
+        true,
+      )
+      return Number(label()?.[2] ?? 0)
+    })
+    for (let i = 0; i < total; i++) {
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(
+        (wait) => {
+          const all = (window as never as { __m: { steps: { at: number; shown?: number }[] } }).__m
+            .steps
+          const step = all.at(-1)
+          return !!step && (step.shown !== undefined || performance.now() - step.at > wait)
+        },
+        STEP_MS,
+        { polling: 'raf', timeout: STEP_MS + 5000 },
+      )
+    }
+    const taken = await page.evaluate(() => {
+      const m = (window as never as { __m: Record<string, unknown> }).__m
+      m['recording'] = false
+      const frames = m['frames'] as number[]
+      const from = m['from'] as number
+      const gaps = frames.slice(1).map((t, i) => t - (frames[i] as number))
+      const longtasks = (m['longtasks'] as { s: number; d: number }[]).filter((t) => t.s >= from)
+      const all = m['steps'] as { at: number; paint?: number; shown?: number }[]
+      return {
+        steps: all.length,
+        unpainted: all.filter((s) => s.shown === undefined).length,
+        paint: all.map((s) => (s.paint ?? Number.NaN) - s.at),
+        shown: all.map((s) => (s.shown ?? Number.NaN) - s.at),
+        over50: gaps.filter((g) => g > 50).length,
+        longTasks: longtasks.length,
+        longTaskMs: longtasks.reduce((sum, t) => sum + t.d, 0),
+      }
+    })
+    console.error(
+      `  ${profile} steps ${query}: ${taken.unpainted} of ${taken.steps} showed no match`,
+    )
+    return {
+      steps: taken.steps,
+      unpainted: taken.unpainted,
+      paintMedian: median(taken.paint),
+      paintMax: Math.max(...taken.paint.filter((v) => !Number.isNaN(v))),
+      shownMedian: median(taken.shown),
+      shownMax: Math.max(...taken.shown.filter((v) => !Number.isNaN(v))),
+      over50: taken.over50,
+      longTasks: taken.longTasks,
+      longTaskMs: taken.longTaskMs,
+    } satisfies Sample
+  } finally {
+    await context.close()
+  }
+}
+
 function median(values: number[]): number {
   const sorted = values.filter((v) => !Number.isNaN(v)).sort((a, b) => a - b)
   if (sorted.length === 0) {
@@ -499,6 +638,9 @@ for (let round = 0; round < rounds; round++) {
             await find(browser, profile, url, f.query, f.key, values.profile ?? false),
           )
         }
+      }
+      if (flows.includes('steps')) {
+        keep('steps', profile, name, await steps(browser, profile, url, 'cursor'))
       }
     }
   }
