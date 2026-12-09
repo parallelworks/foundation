@@ -312,6 +312,75 @@ describe('Markdown tildes', () => {
   })
 })
 
+describe('Markdown math as models write it', () => {
+  const annotations = (container: HTMLElement) =>
+    [...container.querySelectorAll('.katex-mathml annotation')].map((a) => a.textContent)
+
+  it('typesets \\( \\), \\[ \\] and single-dollar math', async () => {
+    const { container } = render(
+      <Markdown>
+        {[
+          String.raw`Inline \(a^2+b^2=c^2\) and $e^{i\pi}+1=0$.`,
+          '',
+          String.raw`\[`,
+          String.raw`\begin{aligned} x &= 1 \\ y &= 2 \end{aligned}`,
+          String.raw`\]`,
+        ].join('\n')}
+      </Markdown>,
+    )
+    await waitFor(() => expect(container.querySelector('.katex-display')).not.toBeNull())
+    expect(annotations(container)).toEqual([
+      'a^2+b^2=c^2',
+      String.raw`e^{i\pi}+1=0`,
+      String.raw`\begin{aligned} x &= 1 \\ y &= 2 \end{aligned}`,
+    ])
+    expect(container.querySelectorAll('.katex-display')).toHaveLength(1)
+  })
+
+  it('leaves prices, shell variables and code as written', async () => {
+    const { container } = render(
+      <Markdown>
+        {[
+          'A coffee costs $5 and a sandwich $10; see $HOME/$USER and $(date).',
+          '',
+          'Code `\\(x\\)` and `$y$`.',
+          '',
+          '```python',
+          'print("\\(x\\) costs $5", r"$y$")',
+          '```',
+        ].join('\n')}
+      </Markdown>,
+    )
+    await waitFor(() => expect(container.querySelector('[data-code-block]')).not.toBeNull())
+    expect(container.querySelector('.katex')).toBeNull()
+    expect(container).toHaveTextContent(
+      'A coffee costs $5 and a sandwich $10; see $HOME/$USER and $(date).',
+    )
+    expect([...container.querySelectorAll('code')].map((c) => c.textContent)).toEqual(
+      expect.arrayContaining(['\\(x\\)', '$y$']),
+    )
+    expect(container.querySelector('[data-code-block]')).toHaveTextContent(
+      'print("\\(x\\) costs $5", r"$y$")',
+    )
+  })
+
+  it('shows a formula KaTeX cannot read as its source', async () => {
+    const { container } = render(<Markdown>{String.raw`Broken: \(\frac{1}{\) here.`}</Markdown>)
+    await waitFor(() => expect(container.querySelector('.katex-error')).not.toBeNull())
+    expect(container.querySelector('.katex-error')).toHaveTextContent(String.raw`\frac{1}{`)
+  })
+
+  it('typesets a formula as it arrives', async () => {
+    const { container, rerender } = render(
+      <Markdown isStreaming>{String.raw`The area is \(\pi r`}</Markdown>,
+    )
+    await screen.findByText(/The area is/)
+    expect(container.querySelector('.katex')).toBeNull()
+    rerender(<Markdown isStreaming>{String.raw`The area is \(\pi r^2\) for a circle.`}</Markdown>)
+    await waitFor(() => expect(annotations(container)).toEqual([String.raw`\pi r^2`]))
+  })
+})
+
 describe('withoutUnfinishedTable', () => {
   it('holds back a table until its delimiter row arrives', () => {
     expect(withoutUnfinishedTable('Spend:\n\n| Allocation | Spen')).toBe('Spend:\n')

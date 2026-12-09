@@ -68,6 +68,25 @@ const MATH = [
   '$$',
 ].join('\n')
 
+// Math as models write it: \( \) and \[ \], and single dollars shaped like
+// math. Prices, shell variables and code keep their dollars.
+const MODEL_MATH = [
+  String.raw`The roots of \(ax^2 + bx + c = 0\) come from completing the square, and $e^{i\pi} + 1 = 0$ follows from Euler's formula.`,
+  '',
+  String.raw`\[`,
+  String.raw`\begin{aligned}`,
+  String.raw`ax^2 + bx + c &= 0 \\`,
+  String.raw`x &= \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}`,
+  String.raw`\end{aligned}`,
+  String.raw`\]`,
+  '',
+  'A coffee costs $5 and a sandwich $10. Run `echo $HOME $(date)`:',
+  '',
+  '```bash',
+  'echo "$PATH"',
+  '```',
+].join('\n')
+
 const render = (args: MarkdownArgs) => (
   <div className="max-w-2xl p-6">
     <Markdown isStreaming={args.isStreaming}>{args.children}</Markdown>
@@ -82,6 +101,13 @@ const playMath: StoryObj<MarkdownArgs>['play'] = async ({ canvasElement }) => {
   const mathml = canvasElement.querySelector('.katex-mathml')
   await waitFor(() => expect(mathml && getComputedStyle(mathml).position).toBe('absolute'))
   await expect(canvas.getByText(/costs \$5 an hour/)).toBeVisible()
+}
+
+const playModelMath: StoryObj<MarkdownArgs>['play'] = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  await waitFor(() => expect(canvasElement.querySelector('.katex-display')).not.toBeNull())
+  await expect(canvasElement.querySelectorAll('.katex')).toHaveLength(3)
+  await expect(canvas.getByText(/costs \$5 and a sandwich \$10/)).toBeVisible()
 }
 
 export const Report: StoryObj<typeof Markdown> = {
@@ -217,4 +243,22 @@ export const MathDark: StoryObj<MarkdownArgs> = {
   globals: { mode: 'dark' },
   render,
   play: playMath,
+}
+
+/** Math in the delimiters models write, \( \), \[ \] and single dollars, with prices left as text. */
+export const ModelMathLight: StoryObj<MarkdownArgs> = {
+  name: 'Model math (light)',
+  args: { children: MODEL_MATH, isStreaming: false },
+  globals: { mode: 'light' },
+  render,
+  play: playModelMath,
+}
+
+/** The same in dark mode. */
+export const ModelMathDark: StoryObj<MarkdownArgs> = {
+  name: 'Model math (dark)',
+  args: { children: MODEL_MATH, isStreaming: false },
+  globals: { mode: 'dark' },
+  render,
+  play: playModelMath,
 }

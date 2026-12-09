@@ -34,6 +34,7 @@ import { ExternalLink } from './ExternalLink'
 import { rehypeHttpsImagesOnly } from './httpsImages'
 import type { MarkdownProps } from './Markdown'
 import { rehypeCodeBreaks } from './markdownCodeBreaks'
+import { normalizeMath } from './mathDelimiters'
 import { readIsDark } from './useCssIsDark'
 
 const basePlugins: PluginConfig = {
@@ -263,6 +264,7 @@ export default function MarkdownImpl({
     () => ({ code: MarkdownCode, a: MarkdownLink, ...components }),
     [components],
   )
+  const text = useMemo(() => normalizeMath(children || ''), [children])
   return (
     <CodeContext value={codeConfig}>
       <div
@@ -283,7 +285,7 @@ export default function MarkdownImpl({
           shikiTheme={CODE_THEMES}
           components={renderers}
         >
-          {(isStreaming ? withoutUnfinishedTable(children || '') : children) || ''}
+          {isStreaming ? withoutUnfinishedTable(text) : text}
         </Streamdown>
       </div>
     </CodeContext>
