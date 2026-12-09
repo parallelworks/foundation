@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, configure, render, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, render, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { unified } from 'unified'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -59,7 +59,7 @@ function holdKatex() {
 }
 
 // Long enough for a load started as the markdown drew to have reached KaTeX's chunk.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 const typeset = (container: HTMLElement) => container.querySelectorAll('.katex')
 
 /** The markup once its code is colored, but for React's ids, which differ from mount to mount. */
