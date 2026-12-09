@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.5](https://github.com/parallelworks/foundation/compare/ui-v0.164.4...ui-v0.164.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** find shows a match far along a line of a wide code block, diff or table ([#924](https://github.com/parallelworks/foundation/issues/924)) ([8789d83](https://github.com/parallelworks/foundation/commit/8789d838b06aaa6ed472400dfd02fe4c174cb099))
+
 ## [0.164.4](https://github.com/parallelworks/foundation/compare/ui-v0.164.3...ui-v0.164.4) (2026-12-09)
 
 
