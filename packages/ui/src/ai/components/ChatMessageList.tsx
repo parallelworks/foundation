@@ -1,4 +1,5 @@
 import {
+  Component,
   type ComponentProps,
   memo,
   type ReactNode,
@@ -256,6 +257,32 @@ function SearchReader({
   )
 }
 
+interface KeepPlaceProps {
+  start: number
+  end: number
+  loadingRow: boolean
+  keep: () => void
+}
+
+/** Notes the place to keep as the window moves just before React changes the rows, not when the
+ *  list asked for the move: a find step can scroll the list in between, and a place noted before
+ *  it would scroll it back. A class, as no hook runs before a commit changes the page. */
+class KeepPlace extends Component<KeepPlaceProps> {
+  override getSnapshotBeforeUpdate(prev: KeepPlaceProps) {
+    const { start, end, loadingRow, keep } = this.props
+    if (prev.start !== start || prev.end !== end || prev.loadingRow !== loadingRow) {
+      keep()
+    }
+    return null
+  }
+
+  override componentDidUpdate() {}
+
+  override render() {
+    return null
+  }
+}
+
 const jumpClasses =
   'chat-composer chat-jump rounded-full px-3 py-1.5 text-xs font-medium theme-text transition-colors'
 
@@ -359,7 +386,7 @@ export interface ChatMessageListHandle {
   /** Returns to the newest content and follows it again. */
   jumpToLatest: () => void
   /** Draws the turn a message is in and brings the message into view;
-   *  resolves once it is drawn. */
+   *  resolves once it is drawn. One drawn already stays drawn. */
   reveal: (messageId: string) => Promise<void>
 }
 
@@ -769,10 +796,8 @@ export default function ChatMessageList({
     if (isNearBottomRef.current) {
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
-      // What handleScroll let go of keeps the place followed to, not the one before it.
-      keepPlace()
     }
-  }, [handleScroll, keepPlace])
+  }, [handleScroll])
 
   // Assigned, not animated: smooth scroll is throttled to nothing in a hidden tab.
   const jumpToLatest = useCallback(() => {
@@ -801,7 +826,20 @@ export default function ChatMessageList({
         glideRef.current?.abort()
         const { messages: all, indexOf: at, start: first, end: last } = windowRef.current
         const i = at.get(id)
-        if (i === undefined || (i >= first && i < last)) {
+        if (i === undefined) {
+          resolve()
+          return
+        }
+        if (i >= first && i < last) {
+          // Drawn, it stays drawn through a move the list asked for from where the view was
+          // before, which would let go of it once drawn.
+          if (movingRef.current) {
+            const top = turnStart(all, i)
+            const bottom = turnEnd(all, i)
+            const lastId = bottom >= all.length ? null : (all[bottom - 1]?.id ?? null)
+            setFrom((f) => (f !== null && (at.get(f) ?? -1) > top ? (all[top]?.id ?? null) : f))
+            setTo((t) => (t !== null && (at.get(t) ?? all.length) < bottom - 1 ? lastId : t))
+          }
           resolve()
           return
         }
@@ -1236,6 +1274,7 @@ export default function ChatMessageList({
               <Loader decorative size={16} color="var(--theme-muted-text-color)" />
             </div>
           )}
+          <KeepPlace start={start} end={end} loadingRow={loadingRow} keep={keepPlace} />
           <ReaderHoldContext value={releaseReaderHold}>
             <RowMemoryContext value={memory}>
               <MessageRows

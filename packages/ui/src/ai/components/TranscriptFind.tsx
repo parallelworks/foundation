@@ -398,8 +398,12 @@ export function useTranscriptFind(
       const ticket = ++landing.current
       const hit = base.hits[target]
       settle({ ...base, current: target })
-      if (hit && !hit.range && hit.id !== null && sourceRef.current) {
-        await sourceRef.current.reveal(hit.id)
+      // A row the list let go of since find last searched took its matches' ranges with it.
+      const drawn = !!hit?.range && !hit.range.collapsed
+      // Drawn, the row is kept through a move the list asked for before this step and has yet to draw.
+      const revealed = hit && hit.id !== null ? sourceRef.current?.reveal(hit.id) : undefined
+      if (hit && !drawn && (revealed || hit.range)) {
+        await revealed
         if (ticket !== landing.current) {
           return
         }
