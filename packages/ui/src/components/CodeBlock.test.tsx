@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { code as highlighter } from '@streamdown/code'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { observeResizes } from '../test/resize'
 import { CodeBlock } from './CodeBlock'
+import { CodeTokenizer } from './codeHighlight'
 import Markdown from './Markdown'
 import { UIProvider } from './Provider'
 
@@ -118,26 +119,68 @@ describe('CodeBlock', () => {
     expect(container.firstElementChild).toHaveClass('h-full')
   })
 
-  it('shows the last lines that arrive as its code ends, unless the reader scrolled up', () => {
-    // 20px a line, in a body 200px tall.
-    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
-      return this.querySelectorAll('code > span').length * 20
+  describe('following the end of code that streams in', () => {
+    // jsdom lays nothing out: each body is 200px tall, its code 20px a line.
+    let laidOut: () => void = () => {}
+    let layoutReads = 0
+    beforeEach(() => {
+      laidOut = observeResizes()
+      layoutReads = 0
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (
+        this: Element,
+      ) {
+        layoutReads++
+        return this.querySelectorAll('code > span').length * 20
+      })
+      vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
     })
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(200)
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
     const code = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n')
-    const { container, rerender } = render(<CodeBlock code={code(30)} streaming />)
-    const body = container.querySelector('[dir="ltr"]') as HTMLElement
-    expect(body.scrollTop).toBe(600)
-    rerender(<CodeBlock code={code(40)} />)
-    expect(body.scrollTop).toBe(800)
+    const body = (container: HTMLElement) => container.querySelector('[dir="ltr"]') as HTMLElement
 
-    const read = render(<CodeBlock code={code(30)} streaming />)
-    const reading = read.container.querySelector('[dir="ltr"]') as HTMLElement
-    reading.scrollTop = 100
-    fireEvent.scroll(reading)
-    read.rerender(<CodeBlock code={code(40)} />)
-    expect(reading.scrollTop).toBe(100)
-    vi.restoreAllMocks()
+    it('shows the last lines that arrive as its code ends, unless the reader scrolled up', () => {
+      const { container, rerender } = render(<CodeBlock code={code(30)} streaming />)
+      laidOut()
+      expect(body(container).scrollTop).toBe(600)
+      rerender(<CodeBlock code={code(40)} />)
+      laidOut()
+      expect(body(container).scrollTop).toBe(800)
+
+      const read = render(<CodeBlock code={code(30)} streaming />)
+      laidOut()
+      const reading = body(read.container)
+      reading.scrollTop = 100
+      read.rerender(<CodeBlock code={code(40)} />)
+      laidOut()
+      expect(reading.scrollTop).toBe(100)
+    })
+
+    it('reads no layout as it draws a chunk, and follows the end once the browser has laid it out', () => {
+      const { container, rerender } = render(<CodeBlock code={code(30)} streaming />)
+      laidOut()
+      layoutReads = 0
+      rerender(<CodeBlock code={`${code(31)} and more`} streaming />)
+      expect(layoutReads).toBe(0)
+      expect(body(container).scrollTop).toBe(600)
+      laidOut()
+      expect(body(container).scrollTop).toBe(620)
+    })
+
+    it('stops following once the frame that drew the end of the code has passed', async () => {
+      const { container, rerender } = render(<CodeBlock code={code(30)} streaming />)
+      laidOut()
+      rerender(<CodeBlock code={code(40)} />)
+      laidOut()
+      expect(body(container).scrollTop).toBe(800)
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      // Its size changes again, as a narrower window wraps its lines: the reader's place holds.
+      vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1200)
+      laidOut()
+      expect(body(container).scrollTop).toBe(800)
+    })
   })
 
   it('breaks long lines only with wrap', () => {
@@ -172,7 +215,7 @@ describe('CodeBlock highlighting', () => {
   })
 
   it('never highlights a block let go of as soon as it is drawn, as a search reads one', async () => {
-    const highlight = vi.spyOn(highlighter, 'highlight')
+    const tokenize = vi.spyOn(CodeTokenizer.prototype, 'tokenize')
     const read = vi.fn()
     const { container } = render(
       <>
@@ -183,19 +226,19 @@ describe('CodeBlock highlighting', () => {
     expect(read).toHaveBeenCalledWith(expect.stringContaining('read: once'))
     // Once the block that stays is colored, the one let go of would have been too.
     await waitFor(() => expect(isColored(container)).toBe(true))
-    expect(highlight.mock.calls.map(([options]) => options.code)).toEqual(['kept: here'])
+    expect(tokenize.mock.calls.map(([source]) => source)).toEqual(['kept: here'])
   })
 
-  it('colors a streaming block as it grows, keeping the lines it already colored', async () => {
+  it('colors each line of a streaming block in the commit that draws it, keeping those it colored', async () => {
     const { container, rerender } = render(
       <CodeBlock code={'a: 1\nb: 2'} language="yaml" streaming />,
     )
     await waitFor(() => expect(isColored(lines(container)[1])).toBe(true))
+    const first = lines(container)[0]?.innerHTML
     rerender(<CodeBlock code={'a: 1\nb: 2\nc: 3'} language="yaml" streaming />)
-    expect(isColored(lines(container)[0])).toBe(true)
+    expect(lines(container)[0]?.innerHTML).toBe(first)
     expect(lines(container)[2]?.textContent).toBe('c: 3')
-    expect(isColored(lines(container)[2])).toBe(false)
-    await waitFor(() => expect(isColored(lines(container)[2])).toBe(true))
+    expect(isColored(lines(container)[2])).toBe(true)
   })
 
   it('draws a comment in italics, as the code theme sets it, and the code around it upright', async () => {
@@ -209,16 +252,15 @@ describe('CodeBlock highlighting', () => {
     expect(token('const')?.style.fontStyle).toBe('')
   })
 
-  it('colors a block drawn again from the highlighting it already did', async () => {
+  it('colors a block drawn again from the highlighting it already did, as it draws it', async () => {
     const code = 'cached: true\n'
     const first = render(<CodeBlock code={code} language="yaml" />)
     await waitFor(() => expect(isColored(first.container)).toBe(true))
     first.unmount()
-    const highlight = vi.spyOn(highlighter, 'highlight')
+    const tokenize = vi.spyOn(CodeTokenizer.prototype, 'tokenize')
     const { container } = render(<CodeBlock code={code} language="yaml" />)
-    await waitFor(() => expect(isColored(container)).toBe(true))
-    expect(highlight).toHaveBeenCalledOnce()
-    expect(highlight.mock.results[0]?.value).not.toBeNull()
+    expect(isColored(container)).toBe(true)
+    expect(tokenize).not.toHaveBeenCalled()
   })
 })
 
