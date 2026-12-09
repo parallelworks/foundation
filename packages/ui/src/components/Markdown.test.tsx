@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { observeResizes } from '../test/resize'
 import Markdown from './Markdown'
 import { withoutUnfinishedTable } from './MarkdownImpl'
 
@@ -168,6 +169,7 @@ describe('Markdown as a reply finishes', () => {
   })
 
   it('keeps a block that followed its end at its end as the reply finishes', async () => {
+    const laidOut = observeResizes()
     // 20px a line, in a body 200px tall.
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
       return this.querySelectorAll('code > span').length * 20
@@ -179,13 +181,18 @@ describe('Markdown as a reply finishes', () => {
     await waitFor(() => expect(block(container)).not.toBeNull())
     const before = block(container)
     const body = () => block(container)?.querySelector<HTMLElement>('[dir="ltr"]')
-    await waitFor(() => expect(body()?.scrollTop).toBe(600))
+    // The block follows its end once the browser has laid it out.
+    laidOut()
+    expect(body()?.scrollTop).toBe(600)
     rerender(<Markdown isStreaming>{REPLY}</Markdown>)
+    laidOut()
     expect(body()?.scrollTop).toBe(800)
     rerender(<Markdown isStreaming={false}>{REPLY}</Markdown>)
+    laidOut()
     expect(block(container)).toBe(before)
     expect(body()?.scrollTop).toBe(800)
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it('streams text that started out finished as a reply streams, its syntax closed', async () => {
