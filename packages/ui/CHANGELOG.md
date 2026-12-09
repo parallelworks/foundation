@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.4](https://github.com/parallelworks/foundation/compare/ui-v0.164.3...ui-v0.164.4) (2026-12-09)
+
+
+### Performance Improvements
+
+* **ui:** Markdown without math no longer downloads the math typesetter, 68 KB less per page ([#922](https://github.com/parallelworks/foundation/issues/922)) ([c471453](https://github.com/parallelworks/foundation/commit/c471453399656236b4e2f33a265bf9c5a54b20c2))
+
 ## [0.164.3](https://github.com/parallelworks/foundation/compare/ui-v0.164.2...ui-v0.164.3) (2026-12-09)
 
 
