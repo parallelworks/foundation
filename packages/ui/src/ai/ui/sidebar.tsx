@@ -35,20 +35,32 @@ export const SIDEBAR_DEFAULT_WIDTH_PX = 256
 // would not read as a highlight on it: the accent for the open row, so the
 // conversation on screen is marked in the chat's own color, and the ink for
 // a passing pointer.
-const HIGHLIGHT_SELECTED = 'bg-[color-mix(in_oklab,var(--theme-accent)_12%,transparent)]'
-const HIGHLIGHT_HOVER = 'hover:bg-[color-mix(in_oklab,var(--theme-app)_5%,transparent)]'
+const COLUMN_TINTS =
+  'before:bg-[color-mix(in_oklab,var(--theme-app)_5%,transparent)] after:bg-[color-mix(in_oklab,var(--theme-accent)_12%,transparent)]'
 
 // In the app's navigation a row is one of its items: the open one takes the
 // navigation's fill for the current page, and a passing pointer its hover.
-const FRAME_SELECTED = 'bg-(--pw-frame-active-bg)'
-const FRAME_HOVER = 'hover:bg-(--pw-frame-hover)'
-const FRAME_MENU_OPEN = 'bg-(--pw-frame-hover)'
+const FRAME_TINTS = 'before:bg-(--pw-frame-hover) after:bg-(--pw-frame-active-bg)'
+
+// Each tint is a layer under the item's content that fades by its opacity alone: a passing
+// pointer's or an open menu's, and the open item's over it. Fading the item's own background
+// let Chrome, as the fade ended, draw the background from before it for a frame, so a click
+// flashed the highlight back onto the row that had been open.
+const HIGHLIGHT_LAYERS =
+  'relative isolate before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:opacity-0 before:transition-opacity before:duration-150 after:pointer-events-none after:absolute after:inset-0 after:-z-1 after:rounded-[inherit] after:opacity-0 after:transition-opacity after:duration-150'
+const SHOW_OPEN = 'after:opacity-100'
+const SHOW_HOVER = 'before:opacity-100'
+const SHOW_ON_HOVER = 'hover:before:opacity-100'
 
 function highlight(inFrame: boolean, selected: boolean, menuOpen: boolean): string {
   if (inFrame) {
-    return selected ? FRAME_SELECTED : menuOpen ? FRAME_MENU_OPEN : FRAME_HOVER
+    return cx(
+      HIGHLIGHT_LAYERS,
+      FRAME_TINTS,
+      selected ? SHOW_OPEN : menuOpen ? SHOW_HOVER : SHOW_ON_HOVER,
+    )
   }
-  return selected || menuOpen ? HIGHLIGHT_SELECTED : HIGHLIGHT_HOVER
+  return cx(HIGHLIGHT_LAYERS, COLUMN_TINTS, selected || menuOpen ? SHOW_OPEN : SHOW_ON_HOVER)
 }
 
 // A row's menu button sits over the time rather than holding room of its own
@@ -372,7 +384,7 @@ export function SidebarRow({
       data-menu-open={active || undefined}
       data-selected={selected || undefined}
       className={cx(
-        'group/sidebar-row group relative flex items-center justify-between rounded-lg px-2 py-[3px] transition-colors duration-150 pointer-coarse:pr-9',
+        'group/sidebar-row group flex items-center justify-between rounded-lg px-2 py-[3px] pointer-coarse:pr-9',
         ROW_FOCUS_RING,
         highlight(inFrame, selected, active),
         className,
@@ -415,7 +427,7 @@ export function SidebarRailItem({
     'aria-label': label,
     'aria-current': selected ? ('page' as const) : undefined,
     className: cx(
-      'flex items-center justify-center transition-colors',
+      'flex items-center justify-center',
       // The navigation's rail items are the rail's width and 40px tall.
       inFrame ? 'h-10 w-full rounded-lg' : 'h-7 w-7 rounded-md',
       highlight(inFrame, selected, false),
