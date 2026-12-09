@@ -96,7 +96,8 @@ const componentsKey = (components: Components) =>
 type Processor = ReturnType<typeof createProcessor>
 
 // The renderer's own pipeline. It escapes raw HTML only when rehype-raw is
-// missing from the plugins, and here it never is.
+// missing from the plugins, and filters elements and URLs only when given
+// filters; Markdown always passes rehype-raw and never a filter.
 function createProcessor(remark: PluggableList, rehype: PluggableList) {
   return unified()
     .use(remarkParse)
