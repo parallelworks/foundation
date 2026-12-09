@@ -4,5 +4,5 @@
   "packages/problem": "0.7.0",
   "packages/i18n": "0.3.2",
   "packages/lint": "0.4.0",
-  "packages/ui": "0.164.3"
+  "packages/ui": "0.164.4"
 }
