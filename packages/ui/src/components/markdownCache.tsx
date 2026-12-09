@@ -4,7 +4,8 @@ import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import type { BlockProps, Components } from 'streamdown'
-import { type PluggableList, unified } from 'unified'
+import { type Pluggable, type PluggableList, unified } from 'unified'
+import { loadedKatex, selectsMath, useKatex, withMathSyntax } from './markdownMath'
 
 // Finished markdown parses to the same elements every time, yet the renderer
 // parses it again whenever it mounts, so reopening a conversation, switching
@@ -108,33 +109,70 @@ function createProcessor(remark: PluggableList, rehype: PluggableList) {
 
 const processors = new Recent<Processor>(8, () => 1)
 
-// The text the cache holds, whose elements take about 50 bytes a character:
-// about 10 MB for the replies of several sessions, or one long document.
-const TEXT_LIMIT = 200_000
-
-const drawn = new Recent<{ options: string; elements: ReactNode }>(
-  TEXT_LIMIT,
-  (text) => text.length,
-)
-
-function draw(
-  text: string,
-  remark: PluggableList,
-  rehype: PluggableList,
-  components: Components,
-): ReactNode {
+/** The renderer's pipeline for these plugins, built once. */
+export function processorFor(remark: PluggableList, rehype: PluggableList): Processor {
   const plugins = `${listKey(remark)}|${listKey(rehype)}`
-  const options = `${plugins}|${componentsKey(components)}`
-  const cached = drawn.get(text)
-  if (cached?.options === options) {
-    return cached.elements
-  }
   let processor = processors.get(plugins)
   if (!processor) {
     processor = createProcessor(remark, rehype)
     processors.set(plugins, processor)
   }
-  const tree = processor.runSync(processor.parse(text), text)
+  return processor
+}
+
+const createTypesetter = (plugin: Pluggable) => unified().use([plugin])
+
+let typesetter: { plugin: Pluggable; processor: ReturnType<typeof createTypesetter> } | undefined
+
+// KaTeX's plugin on its own, to run after the rest of the pipeline as the
+// last plugin of it would.
+function typesetterFor(plugin: Pluggable) {
+  if (typesetter?.plugin !== plugin) {
+    typesetter = { plugin, processor: createTypesetter(plugin) }
+  }
+  return typesetter.processor
+}
+
+// The text the cache holds, whose elements take about 50 bytes a character:
+// about 10 MB for the replies of several sessions, or one long document.
+const TEXT_LIMIT = 200_000
+
+/** Elements drawn, and whether they hold math left as text while KaTeX loads. */
+interface Drawn {
+  options: string
+  elements: ReactNode
+  plain: boolean
+}
+
+const drawn = new Recent<Drawn>(TEXT_LIMIT, (text) => text.length)
+
+// Text is parsed with the math plugin's syntax, as it is drawn once KaTeX has
+// loaded, so text without math draws, and is kept, the same either way. Text
+// with math is drawn plain until then, and drawn again once it has.
+function draw(
+  text: string,
+  remark: PluggableList,
+  rehype: PluggableList,
+  components: Components,
+): Drawn {
+  const options = `${listKey(remark)}|${listKey(rehype)}|${componentsKey(components)}`
+  const katex = loadedKatex()
+  const cached = drawn.get(text)
+  if (cached?.options === options && !(cached.plain && katex)) {
+    return cached
+  }
+  const processor = processorFor(withMathSyntax(remark), rehype)
+  let tree = processor.runSync(processor.parse(text), text)
+  let plain = false
+  if (selectsMath(tree)) {
+    if (katex) {
+      typesetterFor(katex).runSync(tree, text)
+    } else {
+      const without = processorFor(remark, rehype)
+      tree = without.runSync(without.parse(text), text)
+      plain = true
+    }
+  }
   const elements = toJsxRuntime(tree as Parameters<typeof toJsxRuntime>[0], {
     Fragment,
     components,
@@ -144,8 +182,9 @@ function draw(
     passKeys: true,
     passNode: true,
   })
-  drawn.set(text, { options, elements })
-  return elements
+  const entry = { options, elements, plain }
+  drawn.set(text, entry)
+  return entry
 }
 
 const NO_PLUGINS: PluggableList = []
@@ -158,10 +197,12 @@ export const CachedBlock = memo(function CachedBlock({
   remarkPlugins,
   rehypePlugins,
 }: BlockProps) {
-  return draw(
+  const { elements, plain } = draw(
     content,
     remarkPlugins ?? NO_PLUGINS,
     rehypePlugins ?? NO_PLUGINS,
     components ?? NO_COMPONENTS,
   )
+  useKatex(plain)
+  return elements
 })

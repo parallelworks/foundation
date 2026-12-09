@@ -1,23 +1,18 @@
 import { code } from '@streamdown/code'
-import { math } from '@streamdown/math'
-// KaTeX writes each formula twice, as MathML for assistive technology and as
-// HTML for the eye, and only its stylesheet hides the MathML copy and lays
-// out the HTML one. Importing it beside the renderer brings it into the same
-// lazy chunk, so a host gets it without importing it and pays for it only
-// once markdown renders. The build keeps this a bare import of the katex
-// package, so the host's bundler resolves the fonts relative to that sheet.
-import 'katex/dist/katex.min.css'
 import {
   type AnchorHTMLAttributes,
   type ComponentType,
   createContext,
   type HTMLAttributes,
+  memo,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from 'react'
 import {
+  Block,
+  type BlockProps,
   type ControlsConfig,
   defaultComponents,
   defaultRehypePlugins,
@@ -27,20 +22,28 @@ import {
   Streamdown,
   useIsCodeFenceIncomplete,
 } from 'streamdown'
+import type { PluggableList } from 'unified'
 import { cx } from '../cx'
 import { CodeBlock } from './CodeBlock'
 import { CODE_THEMES } from './codeTheme'
 import { ExternalLink } from './ExternalLink'
 import { rehypeHttpsImagesOnly } from './httpsImages'
 import type { MarkdownProps } from './Markdown'
-import { CachedBlock, wholeDocument } from './markdownCache'
+import { CachedBlock, processorFor, wholeDocument } from './markdownCache'
 import { rehypeCodeBreaks } from './markdownCodeBreaks'
+import {
+  hasMath,
+  loadedKatex,
+  mightHaveMath,
+  useKatex,
+  withKatex,
+  withMathSyntax,
+} from './markdownMath'
 import { readIsDark } from './useCssIsDark'
 
-const basePlugins: PluginConfig = {
-  code,
-  math: math as NonNullable<PluginConfig['math']>,
-}
+// Math is no plugin here: each block takes it on its own, once KaTeX has
+// loaded (see markdownMath).
+const basePlugins: PluginConfig = { code }
 
 // @streamdown/mermaid statically imports mermaid (megabytes), so it loads on
 // demand, only once some markdown holds a mermaid fence, and the plugin set
@@ -67,16 +70,16 @@ function loadMermaid(): Promise<void> {
 
 // Passing rehypePlugins replaces Streamdown's list rather than extending it,
 // so its own plugins go first.
-const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeCodeBreaks]
+export const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeCodeBreaks]
 
 // A lone `~` is how prose says "about" ("~$3/day"); GFM's default reads a pair
 // of them as strikethrough and crosses out whatever lies between. `~~x~~` still
 // strikes.
-const remarkPlugins = Object.entries(defaultRemarkPlugins).map(([name, plugin]) =>
+export const remarkPlugins = Object.entries(defaultRemarkPlugins).map(([name, plugin]) =>
   name === 'gfm' ? [Array.isArray(plugin) ? plugin[0] : plugin, { singleTilde: false }] : plugin,
 ) as NonNullable<Parameters<typeof Streamdown>[0]['remarkPlugins']>
 
-const httpsImagesRehypePlugins = [
+export const httpsImagesRehypePlugins = [
   ...Object.entries(defaultRehypePlugins).flatMap(([name, plugin]) =>
     name === 'harden' ? [rehypeHttpsImagesOnly, plugin] : [plugin],
   ),
@@ -223,6 +226,27 @@ export function withoutUnfinishedTable(text: string): string {
   return lines.slice(0, start).join('\n')
 }
 
+const NO_PLUGINS: PluggableList = []
+
+/** A block of streamed markdown: the renderer's own, its math as text until KaTeX has loaded. A
+ *  block KaTeX has nothing in keeps its plugins, so it never draws again for KaTeX. */
+const MathBlock = memo(function MathBlock(props: BlockProps) {
+  const { content, remarkPlugins = NO_PLUGINS, rehypePlugins = NO_PLUGINS } = props
+  const katex = loadedKatex()
+  const plain =
+    !katex && hasMath(content, processorFor(withMathSyntax(remarkPlugins), rehypePlugins))
+  useKatex(plain)
+  return (
+    <Block
+      {...props}
+      remarkPlugins={plain ? remarkPlugins : withMathSyntax(remarkPlugins)}
+      rehypePlugins={
+        katex && mightHaveMath(content) ? withKatex(rehypePlugins, katex) : rehypePlugins
+      }
+    />
+  )
+})
+
 export default function MarkdownImpl({
   children,
   isStreaming,
@@ -275,7 +299,7 @@ export default function MarkdownImpl({
         <Streamdown
           mode="streaming"
           {...(streamed
-            ? {}
+            ? { BlockComponent: MathBlock }
             : { BlockComponent: CachedBlock, parseMarkdownIntoBlocksFn: wholeDocument })}
           isAnimating={isStreaming ?? false}
           parseIncompleteMarkdown={isStreaming ?? false}
