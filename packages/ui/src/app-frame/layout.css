@@ -9,10 +9,11 @@
     background: var(--theme-sidebar-bg, var(--theme-muted-panel-bg));
     color: var(--theme-app);
   }
-  /* Clipped rather than hidden, as is the surface: hidden overflow can still be scrolled by
-     the browser, and a fragment link or scrollIntoView() that aligns content to the top
-     scrolls every ancestor it can. The frame would shift up, and no wheel or key would bring
-     it back. */
+  /* Clipped rather than hidden, as are the surface and the brand: hidden overflow can still be
+     scrolled by the browser, and a fragment link or scrollIntoView() that aligns content to the
+     top scrolls every ancestor it can. Whatever a page places absolutely past the frame's edge,
+     such as a visually hidden label below the fold, would give the frame room to shift up, and
+     no wheel or key would bring it back. */
   .pw-frame-body {
     display: flex;
     flex: 1;
@@ -61,7 +62,7 @@
     padding: 12px 12px 4px;
     flex-shrink: 0;
     min-width: 0;
-    overflow: hidden;
+    overflow: clip;
   }
   .pw-frame-links {
     --pw-frame-links-edge-start: 12px;
@@ -194,10 +195,7 @@
     flex-shrink: 0;
     height: 0;
   }
-  /* Positioned, so what a page places absolutely, such as a visually hidden label, is laid out
-     and clipped in the scroll with the rest of the page, not against the frame. */
   .pw-frame-main {
-    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -252,7 +250,7 @@
     justify-content: flex-end;
     padding: 4px 4px 0;
   }
-  /* Room for a focused brand link's outline (2px at a 2px offset), which the brand's hidden
+  /* Room for a focused brand link's outline (2px at a 2px offset), which the brand's clipped
      overflow would otherwise cut off at the top, under the drawer's close button. */
   .pw-frame-drawer .pw-frame-brand {
     padding-top: 4px;

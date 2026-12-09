@@ -820,6 +820,83 @@ export const SectionNavigation: Story = {
     )
   },
 }
+const jumpSections = Array.from({ length: 12 }, (_, s) => s + 1).map((n) => ({
+  id: `section-${n}`,
+  title: `Section ${n}`,
+  settings: Array.from({ length: 6 }, (_, r) => `Setting ${n}.${r + 1}`),
+}))
+const visuallyHidden = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const
+/** A jump to a section of a long page, as a fragment link or `scrollIntoView()` makes, scrolls
+ *  the page alone: the frame around it stays in place, its brand and header in view, even when
+ *  the page holds visually hidden labels far below the fold. */
+export const JumpToSection: Story = {
+  args: {
+    banner: (
+      <div
+        style={{
+          padding: '6px 16px',
+          background: 'var(--theme-accent)',
+          color: 'var(--theme-accent-text)',
+        }}
+      >
+        Scheduled maintenance on Saturday, 09:00–10:00 UTC.
+      </div>
+    ),
+  },
+  render: (args) => (
+    <AppFrame
+      {...args}
+      brand={<strong style={{ display: 'block', padding: '6px 0' }}>Workspace</strong>}
+      navigation={
+        <nav aria-label="Main navigation">
+          <AppFrameNavItem label="Settings" icon={<SettingsIcon />} selected />
+        </nav>
+      }
+      footer={<AppFrameToggle />}
+      header={<Header />}
+    >
+      <div style={{ padding: 24 }}>
+        <button
+          type="button"
+          onClick={() => document.getElementById('section-12')?.scrollIntoView({ block: 'start' })}
+        >
+          Jump to Section 12
+        </button>
+        {jumpSections.map(({ id, title, settings }) => (
+          <section key={id} id={id} style={{ paddingTop: 24 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>{title}</h2>
+            {settings.map((setting) => (
+              <div
+                key={setting}
+                style={{ padding: '8px 0', borderTop: '1px solid var(--theme-border)' }}
+              >
+                <span style={visuallyHidden}>Index </span>
+                {setting}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </AppFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Jump to Section 12' }))
+    const main = canvasElement.querySelector('main')
+    await waitFor(() => expect(main?.scrollTop).toBeGreaterThan(0))
+    for (const part of ['.pw-frame-body', '.pw-frame-surface']) {
+      await expect(canvasElement.querySelector(part)?.scrollTop).toBe(0)
+    }
+    await expect(canvas.getByText('Workspace')).toBeVisible()
+  },
+}
 export const Banner: Story = {
   args: {
     banner: (
