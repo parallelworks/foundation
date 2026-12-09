@@ -141,6 +141,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p bench",
     "bench:build": "pnpm build:css && vite build --config bench/vite.config.ts --logLevel warn",
     "bench": "pnpm bench:build && node bench/run.ts head=bench/dist",
+    "bench:chat": "pnpm build:css && vite build --config bench/chat/vite.config.ts --logLevel warn && node bench/chat/run.ts head=bench/chat/dist",
     "storybook": "pnpm build:css && storybook dev -p 6006",
     "build-storybook": "pnpm build:css && storybook build"
   },

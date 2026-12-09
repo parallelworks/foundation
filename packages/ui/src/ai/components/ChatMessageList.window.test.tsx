@@ -614,7 +614,7 @@ describe('ChatMessageList for a search', () => {
 
     expect(index.get(conversation[13] as Message)).toBe('')
     expect(drawnIds()).toEqual(['u8', 'a8', 'u9', 'a9', 'u10', 'a10'])
-    // About 50 parts at a time, here a turn or two of the fourteen rows it doesn't draw.
+    // About 25 parts at a time, here a message or two of the fourteen rows it doesn't draw.
     expect(batches.length).toBeGreaterThanOrEqual(3)
     expect(Math.max(...batches)).toBeLessThanOrEqual(4)
   })
