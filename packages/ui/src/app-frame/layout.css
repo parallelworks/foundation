@@ -9,12 +9,16 @@
     background: var(--theme-sidebar-bg, var(--theme-muted-panel-bg));
     color: var(--theme-app);
   }
+  /* Clipped rather than hidden, as is the surface: hidden overflow can still be scrolled by
+     the browser, and a fragment link or scrollIntoView() that aligns content to the top
+     scrolls every ancestor it can. The frame would shift up, and no wheel or key would bring
+     it back. */
   .pw-frame-body {
     display: flex;
     flex: 1;
     min-height: 0;
     position: relative;
-    overflow: hidden;
+    overflow: clip;
   }
   .pw-frame-sidebar,
   .pw-frame-drawer {
@@ -170,7 +174,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     isolation: isolate;
     border: 1px solid var(--theme-border);
     border-radius: 12px;
@@ -190,7 +194,10 @@
     flex-shrink: 0;
     height: 0;
   }
+  /* Positioned, so what a page places absolutely, such as a visually hidden label, is laid out
+     and clipped in the scroll with the rest of the page, not against the frame. */
   .pw-frame-main {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
