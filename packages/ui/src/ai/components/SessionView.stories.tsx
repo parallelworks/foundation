@@ -250,6 +250,105 @@ export const OpeningSessionBeforeRenderer: StoryObj<OpeningSessionArgs> = {
   args: { fetchMs: 0 },
 }
 
+/** An agent session of `turns` turns, each a prompt and a reply narrating 36 calls. */
+function agentSession(id: string, task: string, turns: number): ChatMessage[] {
+  return Array.from({ length: turns }, (_, n) => [
+    makeMessage({ id: `${id}-ask-${n}`, role: 'user', content: `${task} ${n + 1}.` }),
+    makeMessage({
+      id: `${id}-work-${n}`,
+      role: 'assistant',
+      content: null,
+      parts: [
+        ...Array.from({ length: 12 }, (_, step) => [
+          {
+            kind: 'text' as const,
+            text: `Step ${step + 1}: reading what part ${n + 1} logged around the drain.`,
+          },
+          ...Array.from({ length: 3 }, (_, call) =>
+            makeToolCallPart({ name: ['ReadFile', 'GrepSearch', 'Bash'][call], resultLines: 2 }),
+          ),
+        ]).flat(),
+        {
+          kind: 'text' as const,
+          text: `Part ${n + 1} closes its listener after the drain now, and its test passes.`,
+        },
+      ],
+    }),
+  ]).flat()
+}
+
+type OpeningLongSessionArgs = { turns: number }
+
+function OpeningLongSessionExample({ turns }: OpeningLongSessionArgs) {
+  const sessions = useMemo(
+    () => [
+      {
+        id: 'opening-drain',
+        title: 'Listeners that outlive a drain',
+        messages: agentSession('opening-drain', 'Fix the listener in part', turns),
+      },
+      {
+        id: 'opening-shards',
+        title: 'Flaky shards',
+        messages: agentSession('opening-shards', 'Find why shard', turns),
+      },
+    ],
+    [turns],
+  )
+  const [open, setOpen] = useState<string | null>(null)
+  const session = sessions.find((s) => s.id === open)
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <div className="flex h-full flex-col">
+          <nav
+            aria-label="Sessions"
+            className="flex shrink-0 gap-1 overflow-x-auto border-b theme-border p-2"
+          >
+            {sessions.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-current={s.id === open || undefined}
+                onClick={() => setOpen(s.id)}
+                className="shrink-0 whitespace-nowrap rounded-md px-2 py-1.5 text-start text-sm theme-text theme-hover"
+                style={{ fontWeight: s.id === open ? 600 : undefined }}
+              >
+                {s.title}
+              </button>
+            ))}
+          </nav>
+          <div className="min-h-0 min-w-0 flex-1">
+            {session && (
+              <SessionView
+                key={`${session.id}-${turns}`}
+                sessionKey={session.id}
+                messages={session.messages}
+                onSend={async () => true}
+                flush
+                foldEveryRun
+                pinPrompt
+                find
+                workingIndicator={false}
+              />
+            )}
+          </div>
+        </div>
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** Long agent sessions opened from a list. Each opens on a screen of its end, drawn on its own
+ *  before the first paint, and the turns above it come in over the next few frames: a reader
+ *  who scrolls up at once sees them a frame or two later, and the scrollbar grows as they come,
+ *  while the row they are reading stays put. A session short enough to draw at once opens whole. */
+export const OpeningLongSession: StoryObj<OpeningLongSessionArgs> = {
+  args: { turns: 40 },
+  argTypes: { turns: { control: { type: 'range', min: 2, max: 120, step: 1 } } },
+  render: (args) => <OpeningLongSessionExample {...args} />,
+}
+
 type PickerCommandArgs = { pickerCommand: string }
 
 const PICKER_SESSION = makeLongConversation(30, 'picker-command').messages

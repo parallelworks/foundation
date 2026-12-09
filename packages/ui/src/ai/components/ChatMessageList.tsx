@@ -51,7 +51,10 @@ const EARLIER_PROMPT = Symbol('earlier prompt')
 
 // About how many parts the list draws at first. Every row drawn holds memory,
 // which a phone has little of: a long agent session drawn whole is enough for
-// the browser to close the tab.
+// the browser to close the tab. A longer conversation opens on a step of its
+// end, as many more as fill the view before the first paint, then the rest of
+// the window above them a step a frame: drawn in one task, it held a phone's
+// first look at the end back.
 const WINDOW_PARTS = 100
 // About how many parts it draws at a time after that, one step a frame, while
 // fewer than DRAW_SCREENS screens of turns lie beyond the view on a side: a
@@ -439,9 +442,18 @@ export default function ChatMessageList({
   const [to, setTo] = useState<string | null>(null)
   const endStart = useMemo(() => windowStart(messages, messages.length), [messages])
   const indexOf = useMemo(() => new Map(messages.map((m, i) => [m.id, i])), [messages])
+  // The first message drawn while the window a conversation opens on fills in above its end;
+  // undefined until the conversation's first messages arrive, and null once filled.
+  const [fill, setFill] = useState<string | null>()
+  if (fill === undefined && messages.length > 0) {
+    const first = windowStart(messages, messages.length, STEP_PARTS)
+    setFill(endStart > 0 && first > endStart ? (messages[first]?.id ?? null) : null)
+  }
   const fromIndex = from === null ? -1 : (indexOf.get(from) ?? -1)
   const toIndex = to === null ? -1 : (indexOf.get(to) ?? -1)
-  const start = whole ? 0 : fromIndex >= 0 ? fromIndex : endStart
+  const fillIndex = fill ? (indexOf.get(fill) ?? -1) : -1
+  const filling = !whole && fromIndex < 0 && fillIndex > endStart
+  const start = whole ? 0 : fromIndex >= 0 ? fromIndex : filling ? fillIndex : endStart
   const end = whole || toIndex < start ? messages.length : toIndex + 1
   const attached = end === messages.length
   const drawn = useMemo(
@@ -460,11 +472,16 @@ export default function ChatMessageList({
     start,
     end,
     endStart,
+    fill,
+    filling,
     whole,
     editingMessageId,
     textIndex,
   })
   const startRef = useRef({ onReachStart, loadingStart })
+  // Whether fitWindow asked for a window React has yet to draw. The scroll, the frame and the
+  // resize observer can each call it before then, and would read the rows it lets go of again.
+  const movingRef = useRef(false)
   useLayoutEffect(() => {
     windowRef.current = {
       messages,
@@ -472,11 +489,14 @@ export default function ChatMessageList({
       start,
       end,
       endStart,
+      fill,
+      filling,
       whole,
       editingMessageId,
       textIndex,
     }
     startRef.current = { onReachStart, loadingStart }
+    movingRef.current = false
   })
   // The first message the list last asked for the messages before.
   const askedRef = useRef<string | null>(null)
@@ -537,7 +557,9 @@ export default function ChatMessageList({
     // While the reply being written fills the view no row is in it, and the
     // last row, just above, stands for the place to keep.
     const shown = rows.find((row) => row.getBoundingClientRect().bottom > box.top) ?? rows.at(-1)
-    keptRef.current = shown ? { row: shown, top: shown.getBoundingClientRect().top } : null
+    // Not laid out, the list has no row in view.
+    keptRef.current =
+      shown && el.clientHeight > 0 ? { row: shown, top: shown.getBoundingClientRect().top } : null
     return { el, content, rows, box }
   }, [])
 
@@ -545,8 +567,12 @@ export default function ChatMessageList({
   // within DRAW_SCREENS of it, or the window doesn't fill the view, and lets
   // go of whole turns more than KEEP_SCREENS from the view.
   const fitWindow = useCallback(() => {
+    // The window a conversation opens on fills in a step a frame, not as the reader scrolls.
+    if (windowRef.current.filling) {
+      return
+    }
     const place = keepPlace()
-    if (!place) {
+    if (!place || movingRef.current) {
       return
     }
     const { el, content, rows, box } = place
@@ -565,6 +591,10 @@ export default function ChatMessageList({
     ) {
       askedRef.current = firstId
       reachStart()
+    }
+    // The reader or the host moved the window before it filled.
+    if (windowRef.current.fill) {
+      setFill(null)
     }
     // Not laid out yet, as in a hidden tab: its size says nothing about what fills it.
     if (every || view === 0 || rows.length === 0) {
@@ -607,14 +637,41 @@ export default function ChatMessageList({
     const keepFrom = turnStart(all, lowest)
     if (keepFrom > first) {
       remember((i) => i < keepFrom)
+      movingRef.current = true
       setFrom(all[keepFrom]?.id ?? null)
       return
     }
     const keepTo = turnEnd(all, highest)
     if (keepTo < last) {
       remember((i) => i >= keepTo)
+      movingRef.current = true
       setTo(all[keepTo - 1]?.id ?? null)
     }
+  }, [keepPlace])
+
+  // Draws the next step of the window a conversation opens on above what it drew. Once the rows
+  // above the view reach past KEEP_SCREENS, more would be let go of as soon as drawn, and the
+  // window holds where it is.
+  const fillWindow = useCallback(() => {
+    const place = keepPlace()
+    if (!place) {
+      return
+    }
+    const { el } = place
+    const { messages: all, start: first, endStart: least } = windowRef.current
+    const view = el.clientHeight
+    // Not laid out, the list can't tell what fills the view, and nothing waits on its paint.
+    if (view === 0) {
+      setFill(null)
+      return
+    }
+    if (el.scrollTop > view * KEEP_SCREENS) {
+      setFrom(all[first]?.id ?? null)
+      setFill(null)
+      return
+    }
+    const next = windowStart(all, first, STEP_PARTS)
+    setFill(next > least ? (all[next]?.id ?? null) : null)
   }, [keepPlace])
 
   // Stick-to-bottom: follow new content only while the user sits at the
@@ -691,6 +748,7 @@ export default function ChatMessageList({
     jumpedRef.current = !every && (last < all.length || first !== windowRef.current.endStart)
     setFrom(null)
     setTo(null)
+    setFill(null)
   }, [setPinned])
 
   const reveal = useCallback(
@@ -927,10 +985,18 @@ export default function ChatMessageList({
     ) {
       lastScrollTopRef.current = el.scrollTop
     }
+    // Until the window a conversation opens on fills the view, its next step is drawn before the
+    // browser paints, so the first look at the end is a full screen of it.
+    if (el && windowRef.current.filling && el.scrollHeight <= el.clientHeight) {
+      fillWindow()
+      return
+    }
     // The next step waits for the next frame, so no frame draws or lets go of more than one.
-    const frame = requestAnimationFrame(() => fitWindow())
+    const frame = requestAnimationFrame(() =>
+      windowRef.current.filling ? fillWindow() : fitWindow(),
+    )
     return () => cancelAnimationFrame(frame)
-  }, [start, end, loadingRow, asksForEarlier, fitWindow])
+  }, [start, end, loadingRow, asksForEarlier, fitWindow, fillWindow])
 
   // Reset hadMessages when conversation switches (messages go to 0 then back)
   useEffect(() => {
@@ -939,6 +1005,7 @@ export default function ChatMessageList({
       lastScrollTopRef.current = 0
       setFrom(null)
       setTo(null)
+      setFill(undefined)
       setConversations((n) => n + 1)
     }
   }, [messageCount])

@@ -287,3 +287,75 @@ describe('SessionView find', () => {
     expect(count()).toHaveTextContent('1 of 1')
   })
 })
+
+describe('SessionView find while a long session opens', () => {
+  // Laid out from the first frame, the view 600px tall and each row 400px, so the list opens on
+  // the last turn and draws the two above it over the frames after.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+    const isLog = (el: Element) => el.getAttribute('role') === 'log'
+    Object.defineProperties(HTMLElement.prototype, {
+      clientHeight: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return isLog(this) ? 600 : 0
+        },
+      },
+      scrollHeight: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return isLog(this) ? this.querySelectorAll('[data-row]').length * 400 : 0
+        },
+      },
+    })
+  })
+  afterEach(() => {
+    for (const key of ['clientHeight', 'scrollHeight']) {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key]
+    }
+    vi.useRealTimers()
+  })
+
+  // Six turns of 32 notes: the view opens on the last, then draws the two above it a step at a
+  // time. The prompts of turns 1 and 4 name the pelican config.
+  const session: Message[] = Array.from({ length: 6 }, (_, i): Message[] => [
+    {
+      id: `q${i + 1}`,
+      role: 'user',
+      content: i + 1 === 1 || i + 1 === 4 ? `Read the pelican config ${i + 1}` : `Step ${i + 1}`,
+    },
+    {
+      id: `r${i + 1}`,
+      role: 'assistant',
+      parts: Array.from({ length: 32 }, (_, n) => ({
+        kind: 'text' as const,
+        text: `note ${i + 1}.${n}`,
+      })),
+    },
+  ]).flat()
+
+  it('finds in turns it has yet to draw, and draws the one of each match it steps to', async () => {
+    render(<Session messages={session} />)
+    expect(screen.getByText('Step 6')).toBeInTheDocument()
+    expect(screen.queryByText(/config 4/)).not.toBeInTheDocument()
+    const input = openFind()
+
+    fireEvent.change(input, { target: { value: 'pelican' } })
+
+    await waitFor(() => expect(count()).toHaveTextContent('2 of 2'))
+    await waitFor(() => expect(current()?.[0]?.startContainer.textContent).toMatch(/config 4$/))
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    await waitFor(() => expect(count()).toHaveTextContent('1 of 2'))
+    await waitFor(() => expect(current()?.[0]?.startContainer.textContent).toMatch(/config 1$/))
+    // The frames the list asked for as it opened draw nothing over the match.
+    for (let i = 0; i < 5; i++) {
+      act(() => {
+        vi.advanceTimersToNextFrame()
+      })
+    }
+    expect(screen.getByText('Read the pelican config 1')).toBeInTheDocument()
+    expect(current()?.[0]?.startContainer.textContent).toMatch(/config 1$/)
+  })
+})
