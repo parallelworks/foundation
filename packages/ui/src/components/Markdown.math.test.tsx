@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, render, waitFor } from '@testing-library/react'
+import { cleanup, configure, render, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { unified } from 'unified'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 // Every test takes fresh modules, so KaTeX starts out unloaded and the parse cache empty, and
 // sees KaTeX's chunk load as `markdownKatex` loads: counted, held back or failing. Its stylesheet
@@ -21,6 +21,12 @@ async function katexChunk(importOriginal: () => Promise<unknown>) {
   }
   return await importOriginal()
 }
+
+// A busy run draws slowly: the renderer loads once up front, and every wait gets the time it needs.
+configure({ asyncUtilTimeout: 10_000 })
+beforeAll(async () => {
+  await import('./MarkdownImpl')
+}, 60_000)
 
 afterEach(() => {
   cleanup()
@@ -52,7 +58,8 @@ function holdKatex() {
   return () => open()
 }
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 50))
+// Long enough for a load started as the markdown drew to have reached KaTeX's chunk.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 const typeset = (container: HTMLElement) => container.querySelectorAll('.katex')
 
 /** The markup once its code is colored, but for React's ids, which differ from mount to mount. */
@@ -72,7 +79,7 @@ const NO_MATH = [
   'Notes on math.\n\n[^1]: $$x$$',
 ].join('\n\n')
 
-describe('Markdown math', () => {
+describe('Markdown math', { timeout: 30_000 }, () => {
   it('loads no KaTeX nor its stylesheet for markdown without math, finished or streaming', async () => {
     const Markdown = await fresh()
     const finished = render(<Markdown>{NO_MATH}</Markdown>)

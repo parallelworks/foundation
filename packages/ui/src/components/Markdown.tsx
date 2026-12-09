@@ -15,9 +15,9 @@ export interface MarkdownProps {
   compact?: boolean
 }
 
-// Streamdown pulls in the whole shiki + katex stack (~230KB compressed), so it
-// only loads when markdown actually renders instead of riding the layout chunk
-// onto every page.
+// Streamdown pulls in the whole shiki stack (~150KB compressed), so it only
+// loads when markdown actually renders instead of riding the layout chunk onto
+// every page. KaTeX (~80KB more) loads later still, once markdown has math.
 type Impl = typeof import('./MarkdownImpl')
 let loaded: Impl | undefined
 let loading: Promise<Impl> | undefined

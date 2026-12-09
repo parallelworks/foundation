@@ -840,11 +840,14 @@ for (const [flow, byProfile] of Object.entries(results)) {
       `| | ${names.join(' | ')} |`,
       `|---|${names.map(() => '--:').join('|')}|`,
     )
-    const metrics = Object.keys(byBuild[names[0] as string]?.[0] ?? {})
+    // A build can measure what another doesn't load at all.
+    const metrics = [...new Set(names.flatMap((name) => Object.keys(byBuild[name]?.[0] ?? {})))]
     for (const metric of metrics) {
       const cells = names.map((name) => {
-        const vs = (byBuild[name] ?? []).map((s) => s[metric] as number)
-        return `${fmt(median(vs))} [${fmt(Math.min(...vs))}–${fmt(Math.max(...vs))}]`
+        const vs = (byBuild[name] ?? []).flatMap((s) => (metric in s ? [s[metric] as number] : []))
+        return vs.length
+          ? `${fmt(median(vs))} [${fmt(Math.min(...vs))}–${fmt(Math.max(...vs))}]`
+          : '–'
       })
       lines.push(`| ${metric} | ${cells.join(' | ')} |`)
     }
