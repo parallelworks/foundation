@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
 import {
   type HistoryItem,
@@ -653,6 +653,98 @@ export const FindInLongSession: StoryObj<FindInLongSessionArgs> = {
     document.dispatchEvent(new Event(FIND_IN_TRANSCRIPT_EVENT))
     const input = await canvas.findByRole('textbox', { name: 'Find in conversation' })
     await userEvent.type(input, args.query)
+  },
+}
+
+const WIDE_REPLY = `The reader waits for the daemon before it opens the file:
+
+\`\`\`go
+// handshake: the daemon writes the session file only once the exchange that opens the conversation has finished, so read it after
+func readSession(ctx context.Context, id string) (*Session, error) {
+\tdata, err := os.ReadFile(sessionPath(id)) // the file is written whole and never appended to, so a reader sees the old one or the one after the handshake
+\tif err != nil {
+\t\treturn nil, err
+\t}
+\treturn parse(data)
+}
+\`\`\`
+
+| Run | Result | Shard | Took | Report |
+|---|---|---|---|---|
+| 48213 | passed | 7 | 41s | https://ci.example.com/runs/48213/coverage/internal/handlers/sessions/reader_waits_for_handshake.html |
+`
+
+const wideSession: ChatMessage[] = [
+  makeMessage({
+    id: 'wide-ask',
+    role: 'user',
+    content: 'How does the reader know the session file is whole?',
+  }),
+  makeMessage({ id: 'wide-reply', role: 'assistant', content: WIDE_REPLY }),
+  makeMessage({ id: 'wide-ask-2', role: 'user', content: 'Say so where it reads the file.' }),
+  makeMessage({
+    id: 'wide-edit',
+    role: 'assistant',
+    content: null,
+    parts: [
+      {
+        kind: 'tool_call',
+        id: 'wide-edit-call',
+        name: 'EditFile',
+        status: 'ok',
+        args: JSON.stringify({
+          file_path: 'internal/session/reader.go',
+          old_string: '\treturn parse(data)',
+          new_string:
+            '\t// the daemon renames the file into place only once it is whole, so a reader never sees half of it before the handshake\n\treturn parse(data)',
+        }),
+        result: 'Edited internal/session/reader.go',
+      },
+      { kind: 'text', text: 'The reader now says why it can read the file whole.' },
+    ],
+  }),
+]
+
+type FindInWideCodeArgs = { match: number }
+
+/** Find on `handshake` in a session whose code, table and diff are wider than the column: each
+ *  step scrolls the block it lands in sideways, as far as it takes to show all of the match, back
+ *  toward the start of a line as much as on toward its end. */
+export const FindInWideCode: StoryObj<FindInWideCodeArgs> = {
+  args: { match: 2 },
+  argTypes: {
+    match: {
+      control: { type: 'number', min: 1, max: 4 },
+      description:
+        'The match Enter steps to: at the start of a line of code, far along another, in the table, in the diff',
+    },
+  },
+  render: () => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-find-wide-code"
+          messages={wideSession}
+          onSend={async () => true}
+          flush
+          find
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    await canvas.findByText(/The reader now says/, undefined, { timeout: 10_000 })
+    document.dispatchEvent(new Event(FIND_IN_TRANSCRIPT_EVENT))
+    const input = await canvas.findByRole('textbox', { name: 'Find in conversation' })
+    await userEvent.type(input, 'handshake')
+    // Find starts at the first match in view, which the screen's height decides.
+    const count = await canvas.findByTestId('transcript-find-count')
+    await waitFor(() => expect(count).toHaveTextContent(/^\d of 4$/), { timeout: 10_000 })
+    for (let i = 0; i < 4 && !count.textContent?.startsWith(`${args.match} of`); i++) {
+      await userEvent.keyboard('{Enter}')
+    }
   },
 }
 

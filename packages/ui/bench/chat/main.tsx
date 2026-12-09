@@ -32,19 +32,46 @@ const FUNCS = [
 ]
 const PACKAGES = ['cmd/session', 'internal/models', 'internal/handlers', 'internal/apierror']
 
-// The same session on every build and every load.
-let seed = 42
-const random = (n: number) => {
-  seed = (seed + 0x6d2b79f5) | 0
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-  return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
+/** Numbers below `n` in the same order on every build and every load. */
+function seeded(start: number) {
+  let seed = start
+  return (n: number) => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
+  }
 }
-const pick = <T,>(xs: T[]) => xs[random(xs.length)] as T
 
-function sentence(n: number): string {
-  const s = Array.from({ length: n }, () => pick(WORDS)).join(' ')
+// The same session on every build and every load.
+const random = seeded(42)
+const pick = <T,>(xs: T[], from = random) => xs[from(xs.length)] as T
+
+function sentence(n: number, from = random): string {
+  const s = Array.from({ length: n }, () => pick(WORDS, from)).join(' ')
   return `${s[0]?.toUpperCase()}${s.slice(1)}.`
+}
+
+// With `?wide`, each reply also ends in code and a table wider than a desktop's column, drawn from
+// numbers of their own, so the rest of the session is the same as without.
+const WIDE = new URLSearchParams(location.search).has('wide')
+const wideRandom = seeded(7)
+
+function wide(): string {
+  const words = (n: number) => sentence(n, wideRandom).slice(0, -1).toLowerCase()
+  const code = [
+    `// ${sentence(18 + wideRandom(8), wideRandom)}`,
+    `func ${pick(FUNCS, wideRandom)}Detail(ctx context.Context, id string) error {`,
+    `\tlog.Printf("${words(8)}: %s", id) // ${sentence(12 + wideRandom(6), wideRandom)}`,
+    `\treturn fmt.Errorf("${words(14 + wideRandom(6))}: %w", errBusy)`,
+    '}',
+  ]
+  const columns = ['Step', 'Reader', 'Writer', 'Before', 'After', 'Notes']
+  let table = `| ${columns.join(' | ')} |\n|${columns.map(() => '---').join('|')}|\n`
+  for (let i = 0; i < 3; i++) {
+    table += `| ${columns.map(() => pick(WORDS, wideRandom)).join(' | ')} |\n`
+  }
+  return `\n\`\`\`go\n${code.join('\n')}\n\`\`\`\n\n${table}`
 }
 
 const paragraph = (sentences: number) =>
@@ -121,7 +148,7 @@ function finalReply(): string {
       reply += `| ${pick(WORDS)} | ${10 + random(90)} ms | ${5 + random(40)} ms |\n`
     }
   }
-  return `${reply}\n${paragraph(2)}\n`
+  return `${reply}\n${paragraph(2)}\n${WIDE ? wide() : ''}`
 }
 
 /** A turn as an agent works one: it reads the branch, searches and reads files, edits three times,

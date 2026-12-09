@@ -1,8 +1,9 @@
 // Find's results on built chat benchmark pages, for comparing builds: for each query, the count once
 // every message is read, then every match in order as stepping reaches it, by the row it is in, its
 // text, and where it starts in the text find reads of that row.
-//   node bench/chat/exact.ts <name>=<built dir>...
-// Prints whether every build found the same.
+//   node bench/chat/exact.ts [--wide] <name>=<built dir>...
+// Prints whether every build found the same. `--wide` reads the page whose replies end in code and a
+// table wider than the column.
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, resolve } from 'node:path'
@@ -42,10 +43,14 @@ async function serve(dir: string) {
   }
 }
 
-const builds = process.argv.slice(2).map((arg) => {
-  const [name = '', dir = ''] = arg.split('=')
-  return { name, dir: resolve(dir) }
-})
+const wide = process.argv.includes('--wide')
+const builds = process.argv
+  .slice(2)
+  .filter((arg) => arg !== '--wide')
+  .map((arg) => {
+    const [name = '', dir = ''] = arg.split('=')
+    return { name, dir: resolve(dir) }
+  })
 const executablePath =
   process.env['CHROME'] ??
   ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(
@@ -61,7 +66,7 @@ for (const { name, dir } of builds) {
   found[name] = {}
   for (const query of QUERIES) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-    await page.goto(url)
+    await page.goto(wide ? `${url}?wide` : url)
     await page.waitForSelector('[data-row="work-59"]', { timeout: 120_000 })
     await page.evaluate(() => (window as never as { openFind: () => void }).openFind())
     const input = page.getByRole('textbox', { name: 'Find in conversation' })
