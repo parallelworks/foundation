@@ -1143,6 +1143,12 @@ and not before. Rows on screen are read whole either way. Past 1,000 matches,
 find keeps the 1,000 nearest the reader and counts them as "1,000+"; stepping
 past the last kept moves on to the next.
 
+A long conversation opens on about a screen of its end, drawn before the first
+paint, and the rest of the turns it opens on come in above it a step a frame.
+A reader who scrolls up at once meets them a frame or two later, the row they
+are reading held where it is; `reveal` and find reach them at once. A
+conversation short enough to draw at once opens whole, as before.
+
 A reply of more than 100 parts is drawn in slices of about 25, each a row the
 list draws and lets go of on its own. Opening a session that ends in a turn of
 hundreds of calls draws only its end, and scrolling up draws the rest as the
