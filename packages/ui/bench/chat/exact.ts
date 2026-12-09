@@ -132,6 +132,9 @@ for (const { name, dir } of builds) {
         .catch(async () => {
           // A step whose match isn't painted is recorded as such, for the builds to agree on too.
           const label = await status.textContent()
+          console.error(
+            `  ${name} ${JSON.stringify(query)}: step ${i} painted no match at ${label}`,
+          )
           return { jsonValue: async () => `${label}: no match painted` }
         })
       matches[want - 1] = String(await shown.jsonValue())
