@@ -5,7 +5,9 @@
 //     [--count] [--json out.json] <name>=<built dir>...
 //
 // `--flows steps` also steps through every match of find as fast as frames allow, and counts the
-// steps that showed no match.
+// steps that showed no match. `--flows math` adds a reply with math once the session is drawn, then
+// another, and times each until its formulas are typeset. `--flows bytes` sums what the page loaded,
+// compressed, before a reply with math and after it.
 //
 // Each round measures every build in turn, the first of them alternating, so a busy moment of the
 // machine slows each about alike. Every time is taken in the page (frames, event and long-task
@@ -16,6 +18,7 @@ import { createServer, type Server } from 'node:http'
 import { loadavg } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { brotliCompressSync, gzipSync } from 'node:zlib'
 import {
   type Browser,
   type BrowserContextOptions,
@@ -159,6 +162,9 @@ async function load(browser: Browser, profile: string, url: string, profiled: bo
     })
     await page.waitForTimeout(1500)
     const sample: Sample = {
+      firstPaintMs: await page.evaluate(
+        () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? Number.NaN,
+      ),
       drawnMs: await page.evaluate(() => (window as never as { __m: { drawn: number } }).__m.drawn),
       mainThreadMs: await taskMs(cdp),
     }
@@ -568,6 +574,158 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
   }
 }
 
+/** A reply with five formulas: two inline, one on its own lines and two in a table. */
+const mathReply = (n: number) =>
+  [
+    `The loss falls as $$L(t) = L_0 e^{-t/\\tau_${n}}$$, so after $$t = ${n + 2}\\tau$$ little remains.`,
+    '',
+    '$$',
+    `\\frac{\\partial L}{\\partial \\theta} = \\frac{1}{${n}} \\sum_{i=1}^{n} 2 (\\hat{y}_i - y_i) x_i`,
+    '$$',
+    '',
+    '| Step | Rate |',
+    '| --- | --- |',
+    `| ${n} | $$10^{-${n + 1}}$$ |`,
+    `| ${n + 1} | $$10^{-${n + 2}}$$ |`,
+  ].join('\n')
+const FORMULAS = 5
+
+/** Once the session is drawn, adds a reply with math, then a second a second later: from each
+ *  arriving to its text on screen, and to all its formulas typeset on screen. */
+async function math(browser: Browser, profile: string, url: string) {
+  const { context, page } = await open(browser, profile)
+  try {
+    await page.goto(url, { waitUntil: 'load' })
+    await page.waitForFunction(() => (window as never as { __m: { drawn: number } }).__m.drawn, {
+      timeout: 120_000,
+      polling: 100,
+    })
+    await page.waitForTimeout(1500)
+    const taken = await page.evaluate(
+      async ({ replies, formulas }) => {
+        const arrive = (id: string, text: string) =>
+          new Promise<{ shown: number; typeset: number }>((done) => {
+            const at = performance.now()
+            let shown = Number.NaN
+            const check = () => {
+              const rows = document.querySelectorAll(`[data-row^="${id}"]`)
+              if (Number.isNaN(shown) && rows.length) {
+                requestAnimationFrame(() => {
+                  shown = performance.now() - at
+                })
+              }
+              let count = 0
+              for (const row of rows) {
+                count += row.querySelectorAll('.katex').length
+              }
+              if (count >= formulas) {
+                observer.disconnect()
+                requestAnimationFrame(() => done({ shown, typeset: performance.now() - at }))
+              }
+            }
+            const observer = new MutationObserver(check)
+            observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+            setTimeout(() => {
+              observer.disconnect()
+              done({ shown, typeset: Number.NaN })
+            }, 30_000)
+            ;(window as never as { addReply: (id: string, text: string) => void }).addReply(
+              id,
+              text,
+            )
+          })
+        const first = await arrive('math-1', replies[0] as string)
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        const again = await arrive('math-2', replies[1] as string)
+        return { first, again }
+      },
+      { replies: [mathReply(1), mathReply(2)], formulas: FORMULAS },
+    )
+    return {
+      firstShownMs: taken.first.shown,
+      firstTypesetMs: taken.first.typeset,
+      againShownMs: taken.again.shown,
+      againTypesetMs: taken.again.typeset,
+    } satisfies Sample
+  } finally {
+    await context.close()
+  }
+}
+
+/** The page's own files as it loaded them, by kind, in KB as served gzipped and as brotli. */
+async function loaded(page: import('playwright-core').Page, dir: string, since = 0) {
+  const names = await page.evaluate(
+    (from) => [
+      ...(from === 0 ? [location.href] : []),
+      ...performance
+        .getEntriesByType('resource')
+        .filter((e) => e.startTime >= from)
+        .map((e) => e.name),
+    ],
+    since,
+  )
+  const sums: Record<string, number> = {}
+  for (const name of new Set(names)) {
+    const path = new URL(name).pathname
+    const file = join(dir, path === '/' ? 'index.html' : path)
+    if (!existsSync(file)) {
+      continue
+    }
+    const data = readFileSync(file)
+    const kind = extname(file).slice(1)
+    if (kind === 'woff2') {
+      sums['fontKB'] = (sums['fontKB'] ?? 0) + data.length / 1024
+      continue
+    }
+    sums[`${kind}GzipKB`] =
+      (sums[`${kind}GzipKB`] ?? 0) + gzipSync(data, { level: 9 }).length / 1024
+    sums[`${kind}BrotliKB`] =
+      (sums[`${kind}BrotliKB`] ?? 0) + brotliCompressSync(data).length / 1024
+    sums[`${kind}Files`] = (sums[`${kind}Files`] ?? 0) + 1
+  }
+  return sums
+}
+
+/** What the page loads to draw the session, and what a reply with math loads after it. */
+async function bytes(browser: Browser, profile: string, url: string, dir: string) {
+  const { context, page } = await open(browser, profile)
+  try {
+    await page.goto(url, { waitUntil: 'load' })
+    await page.waitForFunction(() => (window as never as { __m: { drawn: number } }).__m.drawn, {
+      timeout: 120_000,
+      polling: 100,
+    })
+    await page.waitForTimeout(1500)
+    const session = await loaded(page, dir)
+    const since = await page.evaluate(() => performance.now())
+    await page.evaluate(
+      (text) =>
+        (window as never as { addReply: (id: string, text: string) => void }).addReply(
+          'math-1',
+          text,
+        ),
+      mathReply(1),
+    )
+    await page.waitForFunction(
+      (formulas) => document.querySelectorAll('[data-row^="math-1"] .katex').length >= formulas,
+      FORMULAS,
+      { timeout: 60_000, polling: 100 },
+    )
+    await page.waitForTimeout(1500)
+    const math = await loaded(page, dir, since)
+    const sample: Sample = {}
+    for (const [key, value] of Object.entries(session)) {
+      sample[`session ${key}`] = value
+    }
+    for (const [key, value] of Object.entries(math)) {
+      sample[`math ${key}`] = value
+    }
+    return sample
+  } finally {
+    await context.close()
+  }
+}
+
 function median(values: number[]): number {
   const sorted = values.filter((v) => !Number.isNaN(v)).sort((a, b) => a - b)
   if (sorted.length === 0) {
@@ -632,7 +790,7 @@ for (let round = 0; round < rounds; round++) {
       .join(' ')}`,
   )
   for (const profile of profiles) {
-    for (const { name, url } of order) {
+    for (const { name, url, dir } of order) {
       if (values.count) {
         keep('count', profile, name, await count(browser, profile, url))
         continue
@@ -652,6 +810,12 @@ for (let round = 0; round < rounds; round++) {
       }
       if (flows.includes('steps')) {
         keep('steps', profile, name, await steps(browser, profile, url, 'cursor'))
+      }
+      if (flows.includes('math')) {
+        keep('math', profile, name, await math(browser, profile, url))
+      }
+      if (flows.includes('bytes')) {
+        keep('bytes', profile, name, await bytes(browser, profile, url, dir))
       }
     }
   }
@@ -676,11 +840,14 @@ for (const [flow, byProfile] of Object.entries(results)) {
       `| | ${names.join(' | ')} |`,
       `|---|${names.map(() => '--:').join('|')}|`,
     )
-    const metrics = Object.keys(byBuild[names[0] as string]?.[0] ?? {})
+    // A build can measure what another doesn't load at all.
+    const metrics = [...new Set(names.flatMap((name) => Object.keys(byBuild[name]?.[0] ?? {})))]
     for (const metric of metrics) {
       const cells = names.map((name) => {
-        const vs = (byBuild[name] ?? []).map((s) => s[metric] as number)
-        return `${fmt(median(vs))} [${fmt(Math.min(...vs))}–${fmt(Math.max(...vs))}]`
+        const vs = (byBuild[name] ?? []).flatMap((s) => (metric in s ? [s[metric] as number] : []))
+        return vs.length
+          ? `${fmt(median(vs))} [${fmt(Math.min(...vs))}–${fmt(Math.max(...vs))}]`
+          : '–'
       })
       lines.push(`| ${metric} | ${cells.join(' | ')} |`)
     }

@@ -71,9 +71,9 @@
   color: inherit;
 }
 
-/* KaTeX overrides. Its own sheet loads with the markdown renderer, after
- * this one, so these need the extra class to win. A wide display formula
- * scrolls instead of widening the answer. */
+/* KaTeX overrides. Its own sheet loads with KaTeX, after this one, so these
+ * need the extra class to win. A wide display formula scrolls instead of
+ * widening the answer. */
 .markdown .katex-display {
   margin: 1em 0;
   overflow-x: auto;

@@ -201,6 +201,52 @@ export const FinishingReply: StoryObj = {
   },
 }
 
+const AREA = [
+  'Start from the definition: the area is what the disk covers, and every ring of it at a distance',
+  '$$\\rho$$ from the center adds $$2\\pi\\rho \\, d\\rho$$. Summing the rings out to the radius:',
+  '',
+  '$$',
+  'A = \\int_0^r 2\\pi\\rho \\, d\\rho = \\pi r^2',
+  '$$',
+  '',
+  'So doubling the radius quadruples the area, since $$\\pi (2r)^2 = 4\\pi r^2$$.',
+].join('\n')
+
+function StreamingIntoMathExample() {
+  const [at, setAt] = useState(0)
+  useEffect(() => {
+    if (at >= AREA.length) {
+      return
+    }
+    const timer = setTimeout(() => setAt((n) => Math.min(AREA.length, n + 6)), 36)
+    return () => clearTimeout(timer)
+  }, [at])
+  return (
+    <div className="flex max-w-2xl flex-col items-start gap-3 p-6">
+      <Markdown isStreaming={at < AREA.length}>{AREA.slice(0, at)}</Markdown>
+      <Button size="sm" variant="secondary" onClick={() => setAt(0)}>
+        Stream again
+      </Button>
+    </div>
+  )
+}
+
+/** A reply that streams into math. The first math on a page shows as its text while the
+ *  typesetter loads, then typesets in place; the reply streams on meanwhile. */
+export const StreamingIntoMath: StoryObj = {
+  render: () => <StreamingIntoMathExample />,
+  play: async ({ canvasElement }) => {
+    await waitFor(
+      () => {
+        expect(canvasElement.querySelector('.markdown-streaming')).toBeNull()
+        expect(canvasElement.querySelectorAll('.katex')).toHaveLength(4)
+      },
+      { timeout: 10_000 },
+    )
+    await expect(canvasElement.querySelector('.markdown')?.textContent).not.toContain('$$')
+  },
+}
+
 /** Inline and display math in light mode. */
 export const MathLight: StoryObj<MarkdownArgs> = {
   name: 'Math (light)',

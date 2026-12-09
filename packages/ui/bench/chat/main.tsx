@@ -2,6 +2,7 @@
 // host draws one, with the list of sessions beside it, find on, and every run of calls folded.
 import '../../dist/styles/fonts.css'
 import '../../dist/styles.css'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import ChatLayout from '../../src/ai/components/ChatLayout'
 import SessionView from '../../src/ai/components/SessionView'
@@ -170,23 +171,38 @@ function turn(n: number): ChatMessage[] {
 }
 
 applyTheme(document.documentElement, deriveTheme(schemeFor(DEFAULT_THEME, 'light')))
-const messages = Array.from({ length: 60 }, (_, n) => turn(n)).flat()
+const session = Array.from({ length: 60 }, (_, n) => turn(n)).flat()
 const adapter = makeStaticAdapter({ summaries: makeSummaries({ count: 120 }) })
+let addReply: (id: string, text: string) => void = () => {}
+
+/** The session, and the replies the runner adds to it once it is drawn. */
+function Session() {
+  const [messages, setMessages] = useState<ChatMessage[]>(session)
+  addReply = (id, text) =>
+    setMessages((all) => [
+      ...all,
+      { id, role: 'assistant', content: null, parts: [{ kind: 'text', text }] },
+    ])
+  return (
+    <SessionView
+      sessionKey="bench"
+      messages={messages}
+      onSend={async () => true}
+      flush
+      foldEveryRun
+      find
+      pinPrompt
+      workingIndicator={false}
+    />
+  )
+}
+
 createRoot(document.getElementById('root') as HTMLElement).render(
   <UIProvider>
     <StoryChat adapter={adapter} conversationId="conv-1">
       <div style={{ height: '100dvh' }}>
         <ChatLayout sidebarMode="auto">
-          <SessionView
-            sessionKey="bench"
-            messages={messages}
-            onSend={async () => true}
-            flush
-            foldEveryRun
-            find
-            pinPrompt
-            workingIndicator={false}
-          />
+          <Session />
         </ChatLayout>
       </div>
     </StoryChat>
@@ -194,4 +210,5 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 )
 Object.assign(window, {
   openFind: () => document.dispatchEvent(new Event(FIND_IN_TRANSCRIPT_EVENT)),
+  addReply: (id: string, text: string) => addReply(id, text),
 })

@@ -245,21 +245,37 @@ try {
     }
   }
 
-  console.log("• asserting the math renderer's stylesheet and fonts resolve")
-  // The markdown renderer imports KaTeX's sheet by package name, so a host's
-  // bundler loads it from the installed katex; a sheet or font that fails to
-  // resolve there leaves every formula printed twice.
-  const markdownImpl = path.join(
-    fixture,
-    'node_modules/@parallelworks/ui/dist/components/MarkdownImpl.js',
-  )
-  const cssImports = [
-    ...readFileSync(markdownImpl, 'utf8').matchAll(/^import "([^"]+\.css)";$/gm),
-  ].map(([, spec]) => spec)
-  if (!cssImports.includes('katex/dist/katex.min.css')) {
-    throw new Error('dist/components/MarkdownImpl.js no longer imports the KaTeX stylesheet')
+  console.log("• asserting KaTeX's stylesheet and fonts resolve, and load only with KaTeX")
+  // KaTeX's module imports its sheet by package name, so a host's bundler loads
+  // it from the installed katex; a sheet or font that fails to resolve there
+  // leaves every formula printed twice. The renderer reaches that module only
+  // by a dynamic import, so the bundler splits KaTeX and its sheet into a chunk
+  // that markdown without math never loads.
+  const components = path.join(fixture, 'node_modules/@parallelworks/ui/dist/components')
+  const importsOf = (file) =>
+    [
+      ...readFileSync(path.join(components, file), 'utf8').matchAll(
+        /^import (?:.+ from )?"([^"]+)";$/gm,
+      ),
+    ].map(([, spec]) => spec)
+  const markdownKatex = path.join(components, 'markdownKatex.js')
+  if (!importsOf('markdownKatex.js').includes('katex/dist/katex.min.css')) {
+    throw new Error('dist/components/markdownKatex.js no longer imports the KaTeX stylesheet')
   }
-  const katexCss = createRequire(markdownImpl).resolve('katex/dist/katex.min.css')
+  for (const file of ['MarkdownImpl.js', 'markdownCache.js', 'markdownMath.js']) {
+    const eager = importsOf(file).filter((spec) => /katex|@streamdown\/math/i.test(spec))
+    if (eager.length) {
+      throw new Error(`dist/components/${file} imports ${eager.join(', ')} up front`)
+    }
+  }
+  if (
+    !readFileSync(path.join(components, 'markdownMath.js'), 'utf8').includes(
+      'import("./markdownKatex.js")',
+    )
+  ) {
+    throw new Error('dist/components/markdownMath.js no longer loads KaTeX on demand')
+  }
+  const katexCss = createRequire(markdownKatex).resolve('katex/dist/katex.min.css')
   const fontUrls = [...readFileSync(katexCss, 'utf8').matchAll(/url\(([^)]+)\)/g)].map(
     ([, url]) => url,
   )

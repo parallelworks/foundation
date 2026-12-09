@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { observeResizes } from '../test/resize'
 import Markdown from './Markdown'
 import { withoutUnfinishedTable } from './MarkdownImpl'
+import { loadKatex } from './markdownMath'
 
 // jsdom lacks it; streamdown's mermaid block waits for it before drawing.
 global.IntersectionObserver = class {
@@ -17,9 +18,9 @@ global.IntersectionObserver = class {
   }
 } as unknown as typeof IntersectionObserver
 
-// Both load lazily on first render; loading them up front keeps a busy test run within its timeout.
+// Each loads lazily on first render; loading them up front keeps a busy test run within its timeout.
 beforeAll(async () => {
-  await Promise.all([import('./MarkdownImpl'), import('@streamdown/mermaid')])
+  await Promise.all([import('./MarkdownImpl'), import('@streamdown/mermaid'), loadKatex()])
 }, 60_000)
 
 afterEach(cleanup)

@@ -1226,8 +1226,13 @@ animations) and streamdown's classes next to the theme contract:
 
 The prebuilt `@parallelworks/ui/styles.css` already includes both.
 
-For math, `Markdown` imports KaTeX's stylesheet itself, from the host's `katex`, so the host's bundler loads it and its fonts
-with the markdown renderer's lazy chunk. The bundler must accept CSS imported
+For math, `Markdown` loads KaTeX and its stylesheet, from the host's `katex`,
+only once some markdown has math to typeset: the host's bundler splits them,
+and the fonts the stylesheet names, into a lazy chunk of their own, so markdown
+without math never loads them. Until that chunk has loaded, math shows as the
+text it was written as, then typesets in place; markdown without math draws
+the same either way. A host does nothing for this: KaTeX's chunk loads on
+demand as the markdown renderer's own does. The bundler must accept CSS imported
 from JavaScript, as the editor's Monaco also requires. The renderer's math
 plugins still ask for katex 0.16, which has a prototype-pollution advisory;
 override them to the katex this package asks for, so they render with the copy
