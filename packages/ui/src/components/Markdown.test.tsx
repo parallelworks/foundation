@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import { unified } from 'unified'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { observeResizes } from '../test/resize'
 import Markdown from './Markdown'
@@ -316,6 +317,141 @@ describe('Markdown tildes', () => {
     expect(container).toHaveTextContent(
       'Test clusters (~$1.50/day each), plus snapshots (~$0.40/day).',
     )
+  })
+})
+
+describe('Markdown drawn again', () => {
+  // The highlighter loads a language on the first fence it colors.
+  beforeAll(async () => {
+    const { container, unmount } = render(<Markdown>{'```go\nfunc warm() {}\n```'}</Markdown>)
+    await waitFor(
+      () => expect(container.querySelector('[data-code-block] span[style]')).not.toBeNull(),
+      { timeout: 30_000 },
+    )
+    unmount()
+  }, 60_000)
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  // Every parse the renderer and the cache run goes through a unified processor.
+  const parses = () => vi.spyOn(Object.getPrototypeOf(unified()), 'parse')
+
+  const REPLY = [
+    '## Results',
+    '',
+    '| Suite | Passed |',
+    '| --- | --- |',
+    '| unit | 120 |',
+    '',
+    '- **build** passed, see [the log](https://example.com/log)',
+    '  - nested `step`',
+    '',
+    '```go',
+    'func main() {}',
+    '```',
+    '',
+    'Energy is $$E = mc^2$$. <kbd>Ctrl</kbd> 🚀',
+  ].join('\n')
+
+  const drawn = async (text: string) => {
+    const view = render(<Markdown>{text}</Markdown>)
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-code-block] span[style]')).not.toBeNull(),
+    )
+    // React's ids differ from one mount to the next.
+    const html = view.container.innerHTML.replaceAll(/_r_[0-9a-z]+_/g, '_r_id_')
+    view.unmount()
+    return html
+  }
+
+  it('parses finished markdown once, whole, and draws it the same again without parsing it', async () => {
+    const parse = parses()
+
+    const first = await drawn(REPLY)
+    expect(parse).toHaveBeenCalledTimes(1)
+    const again = await drawn(REPLY)
+
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(again).toBe(first)
+  })
+
+  it('keeps none of a reply as it streams', async () => {
+    const chunk = 'A reply still being written'
+    const view = render(<Markdown isStreaming>{chunk}</Markdown>)
+    await screen.findByText(chunk)
+    view.rerender(<Markdown isStreaming>{`${chunk}, and more of it.`}</Markdown>)
+    await screen.findByText(`${chunk}, and more of it.`)
+    view.unmount()
+    const parse = parses()
+
+    render(<Markdown>{chunk}</Markdown>)
+
+    await screen.findByText(chunk)
+    expect(parse).toHaveBeenCalled()
+  })
+
+  it('parses markdown it has drawn before again when it is drawn with other plugins', async () => {
+    const text = 'A diagram: ![plot](http://example.com/plot.png)'
+    const view = render(<Markdown>{text}</Markdown>)
+    await waitFor(() => expect(view.container.querySelector('img')).not.toBeNull())
+    view.unmount()
+
+    render(<Markdown httpsImagesOnly>{text}</Markdown>)
+
+    await screen.findByText('[Image blocked: plot]')
+  })
+
+  it('parses markdown it has drawn before again when it is drawn with other components', async () => {
+    const text = 'A paragraph drawn twice.'
+    const view = render(<Markdown>{text}</Markdown>)
+    await screen.findByText(text)
+    view.unmount()
+
+    const { container } = render(
+      <Markdown components={{ p: ({ node: _node, ...props }) => <p data-own {...props} /> }}>
+        {text}
+      </Markdown>,
+    )
+
+    await waitFor(() => expect(container.querySelector('p[data-own]')).toHaveTextContent(text))
+  })
+
+  // The cache holds 200,000 characters of text.
+  const LIMIT = 200_000
+  const fence = (name: string) => `\n\n\`\`\`go\nfunc ${name}() {}\n\`\`\``
+  const sized = (label: string, length: number) =>
+    `${label.padEnd(length - fence(label).length, 'x')}${fence(label)}`
+
+  it('parses again the markdown drawn longest ago once newer markdown fills the cache', async () => {
+    const recent = sized('Drawn first, and again since', 60)
+    const once = sized('Drawn once', 60)
+    const newer = sized('Drawn last', LIMIT - recent.length - 10)
+    await drawn(recent)
+    await drawn(once)
+    await drawn(recent)
+    await drawn(newer)
+    const parse = parses()
+
+    await drawn(newer)
+    await drawn(recent)
+    expect(parse).not.toHaveBeenCalled()
+    await drawn(once)
+    expect(parse).toHaveBeenCalled()
+  })
+
+  it('parses markdown longer than the cache holds each time, and keeps what it held', async () => {
+    const held = sized('Drawn before the long one', 60)
+    const huge = sized('A long document', LIMIT + 10)
+    await drawn(held)
+    await drawn(huge)
+    const parse = parses()
+
+    await drawn(held)
+    expect(parse).not.toHaveBeenCalled()
+    await drawn(huge)
+    expect(parse).toHaveBeenCalled()
   })
 })
 

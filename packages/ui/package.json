@@ -164,12 +164,16 @@
     "css-tree": "^3.2.1",
     "dequal": "^2.0.3",
     "gemoji": "^8.1.0",
+    "hast-util-to-jsx-runtime": "^2.3.7",
     "luxon": "^3.7.2",
     "react-zoom-pan-pinch": "^4.4.0",
+    "remark-parse": "^11.0.0",
+    "remark-rehype": "^11.1.2",
     "shiki": "^4.6.0",
     "streamdown": "^2.8.0",
     "swr": "^2.5.1",
-    "tailwind-merge": "^3.7.1"
+    "tailwind-merge": "^3.7.1",
+    "unified": "^11.0.5"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",

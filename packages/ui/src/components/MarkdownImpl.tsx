@@ -33,6 +33,7 @@ import { CODE_THEMES } from './codeTheme'
 import { ExternalLink } from './ExternalLink'
 import { rehypeHttpsImagesOnly } from './httpsImages'
 import type { MarkdownProps } from './Markdown'
+import { CachedBlock, wholeDocument } from './markdownCache'
 import { rehypeCodeBreaks } from './markdownCodeBreaks'
 import { readIsDark } from './useCssIsDark'
 
@@ -230,10 +231,10 @@ export default function MarkdownImpl({
   httpsImagesOnly,
   compact,
 }: MarkdownProps) {
-  // The renderer draws a different tree when streaming than when static, so
-  // switching as a reply finishes would draw every block again, its code
-  // uncolored and scrolled back to the top. Markdown that has streamed stays
-  // in streaming mode, with nothing left to animate or repair.
+  // Markdown that has streamed keeps the renderer's own blocks once it
+  // finishes, with nothing left to animate or repair: blocks of another kind
+  // would draw again, their code uncolored and scrolled back to the top.
+  // Markdown that hasn't is one block, drawn from the parse cache.
   const [streamed, setStreamed] = useState(!!isStreaming)
   if (isStreaming && !streamed) {
     setStreamed(true)
@@ -272,7 +273,10 @@ export default function MarkdownImpl({
         )}
       >
         <Streamdown
-          mode={streamed ? 'streaming' : 'static'}
+          mode="streaming"
+          {...(streamed
+            ? {}
+            : { BlockComponent: CachedBlock, parseMarkdownIntoBlocksFn: wholeDocument })}
           isAnimating={isStreaming ?? false}
           parseIncompleteMarkdown={isStreaming ?? false}
           {...(isStreaming ? ({ caret: 'block', className: 'markdown-streaming' } as const) : {})}
