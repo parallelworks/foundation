@@ -2,12 +2,13 @@
 // median and range of each measure per build.
 //
 //   node bench/chat/run.ts [--rounds 5] [--flows load,find] [--profiles phone,desktop] [--profile]
-//     [--count] [--json out.json] <name>=<built dir>...
+//     [--count] [--wide] [--json out.json] <name>=<built dir>...
 //
 // `--flows steps` also steps through every match of find as fast as frames allow, and counts the
 // steps that showed no match. `--flows math` adds a reply with math once the session is drawn, then
 // another, and times each until its formulas are typeset. `--flows bytes` sums what the page loaded,
-// compressed, before a reply with math and after it.
+// compressed, before a reply with math and after it. `--wide` ends each reply in code and a table
+// wider than the column.
 //
 // Each round measures every build in turn, the first of them alternating, so a busy moment of the
 // machine slows each about alike. Every time is taken in the page (frames, event and long-task
@@ -432,9 +433,12 @@ const STEP_MS = 1000
 
 /** Opens find on `query` once every turn is read, then steps through every match as fast as frames
  *  allow: the next Enter once a step shows its match, or after STEP_MS without. A step shows its
- *  match once the count names it and the current match's highlight is on text the reader sees,
- *  above the composer. From the first Enter: the steps that showed no match, each step to its
- *  match showing and to the next paint, the frames over 50 ms and the long tasks. The next paint is
+ *  match once the count names it and the current match's highlight is on text the reader sees:
+ *  above the composer, on the screen and inside every box around it that clips, such as a code
+ *  block that scrolls sideways. From the first Enter: the steps that showed no match, and of those
+ *  the ones with the match in view but for a box it is scrolled out of sideways; the steps after
+ *  which the page or anything around the transcript had scrolled sideways; each step to its match
+ *  showing and to the next paint, the frames over 50 ms and the long tasks. The next paint is
  *  the browser's own Event Timing: a mark posted after the frame, as `find` takes it, waits behind
  *  keys pressed back to back. Event Timing reports only keys of 16 ms or more, so a step it leaves
  *  out counts as 16 ms. */
@@ -460,7 +464,7 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
     )
     await page.waitForTimeout(500)
     const total = await page.evaluate(() => {
-      type Step = { at: number; want: number; shown?: number }
+      type Step = { at: number; want: number; shown?: number; down?: boolean; page?: boolean }
       const m = (window as never as { __m: Record<string, unknown> }).__m
       const taken: Step[] = []
       m['steps'] = taken
@@ -482,8 +486,48 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
         (document.querySelector('[data-testid="transcript-find-count"]')?.textContent ?? '')
           .replace(/,/g, '')
           .match(/^(\d+) of (\d+)\+?$/)
-      const shows = (want: number) => {
-        if (Number(label()?.[1]) !== want) {
+      // Whether a box clips what it holds sideways, by the element: its style doesn't change.
+      const clipping = new WeakMap<Element, boolean>()
+      const clips = (el: Element) => {
+        let clip = clipping.get(el)
+        if (clip === undefined) {
+          const style = getComputedStyle(el)
+          clip = style.overflowX !== 'visible' && style.display !== 'inline'
+          clipping.set(el, clip)
+        }
+        return clip
+      }
+      /** Whether all of rect is on the screen and inside each box from `from` to the transcript's
+       *  that clips sideways. */
+      const across = (rect: DOMRect, from: Element | null, log: Element) => {
+        if (rect.left < 0 || rect.right > document.documentElement.clientWidth) {
+          return false
+        }
+        for (let el = from; el && el !== log.parentElement; el = el.parentElement) {
+          if (clips(el)) {
+            const left = el.getBoundingClientRect().left + el.clientLeft
+            if (rect.left < left - 0.5 || rect.right > left + el.clientWidth + 0.5) {
+              return false
+            }
+          }
+        }
+        return true
+      }
+      /** Whether the page or anything around the transcript is scrolled sideways. */
+      const pageSideways = (log: Element) => {
+        if (window.scrollX !== 0) {
+          return true
+        }
+        for (let el = log.parentElement; el; el = el.parentElement) {
+          if (el.scrollLeft !== 0) {
+            return true
+          }
+        }
+        return false
+      }
+      /** Whether the step shows its match: down, above the composer, and across. */
+      const shows = (step: Step) => {
+        if (Number(label()?.[1]) !== step.want) {
           return false
         }
         const highlight = (
@@ -498,7 +542,9 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
         const bottom =
           log.querySelector('[data-composer-dock]')?.getBoundingClientRect().top ?? box.bottom
         const rect = range.getBoundingClientRect()
-        return rect.height > 0 && rect.top >= box.top && rect.bottom <= bottom
+        step.down = rect.height > 0 && rect.top >= box.top && rect.bottom <= bottom
+        step.page = pageSideways(log)
+        return step.down && across(rect, range.startContainer.parentElement, log)
       }
       window.addEventListener(
         'keydown',
@@ -510,7 +556,7 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
           const step: Step = { at: e.timeStamp, want: (Number(at) % Number(of)) + 1 }
           taken.push(step)
           const watch = () => {
-            if (shows(step.want)) {
+            if (shows(step)) {
               step.shown = performance.now()
             } else if (taken.at(-1) === step) {
               requestAnimationFrame(watch)
@@ -542,11 +588,13 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
       const from = m['from'] as number
       const gaps = frames.slice(1).map((t, i) => t - (frames[i] as number))
       const longtasks = (m['longtasks'] as { s: number; d: number }[]).filter((t) => t.s >= from)
-      const all = m['steps'] as { at: number; shown?: number }[]
+      const all = m['steps'] as { at: number; shown?: number; down?: boolean; page?: boolean }[]
       const timed = m['timed'] as { at: number; d: number }[]
       return {
         steps: all.length,
         unpainted: all.filter((s) => s.shown === undefined).length,
+        sideways: all.filter((s) => s.shown === undefined && s.down).length,
+        pageSideways: all.filter((s) => s.page).length,
         paint: all.map((s) => timed.find((t) => Math.abs(t.at - s.at) < 1)?.d ?? 16),
         shown: all.map((s) => (s.shown ?? Number.NaN) - s.at),
         over50: gaps.filter((g) => g > 50).length,
@@ -555,11 +603,13 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
       }
     })
     console.error(
-      `  ${profile} steps ${query}: ${taken.unpainted} of ${taken.steps} showed no match`,
+      `  ${profile} steps ${query}: ${taken.unpainted} of ${taken.steps} showed no match, ${taken.sideways} of them scrolled out sideways`,
     )
     return {
       steps: taken.steps,
       unpainted: taken.unpainted,
+      sideways: taken.sideways,
+      pageSideways: taken.pageSideways,
       paintMedian: median(taken.paint),
       paintMax: Math.max(...taken.paint),
       paintOver50: taken.paint.filter((v) => v > 50).length,
@@ -745,6 +795,7 @@ const { values, positionals } = parseArgs({
     profiles: { type: 'string', default: 'phone,desktop' },
     profile: { type: 'boolean', default: false },
     count: { type: 'boolean', default: false },
+    wide: { type: 'boolean', default: false },
     json: { type: 'string' },
   },
 })
@@ -765,7 +816,10 @@ const browser = await chromium.launch({
   args: ['--headless=new'],
 })
 const served = await Promise.all(
-  builds.map(async (build) => ({ ...build, ...(await serve(build.dir)) })),
+  builds.map(async (build) => {
+    const { server, url } = await serve(build.dir)
+    return { ...build, server, url: values.wide ? `${url}?wide` : url }
+  }),
 )
 const flows = (values.flows ?? '').split(',').filter(Boolean)
 const profiles = (values.profiles ?? '').split(',').filter(Boolean)

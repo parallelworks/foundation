@@ -157,16 +157,46 @@ export function rowOf(node: Node | null | undefined, scope: Element): HTMLElemen
   return row && scope.contains(row) ? row : null
 }
 
+// How far in from the side of a box that scrolls sideways a match is brought.
+const INLINE_ROOM = 16
+
+/** Scrolls each box between a match and the transcript that scrolls sideways, innermost first, so
+ *  all of the match is in it with room either side, or its start for one wider than the box. */
+function revealInline(range: Range, from: Element, log: Element): void {
+  for (let box: Element | null = from; box && box !== log; box = box.parentElement) {
+    if (box.scrollWidth <= box.clientWidth) {
+      continue
+    }
+    const { overflowX } = getComputedStyle(box)
+    if (overflowX !== 'auto' && overflowX !== 'scroll') {
+      continue
+    }
+    const rect = range.getBoundingClientRect()
+    const start = box.getBoundingClientRect().left + box.clientLeft
+    const room = Math.max(0, Math.min(INLINE_ROOM, (box.clientWidth - rect.width) / 2))
+    const left = rect.left - (start + room)
+    const right = rect.right - (start + box.clientWidth - room)
+    if (left < 0) {
+      box.scrollLeft += left
+    } else if (right > 0) {
+      box.scrollLeft += Math.min(left, right)
+    }
+  }
+}
+
 /** Brings a match into the part of the transcript the composer doesn't cover,
  *  a third of the way down, so the reader can read on from it. */
 export function revealRange(range: Range): void {
   const element = range.startContainer.parentElement
-  // Nearest first, for a match in a code block that scrolls sideways.
   element?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const log = element?.closest('[role="log"]')
-  if (!log || typeof range.getBoundingClientRect !== 'function') {
+  if (!element || !log || typeof range.getBoundingClientRect !== 'function') {
     return
   }
+  // The element is what the match's text is in: a line of code, a long comment or a table's cell
+  // can be wider than the box that scrolls it sideways, and `nearest` lines that up by its start,
+  // short of a match further along it.
+  revealInline(range, element, log)
   const box = log.getBoundingClientRect()
   const dock = log.querySelector(COMPOSER_DOCK)
   const bottom = dock ? dock.getBoundingClientRect().top : box.bottom
