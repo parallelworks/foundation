@@ -24,7 +24,7 @@ import { useChat, useChatStream } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
 import { ReaderHoldContext } from '../core/readerHold'
 import { replyOf, SLICE_PARTS, sliceReplies } from '../core/replySlices'
-import { createRowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
+import { createRowMemory, type RowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
 import type { TextIndex } from '../core/textIndex'
 import { rowOf, storedHolds, visibleText } from '../core/transcriptFind'
 import { type LoadReply, replyText } from '../core/useKeyboardShortcuts'
@@ -148,8 +148,9 @@ function heldRows(content: Element): HTMLElement[] {
 }
 
 // About how many parts the list reads at a time for a search, between which
-// the page goes on.
-const READ_PARTS = 50
+// the page goes on: few enough that a batch takes less than a phone's frame,
+// so a key pressed meanwhile waits for one batch at most.
+const READ_PARTS = 25
 
 /** The next messages to read for a search: those the list doesn't draw and
  *  hasn't read, about READ_PARTS parts of them, nearest the window first. With a
@@ -182,6 +183,77 @@ function unread(
     parts += 1 + (message.parts?.length ?? 0)
   }
   return picked.sort((a, b) => a - b).flatMap((i) => messages[i] ?? [])
+}
+
+/** Out of sight and out of reach: the rows a search reads, as they would show. It draws the
+ *  messages the list doesn't draw a batch at a time, reads each into the index and lets go of
+ *  them. Its own state, so a batch draws only its rows and not the list around them. */
+function SearchReader({
+  messages,
+  start,
+  end,
+  textIndex,
+  indexing,
+  readsStored,
+  memory,
+  rowProps,
+}: {
+  messages: Message[]
+  start: number
+  end: number
+  textIndex: TextIndex
+  indexing: boolean
+  readsStored: string | undefined
+  memory: RowMemory
+  rowProps: Omit<MessageRowsProps, 'messages' | 'attached' | 'streaming'>
+}) {
+  // The messages it is reading now: drawn out of sight, read, let go of.
+  const [reading, setReading] = useState<Message[]>(NO_MESSAGES)
+  const readerRef = useRef<HTMLDivElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new memory clears what was read, so reading starts again
+  useEffect(() => {
+    if (!indexing || reading.length > 0) {
+      return
+    }
+    // The page goes on between batches.
+    const timer = setTimeout(() => {
+      const next = unread(messages, start, end, textIndex, readsStored)
+      if (next.length > 0) {
+        setReading(next)
+      }
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [indexing, readsStored, textIndex, reading, messages, start, end, memory])
+  useLayoutEffect(() => {
+    if (reading.length === 0) {
+      return
+    }
+    const rows = [...(readerRef.current?.children ?? [])]
+    for (const message of reading) {
+      const row = rows.find((r) => r instanceof HTMLElement && r.dataset['row'] === message.id)
+      textIndex.set(message, row ? visibleText(row) : '')
+    }
+    setReading(NO_MESSAGES)
+  }, [reading, textIndex])
+  return (
+    <div
+      ref={readerRef}
+      aria-hidden="true"
+      inert
+      className="pointer-events-none fixed top-0 left-0 h-0 w-full max-w-[var(--chat-column,50rem)] overflow-hidden opacity-0 [contain:strict]"
+    >
+      {reading.length > 0 && (
+        <RowMemoryContext value={memory}>
+          <MessageRows
+            {...rowProps}
+            messages={reading}
+            attached={reading.at(-1) === messages.at(-1)}
+            streaming={false}
+          />
+        </RowMemoryContext>
+      )}
+    </div>
+  )
 }
 
 const jumpClasses =
@@ -508,34 +580,6 @@ export default function ChatMessageList({
   useEffect(() => {
     textIndex?.clear()
   }, [memory, textIndex])
-  // The messages a search is reading now: drawn out of sight, read, let go of.
-  const [reading, setReading] = useState<Message[]>(NO_MESSAGES)
-  const readerRef = useRef<HTMLDivElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new memory clears what was read, so reading starts again
-  useEffect(() => {
-    if (!indexing || !textIndex || reading.length > 0) {
-      return
-    }
-    // The page goes on between batches.
-    const timer = setTimeout(() => {
-      const next = unread(messages, start, end, textIndex, readsStored)
-      if (next.length > 0) {
-        setReading(next)
-      }
-    }, 0)
-    return () => clearTimeout(timer)
-  }, [indexing, readsStored, textIndex, reading, messages, start, end, memory])
-  useLayoutEffect(() => {
-    if (reading.length === 0 || !textIndex) {
-      return
-    }
-    const rows = [...(readerRef.current?.children ?? [])]
-    for (const message of reading) {
-      const row = rows.find((r) => r instanceof HTMLElement && r.dataset['row'] === message.id)
-      textIndex.set(message, row ? visibleText(row) : '')
-    }
-    setReading(NO_MESSAGES)
-  }, [reading, textIndex])
   // The first row in view and where it was, so the rows drawn or let go of
   // around it leave what the reader is looking at where it is.
   const keptRef = useRef<{ row: Element; top: number } | null>(null)
@@ -1151,25 +1195,17 @@ export default function ChatMessageList({
     onApprovalAnswer,
   }
 
-  // Out of sight and out of reach: the rows a search reads, as they would show.
   const reader = textIndex && (
-    <div
-      ref={readerRef}
-      aria-hidden="true"
-      inert
-      className="pointer-events-none fixed top-0 left-0 h-0 w-full max-w-[var(--chat-column,50rem)] overflow-hidden opacity-0 [contain:strict]"
-    >
-      {reading.length > 0 && (
-        <RowMemoryContext value={memory}>
-          <MessageRows
-            {...rowProps}
-            messages={reading}
-            attached={reading.at(-1) === messages.at(-1)}
-            streaming={false}
-          />
-        </RowMemoryContext>
-      )}
-    </div>
+    <SearchReader
+      messages={messages}
+      start={start}
+      end={end}
+      textIndex={textIndex}
+      indexing={indexing}
+      readsStored={readsStored}
+      memory={memory}
+      rowProps={rowProps}
+    />
   )
 
   const list = (

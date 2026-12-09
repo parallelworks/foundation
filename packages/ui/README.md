@@ -1133,7 +1133,9 @@ or loaded nothing. The signal aborts once the reader changes the query or
 closes find.
 
 Find reads the messages the list doesn't draw by drawing them out of sight, so
-it finds what the view shows of them. With `findReadsStored`, it draws only
+it finds what the view shows of them. It draws about 25 parts at a time, each
+batch on its own without drawing the list again, so a key pressed while it
+reads waits for one batch at most. With `findReadsStored`, it draws only
 those whose stored text (what the host gave: text, prompts, pastes, thoughts,
 results, decisions and a call's argument values) holds the query, matched as a
 server's search of the same history matches it, case folded. In a long session
