@@ -427,8 +427,11 @@ const STEP_MS = 1000
 /** Opens find on `query` once every turn is read, then steps through every match as fast as frames
  *  allow: the next Enter once a step shows its match, or after STEP_MS without. A step shows its
  *  match once the count names it and the current match's highlight is on text the reader sees,
- *  above the composer. From the first Enter: the steps that showed no match, each step to the next
- *  paint and to its match showing, the frames over 50 ms and the long tasks. */
+ *  above the composer. From the first Enter: the steps that showed no match, each step to its
+ *  match showing and to the next paint, the frames over 50 ms and the long tasks. The next paint is
+ *  the browser's own Event Timing: a mark posted after the frame, as `find` takes it, waits behind
+ *  keys pressed back to back. Event Timing reports only keys of 16 ms or more, so a step it leaves
+ *  out counts as 16 ms. */
 async function steps(browser: Browser, profile: string, url: string, query: string) {
   const { context, page } = await open(browser, profile)
   try {
@@ -451,10 +454,19 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
     )
     await page.waitForTimeout(500)
     const total = await page.evaluate(() => {
-      type Step = { at: number; want: number; paint?: number; shown?: number }
+      type Step = { at: number; want: number; shown?: number }
       const m = (window as never as { __m: Record<string, unknown> }).__m
       const taken: Step[] = []
       m['steps'] = taken
+      const timed: { at: number; d: number }[] = []
+      m['timed'] = timed
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) {
+          if (e.name === 'keydown') {
+            timed.push({ at: e.startTime, d: e.duration })
+          }
+        }
+      }).observe({ type: 'event', durationThreshold: 16 } as PerformanceObserverInit)
       m['frames'] = []
       m['from'] = performance.now()
       m['recording'] = true
@@ -491,11 +503,6 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
           const [, at = '0', of = '1'] = label() ?? []
           const step: Step = { at: e.timeStamp, want: (Number(at) % Number(of)) + 1 }
           taken.push(step)
-          const channel = new MessageChannel()
-          channel.port1.onmessage = () => {
-            step.paint = performance.now()
-          }
-          requestAnimationFrame(() => channel.port2.postMessage(0))
           const watch = () => {
             if (shows(step.want)) {
               step.shown = performance.now()
@@ -529,11 +536,12 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
       const from = m['from'] as number
       const gaps = frames.slice(1).map((t, i) => t - (frames[i] as number))
       const longtasks = (m['longtasks'] as { s: number; d: number }[]).filter((t) => t.s >= from)
-      const all = m['steps'] as { at: number; paint?: number; shown?: number }[]
+      const all = m['steps'] as { at: number; shown?: number }[]
+      const timed = m['timed'] as { at: number; d: number }[]
       return {
         steps: all.length,
         unpainted: all.filter((s) => s.shown === undefined).length,
-        paint: all.map((s) => (s.paint ?? Number.NaN) - s.at),
+        paint: all.map((s) => timed.find((t) => Math.abs(t.at - s.at) < 1)?.d ?? 16),
         shown: all.map((s) => (s.shown ?? Number.NaN) - s.at),
         over50: gaps.filter((g) => g > 50).length,
         longTasks: longtasks.length,
@@ -547,7 +555,8 @@ async function steps(browser: Browser, profile: string, url: string, query: stri
       steps: taken.steps,
       unpainted: taken.unpainted,
       paintMedian: median(taken.paint),
-      paintMax: Math.max(...taken.paint.filter((v) => !Number.isNaN(v))),
+      paintMax: Math.max(...taken.paint),
+      paintOver50: taken.paint.filter((v) => v > 50).length,
       shownMedian: median(taken.shown),
       shownMax: Math.max(...taken.shown.filter((v) => !Number.isNaN(v))),
       over50: taken.over50,
