@@ -1239,6 +1239,11 @@ overrides:
 Inline math takes `$$` within a sentence; a single `$` stays text, so prices
 are never read as math.
 
+`Markdown` keeps what finished text it has drawn parsed into, so the same text
+drawn again, as a conversation is opened again, switched back to or found in,
+isn't parsed again. It keeps the most recently drawn 200,000 characters' worth,
+about 10 MB; text that is streaming is parsed as it arrives.
+
 ### Without the components
 
 `@parallelworks/ui/ai/headless` is the part of the chat that draws nothing:
