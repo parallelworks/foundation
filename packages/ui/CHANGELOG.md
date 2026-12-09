@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.2](https://github.com/parallelworks/foundation/compare/ui-v0.164.1...ui-v0.164.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** stepping quickly through find's matches no longer lands on one with nothing shown ([#917](https://github.com/parallelworks/foundation/issues/917)) ([85dbc05](https://github.com/parallelworks/foundation/commit/85dbc05caa436de16b09e4af5243fed52eb117c4))
+
 ## [0.164.1](https://github.com/parallelworks/foundation/compare/ui-v0.164.0...ui-v0.164.1) (2026-12-09)
 
 
