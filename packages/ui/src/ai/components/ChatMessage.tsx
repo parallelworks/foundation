@@ -479,7 +479,7 @@ function ChatMessage({
                   )}
                   <div
                     className={cx(
-                      'px-4 py-2.5 chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-tint',
+                      'px-4 py-2.5 reading-ink chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-tint',
                       hasPastes && 'chat-bubble-roomy',
                     )}
                   >
@@ -489,7 +489,7 @@ function ChatMessage({
               ) : isUser ? (
                 <div
                   className={cx(
-                    'px-4 py-2.5 chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-bubble-user',
+                    'px-4 py-2.5 reading-ink chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-bubble-user',
                     hasPastes && 'chat-bubble-roomy',
                   )}
                 >
