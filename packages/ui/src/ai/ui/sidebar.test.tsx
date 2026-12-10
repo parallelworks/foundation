@@ -91,6 +91,47 @@ describe('SidebarRowBody', () => {
   })
 })
 
+describe('SidebarRow highlight', () => {
+  // Chrome can draw an element's background as it was before for a frame as a fade of it ends.
+  it('fades its highlight on a layer under its content, never its own background', () => {
+    render(
+      <ul>
+        <SidebarRow selected menuItems={[]} openMenu={vi.fn()}>
+          <a href="#a">Open</a>
+        </SidebarRow>
+        <SidebarRow selected={false} menuItems={[]} openMenu={vi.fn()}>
+          <a href="#b">Closed</a>
+        </SidebarRow>
+      </ul>,
+    )
+    const [open, closed] = screen.getAllByRole('listitem')
+    expect(open).toHaveClass('after:opacity-100', 'after:transition-opacity')
+    expect(closed).toHaveClass('hover:before:opacity-100', 'before:transition-opacity')
+    expect(closed).not.toHaveClass('after:opacity-100')
+    for (const row of [open, closed]) {
+      for (const transition of ['transition', 'transition-all', 'transition-colors']) {
+        expect(row).not.toHaveClass(transition)
+      }
+    }
+  })
+
+  it('shows the open tint while its menu is up', () => {
+    render(
+      <ul>
+        <SidebarRow
+          selected={false}
+          menuItems={[{ label: 'Rename', onClick: vi.fn() }]}
+          openMenu={vi.fn()}
+        >
+          <a href="#a">Row</a>
+        </SidebarRow>
+      </ul>,
+    )
+    fireEvent.contextMenu(screen.getByRole('listitem'))
+    expect(screen.getByRole('listitem')).toHaveClass('after:opacity-100')
+  })
+})
+
 describe('SidebarRow shortcuts', () => {
   function Row({ onDelete, onArchive }: { onDelete: () => void; onArchive: () => void }) {
     return (

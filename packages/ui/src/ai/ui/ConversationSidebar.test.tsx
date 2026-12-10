@@ -322,8 +322,10 @@ describe('ConversationSidebar in the app frame', () => {
     )
     const open = screen.getByText('Item b').closest('li')
     expect(open).toHaveAttribute('data-selected')
-    expect(open).toHaveClass('bg-(--pw-frame-active-bg)')
-    expect(screen.getByText('Item a').closest('li')).toHaveClass('hover:bg-(--pw-frame-hover)')
+    expect(open).toHaveClass('after:bg-(--pw-frame-active-bg)', 'after:opacity-100')
+    const other = screen.getByText('Item a').closest('li')
+    expect(other).toHaveClass('before:bg-(--pw-frame-hover)', 'hover:before:opacity-100')
+    expect(other).not.toHaveClass('after:opacity-100')
   })
 })
 

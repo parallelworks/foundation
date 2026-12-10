@@ -607,6 +607,25 @@ export const ClippedTitle: StoryObj<{ inNavigation: boolean }> = {
   },
 }
 
+/** A click moves the highlight to the row in a fade: the open row's tint is a layer under the
+ *  row's content that fades in as the last row's fades out. Only the layers' opacity changes. A
+ *  fade of the row's own background let Chrome draw that background as it was before for a frame
+ *  as the fade ended, which flashed the highlight back onto the row that had been open. */
+export const SelectionFade: StoryObj<{ inNavigation: boolean }> = {
+  ...ClippedTitle,
+  play: async ({ canvasElement }) => {
+    const last = rowNamed(canvasElement, 'Fix the flaky upload test')
+    const next = rowNamed(canvasElement, 'Write release notes')
+    await userEvent.click(within(next).getByText('Write release notes'))
+    await waitFor(() => expect(getComputedStyle(next, '::after').opacity).toBe('1'))
+    await waitFor(() => expect(getComputedStyle(last, '::after').opacity).toBe('0'))
+    for (const row of [last, next]) {
+      await expect(getComputedStyle(row).transitionDuration).toBe('0s')
+      await expect(getComputedStyle(row, '::after').transitionProperty).toBe('opacity')
+    }
+  },
+}
+
 /** While the host is still fetching, the list sketches its rows in a tint that shows on the
  *  panel, and says once that it is loading. */
 export const Loading: StoryObj<{ loading: boolean }> = {
