@@ -3,23 +3,24 @@
 React components built on one theme contract. Each surface is its own subpath,
 so an application ships only what it imports:
 
-| Subpath                                                                                                      | Contents                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.`                                                                                                          | theme contract, primitives (buttons, inputs, tables, tooltips, modals, dropdowns, settings layouts, page header), `UIProvider`                                        |
-| `./headless`                                                                                                 | the formatters, `useStrings`, `UIStringsProvider`, `useLocale` and `useClock` with nothing to draw them: no component, stylesheet or DOM-only package comes with it   |
-| `./theme`                                                                                                    | theme seeds and presets, `generateTheme`, `applyTheme`, `fitSeed`                                                                                                     |
-| `./icons`                                                                                                    | the icon barrel                                                                                                                                                       |
-| `./app-frame`                                                                                                | inset application frame, resizable navigation, icon rail, and mobile drawer                                                                                           |
-| `./list`                                                                                                     | list pages, tables, row menus and list controls                                                                                                                       |
-| `./form`                                                                                                     | `DynamicForm` and its field registry                                                                                                                                  |
-| `./graph`                                                                                                    | job dependency graph and tree view, and the visual workflow editor: the graph, the run form as an inputs editor, and their dialogs                                    |
-| `./editor`                                                                                                   | Monaco editor (`monaco-editor` is an optional peer), loaded on first mount with the languages it needs; YAML validation, completion and hover run in a bundled worker |
-| `./logviewer`                                                                                                | log viewer with ANSI color and search                                                                                                                                 |
-| `./file-explorer`                                                                                            | object storage explorer over a host-supplied provider                                                                                                                 |
-| `./access`                                                                                                   | `AccessDrawer`: who has access to a resource, and granting roles to people and groups                                                                                 |
-| `./ai`, `./ai/openai`, `./ai/mock`                                                                           | chat interface and adapters                                                                                                                                           |
-| `./ai/headless`                                                                                              | the chat's types and logic with nothing to draw them: no React or stylesheet comes with it                                                                            |
-| `./theme.css`, `./base.css`, `./fonts.css`, `./styles.css`, `./logviewer.css`, `./ai.css`, `./app-frame.css` | stylesheets                                                                                                                                                           |
+| Subpath                                                                                                                        | Contents                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.`                                                                                                                            | theme contract, primitives (buttons, inputs, tables, tooltips, modals, dropdowns, settings layouts, page header), `UIProvider`                                        |
+| `./headless`                                                                                                                   | the formatters, `useStrings`, `UIStringsProvider`, `useLocale` and `useClock` with nothing to draw them: no component, stylesheet or DOM-only package comes with it   |
+| `./theme`                                                                                                                      | theme seeds and presets, `generateTheme`, `applyTheme`, `fitSeed`                                                                                                     |
+| `./icons`                                                                                                                      | the icon barrel                                                                                                                                                       |
+| `./app-frame`                                                                                                                  | inset application frame, resizable navigation, icon rail, and mobile drawer                                                                                           |
+| `./list`                                                                                                                       | list pages, tables, row menus and list controls                                                                                                                       |
+| `./form`                                                                                                                       | `DynamicForm` and its field registry                                                                                                                                  |
+| `./graph`                                                                                                                      | job dependency graph and tree view, and the visual workflow editor: the graph, the run form as an inputs editor, and their dialogs                                    |
+| `./editor`                                                                                                                     | Monaco editor (`monaco-editor` is an optional peer), loaded on first mount with the languages it needs; YAML validation, completion and hover run in a bundled worker |
+| `./logviewer`                                                                                                                  | log viewer with ANSI color and search                                                                                                                                 |
+| `./terminal`                                                                                                                   | terminal view over a host-supplied connection (xterm.js and its addons are optional peers), and an adapter for a framed websocket                                     |
+| `./file-explorer`                                                                                                              | object storage explorer over a host-supplied provider                                                                                                                 |
+| `./access`                                                                                                                     | `AccessDrawer`: who has access to a resource, and granting roles to people and groups                                                                                 |
+| `./ai`, `./ai/openai`, `./ai/mock`                                                                                             | chat interface and adapters                                                                                                                                           |
+| `./ai/headless`                                                                                                                | the chat's types and logic with nothing to draw them: no React or stylesheet comes with it                                                                            |
+| `./theme.css`, `./base.css`, `./fonts.css`, `./styles.css`, `./logviewer.css`, `./terminal.css`, `./ai.css`, `./app-frame.css` | stylesheets                                                                                                                                                           |
 
 Markdown's math and diagrams come from optional peers, as the editor's Monaco
 does. A host that imports `.`, `./ai`, `./graph` or `./file-explorer`, which
@@ -1715,6 +1716,60 @@ When using `AppFrameNavItem`, also import
 `@parallelworks/ui/app-frame.css` import includes both stylesheets and continues
 to work without changes. Use either the combined import or the two separate
 imports; there is no need to load both forms.
+
+## Terminal
+
+`./terminal` draws a shell with xterm.js. The host owns the transport: it passes a
+connection, and the view knows nothing of websockets, ssh or sessions. Tabs, titles and
+the window around a terminal stay with the host, and so does the server that runs the shell.
+
+```tsx
+import { Terminal, type TerminalConnection } from '@parallelworks/ui/terminal'
+import '@parallelworks/ui/terminal.css'
+
+const connection: TerminalConnection = {
+  write: (data) => socket.send(data),
+  resize: (cols, rows) => socket.send(JSON.stringify({ cols, rows })),
+  onData: (handler) => subscribeToOutput(handler),
+  onExit: (handler) => subscribeToExit(handler),
+}
+
+<Terminal connection={connection} connecting={!open} onReconnect={reconnect} />
+```
+
+xterm.js and its addons are optional peers, as Monaco is for the editor: a host with a
+terminal installs `@xterm/xterm`, `@xterm/addon-fit`, `@xterm/addon-unicode11`,
+`@xterm/addon-web-links`, `@xterm/addon-clipboard` and `@xterm/addon-webgl`. A host
+without one installs none of them and ships none of it.
+
+- **Rendering.** Unicode 11 widths, fitting the container on every resize, and WebGL where
+  the browser has it, with xterm's own renderer where it does not. `webgl={false}` frees
+  the context for a terminal out of sight, since browsers cap them per page. `addons`
+  adds more, such as `@xterm/addon-image`, made fresh for each terminal.
+- **Input.** Copy on select; Cmd+K clears on a Mac; on Windows, Ctrl+C copies a selection
+  and Ctrl+V pastes. A program that turns on the kitty keyboard protocol gets Shift+Enter
+  and Ctrl+Enter encoded as it asked. `passThroughKey` keeps keys for the page, such as
+  the host's own shortcuts. `onPaste` sees each paste first; calling `preventDefault`
+  keeps it from the shell, so a host can send pasted files its own way.
+- **Clipboard.** A program may write the clipboard through OSC 52 and never reads it back.
+  `clipboard` takes another provider, or `false` to turn OSC 52 off.
+- **Links.** Only http and https links open, in a new tab with `noopener`; `openLink`
+  replaces how, and `false` leaves links as text.
+- **Colors.** From the theme's tokens through the `--terminal-*` properties in
+  terminal.css, following the page's light and dark scheme. `colorScheme` fixes one
+  scheme for the terminal alone; `theme` lays xterm colors over the tokens.
+- **States.** `connecting`, and once the connection's `onExit` fires, the exit code or
+  `closedText`, with Reconnect when the host passes `onReconnect`. A new `connection`
+  keeps the scrollback and continues below it.
+
+The ref gives `focus`, `clear`, `fit` and the xterm instance. A host that manages xterm
+instances itself, outside React, extends `ShellTerminal`, which carries all of the above
+except the states and the colors' tokens.
+
+`framedSocketConnection(socket, id, peerVersion)` is a connection over a websocket that
+carries many terminals: each binary frame is `[type][terminal id][payload]`, the id
+length-prefixed from protocol version 2. The framing's helpers and `AttachAddon`, which
+attaches an xterm to the socket directly, are exported for a host that speaks it.
 
 ## Developing stories and tests
 

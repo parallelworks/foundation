@@ -34,6 +34,7 @@ const CSS_ENTRYPOINTS = [
   'base.css',
   'fonts.css',
   'logviewer.css',
+  'terminal.css',
   'ai.css',
   'app-frame.css',
   'app-frame/layout.css',
@@ -47,6 +48,10 @@ const MARKDOWN_PEERS = Object.fromEntries(
     name,
     uiPkg.peerDependencies[name],
   ]),
+)
+// The terminal's xterm.js and addons: optional peers, as Monaco is for the editor.
+const TERMINAL_PEERS = Object.fromEntries(
+  Object.entries(uiPkg.peerDependencies).filter(([name]) => name.startsWith('@xterm/')),
 )
 // The entries the README tells a host to install MARKDOWN_PEERS for. A host
 // that imports only the others installs none of them.
@@ -128,6 +133,8 @@ try {
           // renders Markdown resolves them, so the fixture installs them as a
           // host that renders Markdown does.
           ...MARKDOWN_PEERS,
+          // Optional peers for the terminal, installed as a host with one does.
+          ...TERMINAL_PEERS,
           // streamdown's public types (surfaced via ChatUIConfig's
           // markdownComponents) reference mermaid, whose declarations import
           // type-fest without declaring it; a strict consumer without
@@ -503,6 +510,10 @@ try {
     path.join(fixture, 'consumer.ts'),
     [
       "import { AppFrame, type AppFrameProps } from '@parallelworks/ui/app-frame'",
+      "import { framedSocketConnection, Terminal, type TerminalConnection, type TerminalProps } from '@parallelworks/ui/terminal'",
+      'export const terminalProps = (connection: TerminalConnection): TerminalProps => ({ connection, colorScheme: "dark" })',
+      'export const terminal = Terminal',
+      'export const framed = framedSocketConnection',
       'export const frameProps: AppFrameProps = { navigation: null, children: null }',
       'export const frame = AppFrame',
       "import { deriveTheme, parseTheme, schemeFor, THEME_PRESETS } from '@parallelworks/ui/theme'",

@@ -1,7 +1,7 @@
 {
   "name": "@parallelworks/ui",
   "version": "0.165.0",
-  "description": "React UI components: a theme contract, icons, brand logos, primitives, lists, forms, a job graph, a code editor, a log viewer, a file explorer and an AI chat, each on its own subpath",
+  "description": "React UI components: a theme contract, icons, brand logos, primitives, lists, forms, a job graph, a code editor, a log viewer, a terminal, a file explorer and an AI chat, each on its own subpath",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -26,6 +26,8 @@
     "./styles.css": "./src/styles.css",
     "./logviewer": "./src/logviewer/index.ts",
     "./logviewer.css": "./src/logviewer/logviewer.css",
+    "./terminal": "./src/terminal/index.ts",
+    "./terminal.css": "./src/terminal/terminal.css",
     "./graph": "./src/graph/index.ts",
     "./form": "./src/form/index.ts",
     "./editor": "./src/editor/index.ts",
@@ -76,6 +78,11 @@
         "import": "./dist/logviewer/index.js"
       },
       "./logviewer.css": "./dist/logviewer/logviewer.css",
+      "./terminal": {
+        "types": "./dist/terminal/index.d.ts",
+        "import": "./dist/terminal/index.js"
+      },
+      "./terminal.css": "./dist/terminal/terminal.css",
       "./graph": {
         "types": "./dist/graph/index.d.ts",
         "import": "./dist/graph/index.js"
@@ -132,7 +139,7 @@
   "scripts": {
     "build": "vite build && pnpm build:types && pnpm build:css",
     "build:types": "tsc -p tsconfig.build.json && node scripts/declaration-extensions.mjs",
-    "build:css": "mkdir -p dist/styles dist/logviewer dist/ai && cp src/styles/theme.css src/styles/base.css src/styles/fonts.css src/styles/*.woff2 dist/styles/ && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && cp src/logviewer/logviewer.css dist/logviewer/ && cp src/ai/ai.css dist/ai/ && mkdir -p dist/app-frame && cp src/app-frame/*.css dist/app-frame/ && cat src/app-frame/layout.css src/app-frame/navigation.css > dist/app-frame/app-frame.css",
+    "build:css": "mkdir -p dist/styles dist/logviewer dist/ai && cp src/styles/theme.css src/styles/base.css src/styles/fonts.css src/styles/*.woff2 dist/styles/ && tailwindcss -i ./src/styles.css -o ./dist/styles.css --minify && cp src/logviewer/logviewer.css dist/logviewer/ && mkdir -p dist/terminal && cp src/terminal/terminal.css dist/terminal/ && cp src/ai/ai.css dist/ai/ && mkdir -p dist/app-frame && cp src/app-frame/*.css dist/app-frame/ && cat src/app-frame/layout.css src/app-frame/navigation.css > dist/app-frame/app-frame.css",
     "clean": "rm -rf dist",
     "test": "vitest run --fsModuleCachePath=node_modules/.vitest-cache",
     "lint:package": "publint --strict",
@@ -148,6 +155,12 @@
   "peerDependencies": {
     "@streamdown/math": "^1.0.4",
     "@streamdown/mermaid": "^1.0.4",
+    "@xterm/addon-clipboard": "^0.2.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-unicode11": "^0.9.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/addon-webgl": "^0.19.0",
+    "@xterm/xterm": "^6.0.0",
     "katex": "^0.19.1",
     "monaco-editor": "^0.57.0 || ^0.58.0",
     "react": "^19.0.0",
@@ -193,6 +206,12 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "@xterm/addon-clipboard": "0.2.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-web-links": "0.12.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
     "jsdom": "^31.0.1",
     "katex": "^0.19.1",
     "monaco-editor": "^0.58.0",
@@ -215,6 +234,24 @@
       "optional": true
     },
     "@streamdown/mermaid": {
+      "optional": true
+    },
+    "@xterm/addon-clipboard": {
+      "optional": true
+    },
+    "@xterm/addon-fit": {
+      "optional": true
+    },
+    "@xterm/addon-unicode11": {
+      "optional": true
+    },
+    "@xterm/addon-web-links": {
+      "optional": true
+    },
+    "@xterm/addon-webgl": {
+      "optional": true
+    },
+    "@xterm/xterm": {
       "optional": true
     },
     "katex": {

@@ -1,0 +1,103 @@
+/* The terminal view. xterm's own stylesheet comes first: @xterm/xterm is a
+ * peer of this package, so it resolves from here wherever the host installed it. */
+@import "@xterm/xterm/css/xterm.css";
+
+/*
+ * xterm's colors, from the theme's tokens. Terminal.tsx resolves each one in
+ * the terminal's own color-scheme, so a host restyles a terminal by setting
+ * these on it, and the colorScheme prop flips every light-dark() token below.
+ * Bright colors share their color's token, as in the log viewer. ANSI black
+ * is the page's darkest surface in dark mode, as programs that paint a black
+ * background expect, and the text tone in light mode; bright black, which
+ * shells use for dimmed text, is the placeholder tone.
+ */
+.pw-terminal {
+  --terminal-background: var(--theme-panel-bg);
+  --terminal-foreground: var(--theme-app);
+  --terminal-cursor: var(--theme-app);
+  --terminal-selection: color-mix(in srgb, var(--theme-accent) 35%, transparent);
+  --terminal-black: light-dark(var(--theme-ansi-black), var(--theme-app-bg));
+  --terminal-red: var(--theme-ansi-red);
+  --terminal-green: var(--theme-ansi-green);
+  --terminal-yellow: var(--theme-ansi-yellow);
+  --terminal-blue: var(--theme-ansi-blue);
+  --terminal-magenta: var(--theme-ansi-magenta);
+  --terminal-cyan: var(--theme-ansi-cyan);
+  --terminal-white: var(--theme-ansi-white);
+  --terminal-bright-black: var(--theme-placeholder);
+  --terminal-bright-red: var(--theme-ansi-red);
+  --terminal-bright-green: var(--theme-ansi-green);
+  --terminal-bright-yellow: var(--theme-ansi-yellow);
+  --terminal-bright-blue: var(--theme-ansi-blue);
+  --terminal-bright-magenta: var(--theme-ansi-magenta);
+  --terminal-bright-cyan: var(--theme-ansi-cyan);
+  --terminal-bright-white: var(--theme-app);
+
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--terminal-background);
+  color: var(--terminal-foreground);
+}
+
+.pw-terminal-host {
+  position: absolute;
+  inset: 0;
+  padding: 6px;
+}
+
+.pw-terminal-host .xterm {
+  height: 100%;
+  /* The view scrolls itself on a drag; the page must not pan or zoom instead. */
+  touch-action: none;
+}
+
+.pw-terminal-cover {
+  position: absolute;
+  inset: 0;
+  /* Above xterm's helper layer (z-index 5), or the pointer reaches the shell
+   * through the cover and its button cannot be pressed. */
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--theme-muted-text-color);
+  background: color-mix(in srgb, var(--terminal-background) 82%, transparent);
+}
+
+.pw-terminal-cover p {
+  margin: 0;
+  max-width: 50ch;
+}
+
+.pw-terminal-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--theme-accent);
+  animation: pw-terminal-pulse 1s ease-in-out infinite;
+}
+
+@keyframes pw-terminal-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pw-terminal-pulse {
+    animation: none;
+  }
+}
