@@ -16,6 +16,7 @@ import {
   UploadIcon,
   UserIcon,
 } from '../icons'
+import { PHOTO } from '../test/photo'
 import {
   applyTheme,
   DEFAULT_PRESET,
@@ -232,6 +233,25 @@ export const Avatars: StoryObj = {
         'KJ',
       ),
     )
+  },
+}
+
+/** On a line of text, a picture and initials sit alike, so nothing moves when a picture loads. */
+export const AvatarsInText: StoryObj<{ size: AvatarSize }> = {
+  args: { size: 'sm' },
+  argTypes: { size: { control: 'select', options: ['xs', 'sm', 'md', 'lg', 'xl', '2xl'] } },
+  render: ({ size }) => (
+    <p className="text-sm">
+      Reviewed by <Avatar name="Ada Lovelace" src={PHOTO} size={size} /> Ada Lovelace and{' '}
+      <Avatar name="Grace Hopper" size={size} /> Grace Hopper
+    </p>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const ada = canvas.getByRole('img', { name: 'Ada Lovelace' })
+    await waitFor(() => expect(ada.querySelector('img')).toBeVisible())
+    const grace = canvas.getByRole('img', { name: 'Grace Hopper' })
+    await expect(ada.getBoundingClientRect().top).toBe(grace.getBoundingClientRect().top)
   },
 }
 

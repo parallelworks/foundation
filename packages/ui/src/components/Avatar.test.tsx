@@ -81,6 +81,14 @@ describe('Avatar', () => {
     expect(screen.queryByText('AL')).not.toBeInTheDocument()
   })
 
+  it('sits the same on a line of text whether it shows a picture or initials', () => {
+    const { container } = render(<Avatar src="/a.png" name="Ada Lovelace" />)
+    const shape = container.querySelector('img')?.parentElement as HTMLElement
+    expect(shape).toContainElement(screen.getByText('AL'))
+    // Nothing in the shape is in the flow, so neither sets the baseline the avatar sits on.
+    for (const child of Array.from(shape.children)) expect(child).toHaveClass('absolute')
+  })
+
   it('names a nameless avatar with the provider string', () => {
     render(
       <UIProvider strings={{ common: { userAvatar: 'Avatar del usuario' } }}>
