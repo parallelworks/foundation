@@ -81,10 +81,12 @@ describe('Avatar', () => {
     expect(screen.queryByText('AL')).not.toBeInTheDocument()
   })
 
-  it('lays the initials over its box like the picture, so it sits the same whichever shows', () => {
+  it('sits the same on a line of text whether it shows a picture or initials', () => {
     const { container } = render(<Avatar src="/a.png" name="Ada Lovelace" />)
-    expect(container.querySelector('img')).toHaveClass('absolute', 'inset-0')
-    expect(screen.getByText('AL').parentElement).toHaveClass('absolute', 'inset-0')
+    const shape = container.querySelector('img')?.parentElement as HTMLElement
+    expect(shape).toContainElement(screen.getByText('AL'))
+    // Nothing in the shape is in the flow, so neither sets the baseline the avatar sits on.
+    for (const child of Array.from(shape.children)) expect(child).toHaveClass('absolute')
   })
 
   it('names a nameless avatar with the provider string', () => {
