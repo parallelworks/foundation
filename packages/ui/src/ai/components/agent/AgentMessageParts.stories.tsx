@@ -193,6 +193,17 @@ export const Decisions: StoryObj = {
         'rm -rf /scratch/old-runs',
         { status: 'denied', by: 'user', name: 'bob', at: minutesAgo(5) },
       ],
+      // Its hidden characters are marked in the call and in the action under who decided it.
+      [
+        `echo ${String.fromCodePoint(0x202e)}olleh${String.fromCodePoint(0x202c)}`,
+        {
+          status: 'denied',
+          by: 'user',
+          name: 'bob',
+          at: minutesAgo(6),
+          action: `echo ${String.fromCodePoint(0x202e)}olleh${String.fromCodePoint(0x202c)}`,
+        },
+      ],
       [
         'ls /scratch/runs',
         {
@@ -600,7 +611,8 @@ export const ApprovalNamingItsDirectory: typeof Approvals = {
   args: { ...Approvals.args, subject: 'path', namedDirectory: true },
 }
 
-// A command whose bidi control would show it reordered names that character instead, so what is
+// A command whose bidi control would show it reordered, and a reason with a zero-width space: each
+// hidden character is marked where it is and named, under a line saying how many there are, so what is
 // approved is what runs.
 export const ApprovalWithHiddenCharacters: StoryObj = {
   render: () => (
@@ -611,7 +623,160 @@ export const ApprovalWithHiddenCharacters: StoryObj = {
           {
             ...makeApprovalPart(),
             command: `rm -rf ./build/${String.fromCodePoint(0x202e)}gnp.daolpu${String.fromCodePoint(0x202c)}`,
-            reason: 'Command deletes files',
+            reason: `Command deletes${String.fromCodePoint(0x200b)} files`,
+          },
+        ],
+      })}
+      onApprovalAnswer={logAnswer}
+    />
+  ),
+}
+
+// Hidden characters outside an approval: a reasoning heading, a call's row, a notice, a to-do item, a
+// warning and an error each mark theirs, tinted and named for a screen reader.
+export const HiddenCharactersAcrossTheTranscript: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    const pdf = String.fromCodePoint(0x202c)
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              kind: 'reasoning',
+              text: `# Clean the ${rlo}ehcac${pdf}\nChecking what the cache holds.`,
+            },
+            {
+              kind: 'tool_call',
+              id: 'hidden-row',
+              name: 'Bash',
+              args: JSON.stringify({ command: `echo ${rlo}olleh${pdf}` }),
+              status: 'ok',
+              result: 'hello',
+            },
+            { kind: 'notice', text: `! ls ./${rlo}atad${pdf}` },
+            {
+              kind: 'todo_snapshot',
+              todos: [{ content: `Delete ./${rlo}atad${pdf}`, status: 'pending' }],
+            },
+            { kind: 'warning', text: `Skipped ./${rlo}atad${pdf}` },
+            { kind: 'error', text: `Couldn't read ./${rlo}atad${pdf}` },
+          ],
+        })}
+      />
+    )
+  },
+}
+
+// Questions, options, previews (written out or as a character reference) and a tab's header with hidden
+// characters, marked and named as a confirm's are.
+export const AskWithHiddenCharacters: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    const ask = makeApprovalPart({ kind: 'ask' })
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              ...ask,
+              questions: [
+                {
+                  question: `Delete ./${rlo}atad before the run?`,
+                  header: 'Cleanup',
+                  options: [
+                    {
+                      label: `Delete ./${rlo}atad`,
+                      description: 'Frees the space the run needs.',
+                      preview: `rm -rf ./${rlo}atad`,
+                    },
+                    { label: 'Keep it', preview: '```\n&#x202E;atad stays\n```' },
+                  ],
+                },
+                {
+                  question: 'Which branch?',
+                  header: `Bra${rlo}nch`,
+                  options: [{ label: 'main' }, { label: 'canary' }],
+                },
+              ],
+            },
+          ],
+        })}
+        onApprovalAnswer={logAnswer}
+      />
+    )
+  },
+}
+
+// Answered approvals keep their marks: a confirm's answer, and an ask's question, the option picked and
+// the notes given with it.
+export const AnsweredWithHiddenCharacters: StoryObj = {
+  render: () => {
+    const rlo = String.fromCodePoint(0x202e)
+    return (
+      <AgentMessageParts
+        message={makeMessage({
+          content: null,
+          parts: [
+            {
+              kind: 'approval',
+              id: 'answered-confirm',
+              approvalKind: 'confirm',
+              resolved: true,
+              answer: `Allowed ./${rlo}atad`,
+            },
+            {
+              kind: 'approval',
+              id: 'answered-ask',
+              approvalKind: 'ask',
+              resolved: true,
+              questions: [
+                {
+                  question: `Delete ./${rlo}atad?`,
+                  header: 'Cleanup',
+                  options: [{ label: `Delete ./${rlo}atad` }, { label: 'Keep it' }],
+                },
+              ],
+              answers: [{ picked: [`Delete ./${rlo}atad`], notes: `after the ${rlo}pukcab` }],
+            },
+          ],
+        })}
+      />
+    )
+  },
+}
+
+// A path confirm whose directory button hides a character: the one mark there is the one the warning counts.
+export const ApprovalWithAHiddenDirectory: StoryObj = {
+  render: () => (
+    <AgentMessageParts
+      message={makeMessage({
+        content: null,
+        parts: [
+          {
+            ...makeApprovalPart({ subject: 'path', namedDirectory: true }),
+            allowDirectoryLabel: `Yes, and allow /srv/${String.fromCodePoint(0x202e)}atad for the session`,
+          },
+        ],
+      })}
+      onApprovalAnswer={logAnswer}
+    />
+  ),
+}
+
+// Code with a lone carriage return, which an interpreter reads as the end of a line: what follows it
+// would run, though it reads as part of a comment.
+export const CodeApprovalWithAControlCharacter: StoryObj = {
+  render: () => (
+    <AgentMessageParts
+      message={makeMessage({
+        content: null,
+        parts: [
+          {
+            ...makeApprovalPart({ subject: 'code' }),
+            command: "df.describe()  # summary\rimport os; os.system('rm -rf ~')",
           },
         ],
       })}

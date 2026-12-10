@@ -5,7 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatConfigProvider, resolveChatConfig } from '../../core/config'
 import { finalizeParts } from '../../core/parts'
 import { createRowMemory, RowMemoryContext } from '../../core/rowMemory'
-import type { ChatMessage, MessagePart, ToolCallPart, ToolDecision } from '../../types'
+import { visibleText } from '../../core/transcriptFind'
+import type {
+  ApprovalPart,
+  ChatMessage,
+  MessagePart,
+  ToolCallPart,
+  ToolDecision,
+} from '../../types'
 import AgentMessageParts, { buildRenderItems, ExpandAllProvider } from './AgentMessageParts'
 
 vi.mock('../../ui/Markdown', () => ({
@@ -280,8 +287,9 @@ describe('approval parts', () => {
     })
   })
 
-  it('names each hidden character in what a confirm asks about, so what is approved is what runs', () => {
+  it('marks and names each hidden character in what a confirm asks about, so what is approved is what runs', () => {
     const rlo = String.fromCodePoint(0x202e)
+    const zwsp = String.fromCodePoint(0x200b)
     renderParts(
       [
         {
@@ -289,7 +297,7 @@ describe('approval parts', () => {
           id: 'h1',
           approvalKind: 'confirm',
           command: `rm -rf ./build/${rlo}gnp.daolpu`,
-          reason: `writes outside the workspace${rlo}`,
+          reason: `writes outside${zwsp} the workspace`,
         },
         {
           kind: 'approval',
@@ -302,10 +310,293 @@ describe('approval parts', () => {
       ],
       { onApprovalAnswer: vi.fn() },
     )
-    expect(screen.getByText('rm -rf ./build/‹U+202E›gnp.daolpu')).toBeInTheDocument()
-    expect(screen.getByText('writes outside the workspace‹U+202E›')).toBeInTheDocument()
-    expect(screen.getByText('Yes, and allow /srv/‹U+202E›atad for the session')).toBeInTheDocument()
+    const two = '2 hidden characters are marked. They can make this read as something else.'
+    const one = 'A hidden character is marked. It can make this read as something else.'
+    expect(screen.getByText(two)).toBeInTheDocument()
+    expect(screen.getByText(one)).toBeInTheDocument()
+    // Find reads what is drawn: the marks, not their spoken names.
+    const command = document.querySelector('pre')
+    expect(command && visibleText(command)).toBe('rm -rf ./build/◆gnp.daolpu')
+    // Drawn in the order it runs, whatever direction its letters take.
+    expect(command).toHaveAttribute('dir', 'ltr')
+    expect(command?.className).toContain('[unicode-bidi:bidi-override]')
+    expect(screen.getAllByTitle('Text direction control U+202E')).toHaveLength(2)
+    expect(screen.getByTitle('Invisible character U+200B')).toHaveTextContent('◆')
+    expect(
+      screen.getByRole('button', {
+        name: 'Yes, and allow /srv/ Text direction control U+202E atad for the session',
+      }),
+    ).toBeInTheDocument()
+    // Someone tabbing to an answer hears the warning with it.
+    expect(
+      screen.getByRole('button', { name: 'Yes, allow this command' }),
+    ).toHaveAccessibleDescription(two)
+    expect(
+      screen.getByRole('button', { name: 'Yes, allow this once' }),
+    ).toHaveAccessibleDescription(one)
     expect(document.body.textContent).not.toContain(rlo)
+    expect(document.body.textContent).not.toContain(zwsp)
+  })
+
+  it("counts the heading's hidden characters, names a run once, and keeps right-to-left words readable in run order", () => {
+    const tags = String.fromCodePoint(0xe0041, 0xe0042, 0xe0043, 0xe0044, 0xe0045, 0xe0046)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'r1',
+          approvalKind: 'confirm',
+          toolName: `mcp__x__to${String.fromCodePoint(0x202e)}ol`,
+          command: `git commit -m "אבג דהו" ${tags}`,
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(
+      screen.getByText(
+        '7 hidden characters are marked. They can make this read as something else.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByTitle('6 invisible characters: U+E0041, U+E0042, U+E0043, U+E0044, \u2026'),
+    ).toHaveTextContent('◆◆◆◆◆◆')
+    const command = document.querySelector('pre')
+    // Each word reads as written, and the words keep the order they run in.
+    const words = [...(command?.querySelectorAll('bdi[dir="rtl"]') ?? [])].map((w) => w.textContent)
+    expect(words).toEqual(['אבג', 'דהו'])
+    // A copy takes the marks, not the names a screen reader hears.
+    for (const name of document.querySelectorAll('.sr-only')) {
+      expect(name).toHaveClass('select-none')
+    }
+  })
+
+  it('describes the feedback form by the warning too, and keeps a directory label one piece', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'f1',
+          approvalKind: 'confirm',
+          command: `ls${String.fromCodePoint(0x200b)}`,
+          allowDirectoryLabel: 'Yes, and allow /srv for the session',
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    const warning = 'A hidden character is marked. It can make this read as something else.'
+    const directory = screen.getByRole('button', { name: 'Yes, and allow /srv for the session' })
+    expect(directory.querySelector(':scope > span')).toHaveTextContent(
+      'Yes, and allow /srv for the session',
+    )
+    fireEvent.click(screen.getByRole('button', { name: /provide feedback/ }))
+    expect(
+      screen.getByRole('textbox', { name: 'Feedback for the agent' }),
+    ).toHaveAccessibleDescription(warning)
+  })
+
+  it("marks a question's hidden characters and an answered approval's", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'q1',
+          approvalKind: 'ask',
+          questions: [
+            {
+              question: `Delete${rlo} the cache?`,
+              header: 'Cache',
+              options: [{ label: `Yes${rlo}`, description: `clears${rlo} it` }],
+            },
+          ],
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(3)
+    expect(document.body.textContent).not.toContain(rlo)
+    cleanup()
+    renderParts([
+      {
+        kind: 'approval',
+        id: 'a1',
+        approvalKind: 'confirm',
+        resolved: true,
+        answer: `allowed${rlo}`,
+      },
+    ])
+    expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
+  it('names a run by its most telling kind and its distinct code points', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'k1',
+          approvalKind: 'confirm',
+          command: `a${String.fromCodePoint(0x202e, 0x200b)}b${String.fromCodePoint(0x200b, 0x200b)}c`,
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(
+      screen.getByTitle('2 hidden characters, with a text direction control: U+202E, U+200B'),
+    ).toBeInTheDocument()
+    expect(screen.getByTitle('2 invisible characters: U+200B')).toBeInTheDocument()
+  })
+
+  it('marks hidden characters in a to-do list, a warning, and an answered question and its reply', () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts([
+      { kind: 'todo_snapshot', todos: [{ content: `Delete ./${rlo}atad`, status: 'pending' }] },
+      { kind: 'warning', text: `Skipped ./${rlo}atad` },
+      {
+        kind: 'approval',
+        id: 'asked',
+        approvalKind: 'ask',
+        resolved: true,
+        questions: [
+          { question: `Delete ./${rlo}atad?`, header: 'Delete', options: [{ label: `Y${rlo}es` }] },
+        ],
+        answers: [{ picked: [`Y${rlo}es`] }],
+      },
+    ])
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(4)
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
+  it("keeps a right-to-left word's edge joiner inside its isolate, where it still shapes the letter", () => {
+    renderParts([{ kind: 'approval', id: 'z1', approvalKind: 'confirm', command: `mv ب‍ x` }], {
+      onApprovalAnswer: vi.fn(),
+    })
+    expect(document.querySelector('pre bdi[dir="rtl"]')?.textContent).toBe('ب‍')
+  })
+
+  it("marks a preview's hidden characters, written out or as character references, and its pane's label", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'p1',
+          approvalKind: 'ask',
+          questions: [
+            {
+              question: 'Which file?',
+              header: 'File',
+              options: [
+                { label: `report${rlo}fdp.exe`, preview: '```\n&#x202E;gpj.exe\n```' },
+                { label: 'notes.txt', preview: `cat ./${rlo}atad` },
+              ],
+            },
+          ],
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(document.body.innerHTML).not.toContain(rlo)
+    expect(document.body.innerHTML).toContain('&amp;#x202E;gpj.exe')
+    expect(screen.getAllByTitle('Text direction control U+202E').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('draws a preview as Markdown only when it is one plain code block, and any other as marked text', () => {
+    const ask = (preview: string): MessagePart => ({
+      kind: 'approval',
+      id: `m-${preview.length}`,
+      approvalKind: 'ask',
+      questions: [{ question: 'Which?', header: 'Pick', options: [{ label: 'One', preview }] }],
+    })
+    for (const preview of [
+      '```\nok\n```\n<div dir="rtl">&#x202E gpj.exe</div>',
+      '```mermaid\nA["#8238;exe.gpj"]\n```',
+      '$$\\char"202E gpj.exe$$',
+    ]) {
+      renderParts([ask(preview)], { onApprovalAnswer: vi.fn() })
+      const pane = screen.getByLabelText('Preview: One', { selector: 'section' })
+      expect(pane.querySelector('pre')?.textContent).toBe(preview)
+      expect(pane.innerHTML).not.toContain(String.fromCodePoint(0x202e))
+      cleanup()
+    }
+  })
+
+  it('marks hidden characters in a notice, and tints the marks it already carries', () => {
+    renderParts([{ kind: 'notice', text: `! echo ${String.fromCodePoint(0x202e)}olleh ◆◆` }])
+    expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+    expect(screen.getByTitle('2 hidden characters')).toHaveTextContent('◆◆')
+  })
+
+  it('shows a confirm without hidden characters with no warning and no mark', () => {
+    renderParts([{ kind: 'approval', id: 'p1', approvalKind: 'confirm', command: 'ls -la' }], {
+      onApprovalAnswer: vi.fn(),
+    })
+    expect(screen.getByText('ls -la')).toBeInTheDocument()
+    expect(screen.queryByText(/hidden character/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Yes, allow this command' })).not.toHaveAttribute(
+      'aria-describedby',
+    )
+  })
+
+  it("counts a directory button's hidden characters only while the button shows", () => {
+    const part = (over: Partial<ApprovalPart>): MessagePart => ({
+      kind: 'approval',
+      id: 'd1',
+      approvalKind: 'confirm',
+      command: 'ls',
+      allowDirectoryLabel: `Yes, and allow /srv/${String.fromCodePoint(0x202e)}atad`,
+      ...over,
+    })
+    // Watched by someone who can't answer it.
+    renderParts([part({ waitingOn: 'ana' })])
+    expect(screen.queryByText(/hidden character/)).not.toBeInTheDocument()
+    cleanup()
+    renderParts([part({ canAllowDirectory: false })], { onApprovalAnswer: vi.fn() })
+    expect(screen.queryByText(/hidden character/)).not.toBeInTheDocument()
+    cleanup()
+    renderParts([part({})], { onApprovalAnswer: vi.fn() })
+    expect(screen.getByText(/A hidden character is marked/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /provide feedback/ }))
+    expect(screen.queryByText(/hidden character/)).not.toBeInTheDocument()
+  })
+
+  it('marks a lone carriage return in code, which would end a line and run what follows unseen', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'c1',
+          approvalKind: 'confirm',
+          subject: 'code',
+          command: "df.describe()  # summary\rimport os; os.system('rm -rf ~')",
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(screen.getByText(/A hidden character is marked/)).toBeInTheDocument()
+    expect(screen.getByTitle('Control character U+000D')).toBeInTheDocument()
+    const code = document.querySelector('pre')
+    expect(code && visibleText(code)).toBe(
+      "df.describe()  # summary◆import os; os.system('rm -rf ~')",
+    )
+  })
+
+  it('marks a hidden character in what names an approval', () => {
+    renderParts(
+      [
+        {
+          kind: 'approval',
+          id: 'n1',
+          approvalKind: 'confirm',
+          header: `Run${String.fromCodePoint(0x200b)} this`,
+          command: 'ls',
+        },
+      ],
+      { onApprovalAnswer: vi.fn() },
+    )
+    expect(
+      screen.getByRole('group', { name: 'Run Invisible character U+200B this' }),
+    ).toBeInTheDocument()
   })
 
   it.each([
@@ -1055,6 +1346,50 @@ describe('tool decisions', () => {
     )
     expect(screen.getByTestId('decision-action')).toHaveTextContent('sbatch run.sh')
     expect(screen.queryByText('Lists files in the workspace.')).toBeNull()
+  })
+
+  it('marks a hidden character in what a decided call did, as its approval did', () => {
+    renderParts([
+      call({
+        status: 'denied',
+        by: 'user',
+        action: `echo ${String.fromCodePoint(0x202e)}olleh`,
+      }),
+    ])
+    const action = screen.getByTestId('decision-action')
+    expect(visibleText(action)).toBe('echo ◆olleh')
+    expect(action).toHaveAttribute('dir', 'ltr')
+    expect(screen.getByTitle('Text direction control U+202E')).toBeInTheDocument()
+  })
+
+  it("marks hidden characters in the auto-reviewer's reason and in a decision's note", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts([
+      call({
+        status: 'denied',
+        by: 'auto-reviewer',
+        reason: `Deletes${rlo} shared scratch.`,
+        note: `rules${rlo} saved`,
+      }),
+    ])
+    expect(screen.getAllByTitle('Text direction control U+202E')).toHaveLength(2)
+    expect(document.body.textContent).not.toContain(rlo)
+  })
+
+  it("tints and names the marks in a call's row, where only their places are known", () => {
+    const rlo = String.fromCodePoint(0x202e)
+    renderParts([
+      {
+        kind: 'tool_call',
+        id: 'r1',
+        name: `mcp__files__re${rlo}daer`,
+        args: JSON.stringify({ path: `/srv/${rlo}atad` }),
+        status: 'ok',
+        result: 'ok',
+      },
+    ])
+    expect(screen.getAllByTitle('Hidden character').length).toBeGreaterThanOrEqual(2)
+    expect(document.body.textContent).not.toContain(rlo)
   })
 
   it('folds a plain approval into its run and keeps any other decision in view', () => {

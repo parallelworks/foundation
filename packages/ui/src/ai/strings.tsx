@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { HiddenKind } from './agent/toolfmt'
 import { countOf, defaultToolStrings, type ToolStrings } from './agent/toolStrings'
 
 // English defaults for the package's user-facing strings. Hosts localize by
@@ -366,6 +367,23 @@ export interface ChatStrings {
     approvalDenied: string
     /** A call nobody answered in time. */
     approvalRequestExpired: string
+    /** In an approval whose text holds characters that show nothing, each marked where it is. */
+    hiddenCharacters: (count: number) => string
+    /** Names a marked character that changes the direction the text around it reads in. */
+    hiddenDirection: (codePoint: string) => string
+    /** Names a marked character that shows nothing. */
+    hiddenInvisible: (codePoint: string) => string
+    /** Names a marked character a terminal or interpreter acts on, such as a lone carriage return. */
+    hiddenControl: (codePoint: string) => string
+    /** Names a mark in text that only keeps where a hidden character was, not which one. */
+    hiddenMark: string
+    /** Names marks in a row in text that only keeps where hidden characters were. */
+    hiddenMarks: (count: number) => string
+    /** Names a look-alike space, one a shell doesn't split arguments on. */
+    hiddenSpace: (codePoint: string) => string
+    /** Names a run of hidden characters side by side: how many, the most telling kind among them, and
+     *  up to four of its distinct code points, the most telling first; `more` when there are others. */
+    hiddenRun: (count: number, kind: HiddenKind, codePoints: string[], more: boolean) => string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -749,6 +767,26 @@ export const defaultChatStrings: ChatStrings = {
     approvalAllowed: 'Allowed',
     approvalDenied: 'Declined',
     approvalRequestExpired: 'This request expired. Ask again to run it.',
+    hiddenCharacters: (count) =>
+      count === 1
+        ? 'A hidden character is marked. It can make this read as something else.'
+        : `${count} hidden characters are marked. They can make this read as something else.`,
+    hiddenDirection: (codePoint) => `Text direction control ${codePoint}`,
+    hiddenInvisible: (codePoint) => `Invisible character ${codePoint}`,
+    hiddenControl: (codePoint) => `Control character ${codePoint}`,
+    hiddenMark: 'Hidden character',
+    hiddenMarks: (count) => `${count} hidden characters`,
+    hiddenSpace: (codePoint) => `Look-alike space ${codePoint}`,
+    hiddenRun: (count, kind, codePoints, more) => {
+      const listed = `${codePoints.join(', ')}${more ? ', \u2026' : ''}`
+      return kind === 'direction'
+        ? `${count} hidden characters, with a text direction control: ${listed}`
+        : kind === 'control'
+          ? `${count} hidden characters, with a control character: ${listed}`
+          : kind === 'space'
+            ? `${count} hidden characters, with a look-alike space: ${listed}`
+            : `${count} invisible characters: ${listed}`
+    },
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',

@@ -14,6 +14,7 @@ import * as attachments from './components/AttachmentManager.stories'
 import * as attachmentUpload from './components/AttachmentUpload.stories'
 import * as agentParts from './components/agent/AgentMessageParts.stories'
 import * as effortPicker from './components/agent/EffortPicker.stories'
+import * as shownText from './components/agent/ShownText.stories'
 import * as emptyState from './components/ChatEmptyState.stories'
 import * as composer from './components/ChatInput.stories'
 import * as layout from './components/ChatLayout.stories'
@@ -44,6 +45,7 @@ window.matchMedia ??= (media) => ({
 const SUITES = {
   agentParts,
   effortPicker,
+  shownText,
   attachments,
   attachmentUpload,
   imageViewer,

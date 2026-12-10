@@ -33,6 +33,7 @@ import { type DiffToken, languageForPath, tokenizeDiffLines } from '../../agent/
 import {
   agentColorHex,
   fullToolArgs,
+  hiddenCount,
   isGroupableTool,
   isUnattendedToolUse,
   isUserInterruptedTool,
@@ -41,8 +42,6 @@ import {
   rollupClauses,
   runClauses,
   runningCallLabel,
-  sanitizeLabel,
-  sanitizePanelText,
   shownResult,
   summarizeToolArgs,
   toolHeaderFor,
@@ -75,6 +74,7 @@ import MessageAttachments from '../MessageAttachments'
 import { Reasoning, ReasoningBody } from '../Reasoning'
 import { AskAnswered, AskApproval } from './AskApproval'
 import { SendingMark, useAnswerSending } from './answerSending'
+import { MarkedText, ShownText } from './ShownText'
 
 const COLLAPSED_RESULT_LINES = 12
 
@@ -533,8 +533,14 @@ const ToolCallBody = memo(function ToolCallBody({
               </span>
             ) : (
               <span className="font-mono text-[13px] leading-5 min-w-0 truncate">
-                <span className="font-semibold">{header.label}</span>
-                {argSummary && <span className="theme-muted-text">({argSummary})</span>}
+                <span className="font-semibold">
+                  <MarkedText text={header.label} />
+                </span>
+                {argSummary && (
+                  <span className="theme-muted-text">
+                    (<MarkedText text={argSummary} />)
+                  </span>
+                )}
                 {part.argsRewritten && <span className="theme-muted-text"> {t.argsRewritten}</span>}
               </span>
             )}
@@ -544,8 +550,12 @@ const ToolCallBody = memo(function ToolCallBody({
       >
         {!isDiff && fullToolArgs(header.arg, part.args) && (
           <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-            {presentation && <span className="font-semibold">{header.label} </span>}
-            {fullToolArgs(header.arg, part.args)}
+            {presentation && (
+              <span className="font-semibold">
+                <MarkedText text={header.label} />{' '}
+              </span>
+            )}
+            <MarkedText text={fullToolArgs(header.arg, part.args)} />
           </pre>
         )}
         {isDiff ? null : drawingInPanel ? (
@@ -621,7 +631,11 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
           {hung ? '⎿' : approved ? '✓' : '✗'}
         </span>
         <span>{decisionLabel(decision, strings.agentTranscript)}</span>
-        {decision.note && <span className="min-w-0 max-w-full truncate">({decision.note})</span>}
+        {decision.note && (
+          <span className="min-w-0 max-w-full truncate">
+            (<ShownText text={decision.note} strict />)
+          </span>
+        )}
         {decision.at && (
           <>
             <span aria-hidden="true">·</span>
@@ -633,12 +647,20 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
         <div className="flex min-w-0 gap-1.5 pl-3">
           {/* biome-ignore lint/style/noJsxLiterals: a gutter glyph, not words */}
           <span aria-hidden="true">⎿</span>
-          <span className="min-w-0 truncate font-mono" data-testid="decision-action">
-            {decision.action}
+          <span
+            dir="ltr"
+            className={cx('min-w-0 truncate font-mono', runOrder)}
+            data-testid="decision-action"
+          >
+            <ShownText text={decision.action} strict runOrder />
           </span>
         </div>
       )}
-      {showReason && <p className="mt-0.5 whitespace-pre-wrap pl-5">{decision.reason}</p>}
+      {showReason && decision.reason && (
+        <p className="mt-0.5 whitespace-pre-wrap pl-5">
+          <ShownText text={decision.reason} multiline strict />
+        </p>
+      )}
     </div>
   )
 }
@@ -760,6 +782,10 @@ function useExpired(expiresAt: string | undefined): boolean {
   return expired
 }
 
+// Text that runs is drawn in the order it runs: a right-to-left letter alone can otherwise move the
+// arguments around it, with no hidden character to mark.
+const runOrder = '[unicode-bidi:bidi-override]'
+
 // An answer's button. One that is off waits on an entry, or on an answer being sent.
 const answerButton =
   'inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-full disabled:opacity-50'
@@ -788,15 +814,39 @@ function ConfirmApproval({
     path: [t.allowPath, t.denyPath],
     call: [t.allowCall, t.denyCall],
   }[part.subject ?? 'command']
+  const warningId = useId()
+  const directoryShown =
+    !expired && !!onAnswer && feedback === null && part.canAllowDirectory !== false
+  // Counts only the marks on screen, the heading's too, so the warning never points at one that isn't
+  // there or leaves one out.
+  const hidden =
+    hiddenCount(part.header ?? part.toolName ?? '', { strict: true }) +
+    hiddenCount(part.command ?? '', { multiline: true, strict: true }) +
+    hiddenCount(part.reason ?? '', { multiline: true, strict: true }) +
+    (directoryShown ? hiddenCount(part.allowDirectoryLabel ?? '', { strict: true }) : 0)
+  const describedBy = hidden > 0 ? warningId : undefined
   return (
     <>
+      {hidden > 0 && (
+        <p id={warningId} className="text-xs text-(--theme-warning-text)">
+          {t.hiddenCharacters(hidden)}
+        </p>
+      )}
       {part.command && (
-        <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-          {sanitizePanelText(part.command)}
+        <pre
+          dir="ltr"
+          className={cx(
+            'overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap',
+            runOrder,
+          )}
+        >
+          <ShownText text={part.command} multiline strict runOrder />
         </pre>
       )}
       {part.reason && (
-        <div className="text-xs theme-muted-text">{sanitizePanelText(part.reason)}</div>
+        <div className="text-xs theme-muted-text">
+          <ShownText text={part.reason} multiline strict />
+        </div>
       )}
       {expired ? (
         <div className="text-xs theme-muted-text">{t.approvalRequestExpired}</div>
@@ -810,6 +860,7 @@ function ConfirmApproval({
             type="button"
             disabled={busy}
             onClick={() => answer('allow', { kind: 'confirm', allowed: true })}
+            aria-describedby={describedBy}
             className={cx(answerButton, 'bg-(--theme-accent) text-(--theme-accent-text)')}
           >
             {sending === 'allow' && <SendingMark />}
@@ -820,18 +871,25 @@ function ConfirmApproval({
               type="button"
               disabled={busy}
               onClick={() => answer('allowDir', { kind: 'confirm', allowed: true, allowDir: true })}
+              aria-describedby={describedBy}
               className={cx(answerButton, outlinedAnswer)}
             >
               {sending === 'allowDir' && <SendingMark />}
-              {part.allowDirectoryLabel
-                ? sanitizeLabel(part.allowDirectoryLabel)
-                : t.allowDirectory}
+              {/* One flex item, so the button's gap doesn't open spaces around a mark. */}
+              <span>
+                {part.allowDirectoryLabel ? (
+                  <ShownText text={part.allowDirectoryLabel} strict />
+                ) : (
+                  t.allowDirectory
+                )}
+              </span>
             </button>
           )}
           <button
             type="button"
             disabled={busy}
             onClick={() => answer('deny', { kind: 'confirm', allowed: false })}
+            aria-describedby={describedBy}
             className={cx(answerButton, outlinedAnswer, 'text-(--theme-error-text)')}
           >
             {sending === 'deny' && <SendingMark />}
@@ -841,6 +899,7 @@ function ConfirmApproval({
             type="button"
             disabled={busy}
             onClick={() => setFeedback('')}
+            aria-describedby={describedBy}
             className={cx(answerButton, outlinedAnswer)}
           >
             {t.denyWithFeedback}
@@ -867,11 +926,13 @@ function ConfirmApproval({
             readOnly={busy}
             onChange={(e) => setFeedback(e.target.value)}
             aria-label={t.feedbackLabel}
+            aria-describedby={describedBy}
             placeholder={t.feedbackPlaceholder}
             className={cx(fieldBox({ size: 'sm' }), 'flex-1')}
           />
           <button
             type="submit"
+            aria-describedby={describedBy}
             disabled={busy || !feedback.trim()}
             className={cx(answerButton, 'bg-(--theme-accent) text-(--theme-accent-text)')}
           >
@@ -908,7 +969,12 @@ export function ApprovalBlock({
           <CheckIcon className="w-3.5 h-3.5" />
           <span>
             {t.answered}
-            {part.answer ? `: ${part.answer}` : ''}
+            {part.answer && (
+              <>
+                {': '}
+                <ShownText text={part.answer} strict />
+              </>
+            )}
           </span>
         </div>
       </div>
@@ -930,7 +996,12 @@ export function ApprovalBlock({
             <CheckIcon className="w-3.5 h-3.5" />
             <span>
               {t.answered}
-              {part.answer ? `: ${part.answer}` : ''}
+              {part.answer && (
+                <>
+                  {': '}
+                  <ShownText text={part.answer} strict />
+                </>
+              )}
             </span>
           </div>
         )}
@@ -948,7 +1019,7 @@ export function ApprovalBlock({
     >
       {heading && (
         <div id={headingId} className="text-xs font-semibold">
-          {heading}
+          <ShownText text={heading} strict />
         </div>
       )}
       {part.approvalKind === 'confirm' ? (
@@ -1005,7 +1076,11 @@ function TodoSnapshotBlock({ part }: { part: TodoSnapshotPart }) {
                   : t.todoPending}
             </span>
             <span>
-              {todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content}
+              <ShownText
+                text={
+                  todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content
+                }
+              />
             </span>
           </li>
         ))}
@@ -1020,7 +1095,9 @@ function NoticeBlock({ part }: { part: NoticePart }) {
     if (part.detail && part.open) {
       return (
         <div className="my-1.5" data-testid="notice-part">
-          <div className="whitespace-pre-wrap text-[13px] theme-muted-text">{part.text}</div>
+          <div className="whitespace-pre-wrap text-[13px] theme-muted-text">
+            <ShownText text={part.text} multiline marked />
+          </div>
           <div className="ml-4 mt-1 text-sm theme-muted-text wrap-break-word">
             <Markdown compact>{part.detail}</Markdown>
           </div>
@@ -1033,7 +1110,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
           className="my-1.5 whitespace-pre-wrap text-[13px] theme-muted-text"
           data-testid="notice-part"
         >
-          {part.text}
+          <ShownText text={part.text} multiline marked />
         </div>
       )
     }
@@ -1042,7 +1119,11 @@ function NoticeBlock({ part }: { part: NoticePart }) {
         <Disclosure
           open={open}
           onOpenChange={setOpen}
-          summary={<span className="min-w-0 flex-1 whitespace-pre-wrap">{part.text}</span>}
+          summary={
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">
+              <ShownText text={part.text} multiline marked />
+            </span>
+          }
           summaryClassName="w-full text-[13px] theme-muted-text hover:theme-text"
           panelClassName="ml-4 mt-1 border-l-2 theme-border pl-3 text-sm theme-muted-text wrap-break-word"
         >
@@ -1059,7 +1140,7 @@ function NoticeBlock({ part }: { part: NoticePart }) {
       )}
       data-testid={`${part.kind}-part`}
     >
-      {part.text}
+      <ShownText text={part.text} multiline marked />
     </div>
   )
 }
@@ -1098,9 +1179,14 @@ const ReasoningBlock = memo(function ReasoningBlock({
       </div>
     )
   }
-  const label =
-    thinkingHeading(part.text) ||
-    (part.durationMs ? t.thoughtFor(formatDuration(part.durationMs)) : t.thoughtProcess)
+  const heading = thinkingHeading(part.text)
+  const label = heading ? (
+    <MarkedText text={heading} />
+  ) : part.durationMs ? (
+    t.thoughtFor(formatDuration(part.durationMs))
+  ) : (
+    t.thoughtProcess
+  )
   return (
     <div className="py-1.5" data-testid="reasoning-part">
       <Reasoning label={label} open={expanded} onOpenChange={setExpanded}>
@@ -1632,7 +1718,7 @@ function RunningCallRow({
             !presentation && 'font-mono',
           )}
         >
-          {lines.slice(0, RUNNING_CALL_LINES).join('\n')}
+          <MarkedText text={lines.slice(0, RUNNING_CALL_LINES).join('\n')} />
         </span>
         {more > 0 && <div className="col-start-2 text-xs">{t.moreLines(more)}</div>}
       </div>

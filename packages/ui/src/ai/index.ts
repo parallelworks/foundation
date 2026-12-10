@@ -22,6 +22,7 @@ export {
 } from './components/agent/AgentMessageParts'
 export { default as EffortPicker } from './components/agent/EffortPicker'
 export { default as PermissionPicker } from './components/agent/PermissionPicker'
+export { MarkedText, ShownText } from './components/agent/ShownText'
 export { default as BlockedGroupBanner } from './components/BlockedGroupBanner'
 export { default as BranchNavigator } from './components/BranchNavigator'
 export { default as ChatEmptyState } from './components/ChatEmptyState'
