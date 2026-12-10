@@ -526,6 +526,11 @@ leaves unset follows the `color-scheme` it sets:
 @source "../node_modules/@parallelworks/ui/dist/list";
 ```
 
+`theme.css` also has `reading-ink`, a class for text read at length, such as a
+chat answer or a document. Its color is the theme's text pulled further from
+the page, toward black on a light scheme and toward white on a dark one, and it
+sets the typography plugin's body, heading, bold and code colors to match.
+
 `base.css` holds the page defaults: the stacking scale under
 [Host chrome](#host-chrome), the body's font and colors, and the default border
 color. Components draw some borders without naming a color, such as a table's

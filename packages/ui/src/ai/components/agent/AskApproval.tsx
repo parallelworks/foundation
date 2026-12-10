@@ -608,7 +608,7 @@ function AskReply({ answer }: { answer: ApprovalQuestionAnswer }) {
   const given = joinAnswer(answer)
   return (
     <div
-      className="ms-auto w-fit max-w-[85%] rounded-2xl px-3 py-1.5 text-sm chat-ink chat-bubble-user whitespace-pre-wrap wrap-break-word"
+      className="ms-auto w-fit max-w-[85%] rounded-2xl px-3 py-1.5 text-sm reading-ink chat-ink chat-bubble-user whitespace-pre-wrap wrap-break-word"
       data-testid="ask-reply"
     >
       <span className="sr-only">{t.answered}: </span>

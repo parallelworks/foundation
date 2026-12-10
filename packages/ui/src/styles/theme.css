@@ -192,6 +192,21 @@
   color: var(--theme-app);
 }
 
+/* Text read at length, such as an answer or a document, sits further from the page than the
+ * theme's UI text. A class rather than a root token, so it mixes from the --theme-app in effect
+ * where it's used. */
+.reading-ink {
+  --reading-ink: light-dark(
+    color-mix(in oklab, var(--theme-app, #000) 60%, black),
+    color-mix(in oklab, var(--theme-app, #fff) 75%, white)
+  );
+  color: var(--reading-ink);
+  --tw-prose-body: var(--reading-ink);
+  --tw-prose-headings: var(--reading-ink);
+  --tw-prose-bold: var(--reading-ink);
+  --tw-prose-code: var(--reading-ink);
+}
+
 .tooltip {
   color: var(--theme-muted-text-color, #5f6b76);
 }

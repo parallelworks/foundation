@@ -1597,7 +1597,7 @@ function PinnedPrompt({
           type="button"
           aria-label={label}
           onClick={onJump}
-          className="chat-composer pointer-events-auto flex min-w-0 max-w-[80%] cursor-pointer items-center rounded-full px-4 py-1.5 text-sm leading-5 chat-ink"
+          className="chat-composer pointer-events-auto flex min-w-0 max-w-[80%] cursor-pointer items-center rounded-full px-4 py-1.5 text-sm leading-5 reading-ink chat-ink"
         >
           <span className="min-w-0 truncate">{text}</span>
         </button>

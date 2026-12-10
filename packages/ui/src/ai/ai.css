@@ -1,20 +1,8 @@
 /* Chat-specific styles: markdown rendering (streamdown output) and the
  * streaming/thinking animations. */
 
-/* Answers are read at length, so their ink sits further from the page than
- * the theme's UI text: pulled toward black on a light scheme and toward white
- * on a dark one, from whatever ink the theme (or an org palette) supplies. */
-.chat-ink {
-  --chat-ink: light-dark(
-    color-mix(in oklab, var(--theme-app, #000) 60%, black),
-    color-mix(in oklab, var(--theme-app, #fff) 75%, white)
-  );
-  color: var(--chat-ink);
-  --tw-prose-body: var(--chat-ink);
-  --tw-prose-headings: var(--chat-ink);
-  --tw-prose-bold: var(--chat-ink);
-  --tw-prose-code: var(--chat-ink);
-}
+/* A chat's reading text also carries .chat-ink, which styles nothing: hosts' stylesheets select
+ * it. */
 
 /* Links */
 .markdown a {
