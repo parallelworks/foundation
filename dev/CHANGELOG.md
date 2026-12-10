@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.6](https://github.com/parallelworks/foundation/compare/dev/v0.18.5...dev/v0.18.6) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 has six known vulnerabilities ([#935](https://github.com/parallelworks/foundation/issues/935)) ([a7fd5f2](https://github.com/parallelworks/foundation/commit/a7fd5f295d9b9bc3654b2774cd3e5e90adb80107))
+
 ## [0.18.5](https://github.com/parallelworks/foundation/compare/dev/v0.18.4...dev/v0.18.5) (2026-11-25)
 
 
