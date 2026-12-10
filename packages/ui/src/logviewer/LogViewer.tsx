@@ -2,7 +2,9 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { DateTime } from 'luxon'
 import {
   Fragment,
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -13,7 +15,6 @@ import {
 } from 'react'
 import { Button } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
-import { DatePicker } from '../components/DatePicker'
 import type { FloatingAnchor } from '../components/floating'
 import { IconButton } from '../components/IconButton'
 import { InfoTip } from '../components/InfoTip'
@@ -38,6 +39,11 @@ import {
   ShrinkIcon,
 } from '../icons'
 import { highlightSegments, parseAnsiSegments, plainSegments } from './segments'
+
+// The calendar outweighs the rest of the log viewer and shows only in the time filter, so it loads when that filter first opens.
+const DatePicker = lazy(() =>
+  import('../components/DatePicker').then((module) => ({ default: module.DatePicker })),
+)
 
 // A line's height before it is measured; a wrapped or annotated line is taller.
 const LINE_HEIGHT = 20
@@ -846,74 +852,76 @@ export function LogViewer({
                   </button>
                 }
               >
-                <div className="flex items-center gap-x-1.5">
-                  <span className="text-xs font-semibold text-[var(--theme-app)]">
-                    {t.filterByTimeRange}
-                  </span>
-                  <InfoTip text={t.timeRangeHelp} />
-                </div>
-                <div className="flex flex-col gap-y-1">
-                  <span
-                    id={`${timeRangeId}-timeRangeFrom`}
-                    className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
-                  >
-                    {t.timeRangeFrom}
-                  </span>
-                  <DatePicker
-                    withTime
-                    aria-labelledby={`${timeRangeId}-timeRangeFrom`}
-                    value={timeRangeFrom}
-                    onValueChange={setTimeRangeFrom}
-                  />
-                </div>
-                <div className="flex flex-col gap-y-1">
-                  <span
-                    id={`${timeRangeId}-timeRangeTo`}
-                    className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
-                  >
-                    {t.timeRangeTo}
-                  </span>
-                  <DatePicker
-                    withTime
-                    aria-labelledby={`${timeRangeId}-timeRangeTo`}
-                    value={timeRangeTo}
-                    onValueChange={setTimeRangeTo}
-                  />
-                </div>
-                {timeRangeError !== '' && (
-                  <span role="alert" className="text-[11px] text-(--theme-error-text)">
-                    {t[timeRangeError]}
-                  </span>
-                )}
-                <div className="flex gap-x-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    disabled={timeRangeError !== ''}
-                    className="flex-1"
-                    onClick={() => {
-                      onTimeRangeChange?.(timeRangeFrom, timeRangeTo)
-                      setTimeRangeOpen(false)
-                    }}
-                  >
-                    {common.apply}
-                  </Button>
-                  {(timeRangeFrom !== '' || timeRangeTo !== '') && (
+                <Suspense fallback={<Loader size={24} />}>
+                  <div className="flex items-center gap-x-1.5">
+                    <span className="text-xs font-semibold text-[var(--theme-app)]">
+                      {t.filterByTimeRange}
+                    </span>
+                    <InfoTip text={t.timeRangeHelp} />
+                  </div>
+                  <div className="flex flex-col gap-y-1">
+                    <span
+                      id={`${timeRangeId}-timeRangeFrom`}
+                      className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
+                    >
+                      {t.timeRangeFrom}
+                    </span>
+                    <DatePicker
+                      withTime
+                      aria-labelledby={`${timeRangeId}-timeRangeFrom`}
+                      value={timeRangeFrom}
+                      onValueChange={setTimeRangeFrom}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-y-1">
+                    <span
+                      id={`${timeRangeId}-timeRangeTo`}
+                      className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
+                    >
+                      {t.timeRangeTo}
+                    </span>
+                    <DatePicker
+                      withTime
+                      aria-labelledby={`${timeRangeId}-timeRangeTo`}
+                      value={timeRangeTo}
+                      onValueChange={setTimeRangeTo}
+                    />
+                  </div>
+                  {timeRangeError !== '' && (
+                    <span role="alert" className="text-[11px] text-(--theme-error-text)">
+                      {t[timeRangeError]}
+                    </span>
+                  )}
+                  <div className="flex gap-x-2">
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       size="sm"
+                      disabled={timeRangeError !== ''}
                       className="flex-1"
                       onClick={() => {
-                        setTimeRangeFrom('')
-                        setTimeRangeTo('')
-                        onTimeRangeChange?.('', '')
+                        onTimeRangeChange?.(timeRangeFrom, timeRangeTo)
                         setTimeRangeOpen(false)
                       }}
                     >
-                      {common.clear}
+                      {common.apply}
                     </Button>
-                  )}
-                </div>
+                    {(timeRangeFrom !== '' || timeRangeTo !== '') && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => {
+                          setTimeRangeFrom('')
+                          setTimeRangeTo('')
+                          onTimeRangeChange?.('', '')
+                          setTimeRangeOpen(false)
+                        }}
+                      >
+                        {common.clear}
+                      </Button>
+                    )}
+                  </div>
+                </Suspense>
               </Popover>
             )}
           </div>
