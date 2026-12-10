@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.7](https://github.com/parallelworks/foundation/compare/ui-v0.164.6...ui-v0.164.7) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** find's count no longer names a match for a frame before the match is highlighted ([#927](https://github.com/parallelworks/foundation/issues/927)) ([0c0a682](https://github.com/parallelworks/foundation/commit/0c0a682e4720119defd5a0739d3b8f4db13ec3d8))
+
 ## [0.164.6](https://github.com/parallelworks/foundation/compare/ui-v0.164.5...ui-v0.164.6) (2026-12-10)
 
 
