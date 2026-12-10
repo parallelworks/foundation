@@ -1,19 +1,17 @@
-import { ClipboardAddon, type IClipboardProvider } from '@xterm/addon-clipboard'
-import { FitAddon } from '@xterm/addon-fit'
-import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { WebLinksAddon } from '@xterm/addon-web-links'
-import { WebglAddon } from '@xterm/addon-webgl'
-import {
-  type IDisposable,
-  type ITerminalInitOnlyOptions,
-  type ITerminalOptions,
-  type ITheme,
-  Terminal as XtermTerminal,
-} from '@xterm/xterm'
+import type { IClipboardProvider } from '@xterm/addon-clipboard'
+import type { IDisposable, ITerminalInitOnlyOptions, ITerminalOptions, ITheme } from '@xterm/xterm'
 import { isApplePlatform } from '../components/Kbd'
 import { setClipboard, writeOnlyClipboard } from './clipboard'
 import { copySelectionOnCtrlC } from './ctrlC'
 import { type KittyKeyboardTracker, kittyEnterSequence, trackKittyKeyboard } from './kittyKeyboard'
+import {
+  ClipboardAddon,
+  FitAddon,
+  Unicode11Addon,
+  WebglAddon,
+  WebLinksAddon,
+  Terminal as XtermTerminal,
+} from './xterm'
 
 /** Geist Mono first, with fallbacks for good Unicode coverage. */
 export const TERMINAL_FONT_FAMILY =
