@@ -176,6 +176,15 @@ const currentRow = () =>
     .get('transcript-find-current')
     ?.ranges[0]?.startContainer.parentElement?.closest<HTMLElement>('[data-row]')?.dataset['row']
 
+/** The count and the row painted current each time the count changes, read before anything
+ *  else runs: what the browser could paint as the count changes. */
+function watchCount() {
+  const seen: string[] = []
+  const observer = new MutationObserver(() => seen.push(`${count().textContent} ${currentRow()}`))
+  observer.observe(count(), { childList: true, characterData: true, subtree: true })
+  return { seen, stop: () => observer.disconnect() }
+}
+
 async function answer(asked: Asked[], n: number) {
   await waitFor(() => expect(asked).toHaveLength(n))
   await act(async () => asked[n - 1]?.answer())
@@ -264,6 +273,33 @@ describe('SessionView find with history the host has not loaded', () => {
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
     expect(count()).toHaveTextContent('3 of 3')
     expect(asked).toHaveLength(2)
+  })
+
+  it('paints the match it lands on once the host answers as the count names it', async () => {
+    const asked: Asked[] = []
+    render(
+      <Scripted
+        loaded={turn(3, 'Timeout three')}
+        script={[
+          { page: [], more: true },
+          { page: turn(1, 'Timeout one'), more: false },
+        ]}
+        asked={asked}
+      />,
+    )
+    const input = openFind()
+    fireEvent.change(input, { target: { value: 'timeout' } })
+    await answer(asked, 1)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
+    expect(currentRow()).toBe('u3')
+
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    const watched = watchCount()
+    await answer(asked, 2)
+    await waitFor(() => expect(count()).toHaveTextContent(/^1 of 2$/))
+    watched.stop()
+
+    expect(watched.seen.at(-1)).toBe('1 of 2 u1')
   })
 
   it('steps back round to the end once the host says no earlier message matches', async () => {
@@ -458,10 +494,16 @@ describe('SessionView find with history the host has not loaded', () => {
     await waitFor(() => expect(count()).toHaveTextContent(/^1 of 1\+$/))
 
     fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
-    await answer(asked, 2)
+    await waitFor(() => expect(asked).toHaveLength(2))
     // Pressed again before find has searched what the answer loaded: the step back it is
     // finishing lands on the match it loaded, rather than this press wrapping round to the end.
-    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    // Pressed in the same task as the answer: on a slow machine, find's search 200 ms after it
+    // can come before a press sent once the answer's act ends.
+    await act(async () => {
+      asked[1]?.answer()
+      await Promise.resolve()
+      fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    })
 
     await waitFor(() => expect(count()).toHaveTextContent(/^1 of 2$/))
     expect(currentRow()).toBe('u1')

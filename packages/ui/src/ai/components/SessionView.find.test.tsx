@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { ComponentProps, CSSProperties } from 'react'
+import { type ComponentProps, type CSSProperties, useEffect, useState } from 'react'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mockCheckVisibility } from '../../test/visibility'
 import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
@@ -196,6 +196,40 @@ describe('SessionView find', () => {
     const other = render(<Session sessionKey="s2" find={false} />)
     other.unmount()
     expect(current()?.map((r) => r.toString())).toEqual(['timeout'])
+  })
+
+  it("leaves another view's matches painted when a view whose find painted goes as it finds", () => {
+    // The view goes in the commit that draws what the other found: it clears what it painted
+    // before the other paints, not after.
+    function Views() {
+      const [finding, setFinding] = useState(false)
+      const [first, setFirst] = useState(true)
+      useEffect(() => {
+        if (finding) {
+          setFirst(false)
+        }
+      }, [finding])
+      return (
+        <>
+          {first && <Session />}
+          <div onChangeCapture={() => setFinding(true)}>
+            <Session sessionKey="s2" />
+          </div>
+        </>
+      )
+    }
+    render(<Views />)
+    act(() => {
+      document.dispatchEvent(new Event(FIND_IN_TRANSCRIPT_EVENT))
+    })
+    const [gone, staying] = screen.getAllByRole('textbox', { name: 'Find in conversation' })
+    fireEvent.change(gone as HTMLElement, { target: { value: 'timeout' } })
+    expect(current()?.map((r) => r.toString())).toEqual(['timeout'])
+
+    fireEvent.change(staying as HTMLElement, { target: { value: 'redirect' } })
+
+    expect(screen.getAllByRole('textbox', { name: 'Find in conversation' })).toHaveLength(1)
+    expect(current()?.map((r) => r.toString())).toEqual(['redirect'])
   })
 
   // Turns of 99 notes each: the list draws the last of them, and the first turn
