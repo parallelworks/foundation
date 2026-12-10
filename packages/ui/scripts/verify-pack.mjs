@@ -252,11 +252,9 @@ try {
   // by a dynamic import, so the bundler splits KaTeX and its sheet into a chunk
   // that markdown without math never loads.
   const components = path.join(fixture, 'node_modules/@parallelworks/ui/dist/components')
-  const importsOf = (file) =>
+  const importsOf = (file, dir = components) =>
     [
-      ...readFileSync(path.join(components, file), 'utf8').matchAll(
-        /^import (?:.+ from )?"([^"]+)";$/gm,
-      ),
+      ...readFileSync(path.join(dir, file), 'utf8').matchAll(/^import (?:.+ from )?"([^"]+)";$/gm),
     ].map(([, spec]) => spec)
   const markdownKatex = path.join(components, 'markdownKatex.js')
   if (!importsOf('markdownKatex.js').includes('katex/dist/katex.min.css')) {
@@ -286,6 +284,30 @@ try {
     if (!existsSync(path.join(path.dirname(katexCss), url))) {
       throw new Error(`the KaTeX stylesheet references missing ${url}`)
     }
+  }
+
+  console.log('• asserting the log viewer loads its date picker only when the time filter opens')
+  // The calendar outweighs the rest of the log viewer, and most log viewers never show the filter.
+  const logViewer = path.join(fixture, 'node_modules/@parallelworks/ui/dist/logviewer/LogViewer.js')
+  const datePicker = path.join(components, 'DatePicker.js')
+  const reached = new Set()
+  const reach = (file) => {
+    if (reached.has(file)) {
+      return
+    }
+    reached.add(file)
+    for (const spec of importsOf(path.basename(file), path.dirname(file))) {
+      if (spec.startsWith('.') && spec.endsWith('.js')) {
+        reach(path.resolve(path.dirname(file), spec))
+      }
+    }
+  }
+  reach(logViewer)
+  if (reached.has(datePicker)) {
+    throw new Error('dist/logviewer/LogViewer.js reaches the date picker by a static import')
+  }
+  if (!readFileSync(logViewer, 'utf8').includes('import("../components/DatePicker.js")')) {
+    throw new Error('dist/logviewer/LogViewer.js no longer loads the date picker on demand')
   }
 
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')

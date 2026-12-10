@@ -1,9 +1,11 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { DateTime } from 'luxon'
 import {
+  Component,
   Fragment,
   lazy,
   memo,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -40,10 +42,121 @@ import {
 } from '../icons'
 import { highlightSegments, parseAnsiSegments, plainSegments } from './segments'
 
-// The calendar outweighs the rest of the log viewer and shows only in the time filter, so it loads when that filter first opens.
-const DatePicker = lazy(() =>
-  import('../components/DatePicker').then((module) => ({ default: module.DatePicker })),
-)
+// The calendar outweighs the rest of the log viewer and shows only in the time filter, so it
+// loads when that filter is about to open.
+type DatePickerModule = typeof import('../components/DatePicker')
+let loadedDatePicker: DatePickerModule['DatePicker'] | undefined
+let loadingDatePicker: Promise<{ default: DatePickerModule['DatePicker'] }> | undefined
+
+/** Loads the time filter's date picker. A failed load is forgotten, so the next try fetches it again. */
+function loadDatePicker() {
+  loadingDatePicker ??= import('../components/DatePicker').then(
+    (module) => {
+      loadedDatePicker = module.DatePicker
+      return { default: module.DatePicker }
+    },
+    (error: unknown) => {
+      loadingDatePicker = undefined
+      throw error
+    },
+  )
+  return loadingDatePicker
+}
+
+function preloadDatePicker() {
+  // A failure here shows when the filter opens and loads it again.
+  loadDatePicker().catch(() => {})
+}
+
+// A failed download would otherwise unmount the whole log viewer, up to the host's nearest boundary.
+class DatePickerBoundary extends Component<
+  { failed: ReactNode; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  override render() {
+    return this.state.failed ? this.props.failed : this.props.children
+  }
+}
+
+function TimeRangeFields({
+  id,
+  from,
+  to,
+  onFromChange,
+  onToChange,
+}: {
+  id: string
+  from: string
+  to: string
+  onFromChange: (value: string) => void
+  onToChange: (value: string) => void
+}) {
+  const { common, logviewer: t } = useStrings()
+  // A lazy component shows its fallback on its first render even once its module has loaded, so a
+  // filter opened after the load skips it. React keeps a lazy component's failure, so a retry takes a new one.
+  const nextPicker = () => loadedDatePicker ?? lazy(loadDatePicker)
+  const [Picker, setPicker] = useState(nextPicker)
+  const [attempt, setAttempt] = useState(0)
+  return (
+    <DatePickerBoundary
+      key={attempt}
+      failed={
+        <div className="flex items-center justify-between gap-x-2">
+          <span role="alert" className="text-[11px] text-(--theme-error-text)">
+            {t.datePickerFailed}
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setPicker(() => nextPicker())
+              setAttempt((count) => count + 1)
+            }}
+          >
+            {common.retry}
+          </Button>
+        </div>
+      }
+    >
+      <Suspense fallback={<Loader size={24} />}>
+        <div className="flex flex-col gap-y-1">
+          <span
+            id={`${id}-timeRangeFrom`}
+            className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
+          >
+            {t.timeRangeFrom}
+          </span>
+          <Picker
+            withTime
+            aria-labelledby={`${id}-timeRangeFrom`}
+            value={from}
+            onValueChange={onFromChange}
+          />
+        </div>
+        <div className="flex flex-col gap-y-1">
+          <span
+            id={`${id}-timeRangeTo`}
+            className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
+          >
+            {t.timeRangeTo}
+          </span>
+          <Picker
+            withTime
+            aria-labelledby={`${id}-timeRangeTo`}
+            value={to}
+            onValueChange={onToChange}
+          />
+        </div>
+      </Suspense>
+    </DatePickerBoundary>
+  )
+}
 
 // A line's height before it is measured; a wrapped or annotated line is taller.
 const LINE_HEIGHT = 20
@@ -838,6 +951,8 @@ export function LogViewer({
                   <button
                     type="button"
                     className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+                    onPointerEnter={preloadDatePicker}
+                    onFocus={preloadDatePicker}
                   >
                     <ClockIcon />
                     <span>{t.timeRange}</span>
@@ -852,76 +967,53 @@ export function LogViewer({
                   </button>
                 }
               >
-                <Suspense fallback={<Loader size={24} />}>
-                  <div className="flex items-center gap-x-1.5">
-                    <span className="text-xs font-semibold text-[var(--theme-app)]">
-                      {t.filterByTimeRange}
-                    </span>
-                    <InfoTip text={t.timeRangeHelp} />
-                  </div>
-                  <div className="flex flex-col gap-y-1">
-                    <span
-                      id={`${timeRangeId}-timeRangeFrom`}
-                      className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
-                    >
-                      {t.timeRangeFrom}
-                    </span>
-                    <DatePicker
-                      withTime
-                      aria-labelledby={`${timeRangeId}-timeRangeFrom`}
-                      value={timeRangeFrom}
-                      onValueChange={setTimeRangeFrom}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-y-1">
-                    <span
-                      id={`${timeRangeId}-timeRangeTo`}
-                      className="text-[11px] uppercase tracking-wide text-[var(--theme-muted-text-color)]"
-                    >
-                      {t.timeRangeTo}
-                    </span>
-                    <DatePicker
-                      withTime
-                      aria-labelledby={`${timeRangeId}-timeRangeTo`}
-                      value={timeRangeTo}
-                      onValueChange={setTimeRangeTo}
-                    />
-                  </div>
-                  {timeRangeError !== '' && (
-                    <span role="alert" className="text-[11px] text-(--theme-error-text)">
-                      {t[timeRangeError]}
-                    </span>
-                  )}
-                  <div className="flex gap-x-2">
+                <div className="flex items-center gap-x-1.5">
+                  <span className="text-xs font-semibold text-[var(--theme-app)]">
+                    {t.filterByTimeRange}
+                  </span>
+                  <InfoTip text={t.timeRangeHelp} />
+                </div>
+                <TimeRangeFields
+                  id={timeRangeId}
+                  from={timeRangeFrom}
+                  to={timeRangeTo}
+                  onFromChange={setTimeRangeFrom}
+                  onToChange={setTimeRangeTo}
+                />
+                {timeRangeError !== '' && (
+                  <span role="alert" className="text-[11px] text-(--theme-error-text)">
+                    {t[timeRangeError]}
+                  </span>
+                )}
+                <div className="flex gap-x-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={timeRangeError !== ''}
+                    className="flex-1"
+                    onClick={() => {
+                      onTimeRangeChange?.(timeRangeFrom, timeRangeTo)
+                      setTimeRangeOpen(false)
+                    }}
+                  >
+                    {common.apply}
+                  </Button>
+                  {(timeRangeFrom !== '' || timeRangeTo !== '') && (
                     <Button
-                      variant="primary"
+                      variant="secondary"
                       size="sm"
-                      disabled={timeRangeError !== ''}
                       className="flex-1"
                       onClick={() => {
-                        onTimeRangeChange?.(timeRangeFrom, timeRangeTo)
+                        setTimeRangeFrom('')
+                        setTimeRangeTo('')
+                        onTimeRangeChange?.('', '')
                         setTimeRangeOpen(false)
                       }}
                     >
-                      {common.apply}
+                      {common.clear}
                     </Button>
-                    {(timeRangeFrom !== '' || timeRangeTo !== '') && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => {
-                          setTimeRangeFrom('')
-                          setTimeRangeTo('')
-                          onTimeRangeChange?.('', '')
-                          setTimeRangeOpen(false)
-                        }}
-                      >
-                        {common.clear}
-                      </Button>
-                    )}
-                  </div>
-                </Suspense>
+                  )}
+                </div>
               </Popover>
             )}
           </div>
