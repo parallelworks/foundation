@@ -6,6 +6,7 @@
  * run it too. */
 import type { GeneratedTheme, ThemeVariables } from './derive'
 
+export { CODE_SCOPES, type CodeKind, type CodeKindScopes } from './codeScopes'
 export {
   composite,
   deltaE,

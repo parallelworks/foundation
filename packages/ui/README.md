@@ -503,7 +503,8 @@ import { applyTheme, generateTheme, schemeFor, resolveMode } from '@parallelwork
 
 const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches
 const mode = resolveMode('system', prefersDark) // 'light' or 'dark'
-applyTheme(document.documentElement, generateTheme(schemeFor(theme, mode), { code: theme.code }))
+const code = theme.code ? { code: theme.code } : {}
+applyTheme(document.documentElement, generateTheme(schemeFor(theme, mode), code))
 ```
 
 In React, `useColorMode(preference)` follows the device while the preference is
@@ -570,6 +571,31 @@ Code blocks in `Markdown`, highlighted diffs, the Monaco editor and the log
 viewer's ANSI colors all read the `--theme-code-*` and `--theme-ansi-*` tokens,
 so they follow the theme without a light or dark switch. Monaco takes only
 hex, so it gets the sRGB colors and redefines its theme when the tokens change.
+
+`CODE_SCOPES` is the table code blocks and diffs are colored with: for each
+kind of code, the TextMate scopes that read as it, the token it's drawn in and
+its font style. A host that highlights code with its own renderer, such as a
+native app running Shiki, builds its syntax theme from it, so its code reads
+the same as the components'. Code no scope names takes the theme's
+`--theme-code-text` on `--theme-code-bg`:
+
+```ts
+import type { ThemeRegistration } from 'shiki'
+import { CODE_SCOPES, deriveTheme, schemeFor } from '@parallelworks/ui/theme'
+
+// The theme's own code palette, as the components get it from `generateTheme`.
+const colors = deriveTheme(schemeFor(theme, mode), theme.code ? { code: theme.code } : {})
+const syntax: ThemeRegistration = {
+  name: `code-${mode}`,
+  type: mode,
+  fg: colors['--theme-code-text'],
+  bg: colors['--theme-code-bg'],
+  tokenColors: CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({
+    scope: [...scopes],
+    settings: { foreground: colors[token], ...(fontStyle ? { fontStyle } : {}) },
+  })),
+}
+```
 
 ### Moving a stored palette to a seed
 

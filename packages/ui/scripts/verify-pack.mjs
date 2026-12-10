@@ -288,7 +288,7 @@ try {
     }
   }
 
-  console.log('• asserting the headless entries reach no DOM-only package or stylesheet')
+  console.log('• asserting the headless and theme entries reach no DOM-only package or stylesheet')
   // A host with no DOM imports them, and a bundler that keeps everything an entry
   // reaches would hand that host the components and their dependencies with it.
   // Each entry names the packages it may reach, none of which needs a DOM. The
@@ -297,6 +297,7 @@ try {
   for (const [entry, packages] of Object.entries({
     'ai/headless': [],
     headless: ['react', 'luxon', 'dequal'],
+    'theme/index': [],
   })) {
     for (const extension of ['.js', '.d.ts']) {
       const start = path.join(fixture, `node_modules/@parallelworks/ui/dist/${entry}${extension}`)
@@ -463,6 +464,7 @@ try {
       "need(theme, 'theme', 'applyTheme')",
       "need(theme, 'theme', 'generateTheme')",
       "need(theme, 'theme', 'fitSeed')",
+      "need(theme, 'theme', 'CODE_SCOPES')",
       "need(root, 'root', 'ThemeEditor')",
       "need(icons, 'icons', 'AddIcon')",
       "need(icons, 'icons', 'SuccessCheckmark')",
@@ -489,6 +491,9 @@ try {
       "import { GitHubIcon } from '@parallelworks/ui/brand-icons'",
       "const theme: Theme = { version: 1, light: { interface: { base: '#ffffff', accent: '#06354f' } } }",
       "export const vars: ThemeVariables = deriveTheme(schemeFor(theme, 'dark'))",
+      "import { CODE_SCOPES, type CodeKind } from '@parallelworks/ui/theme'",
+      'export const syntax = CODE_SCOPES.map(({ scopes, token, fontStyle }) => ({ scope: [...scopes], settings: { foreground: vars[token], ...(fontStyle ? { fontStyle } : {}) } }))',
+      'export const kinds: CodeKind[] = CODE_SCOPES.map(({ kind }) => kind)',
       'export const parsed = parseTheme(JSON.stringify(theme)).ok',
       'export const presets = THEME_PRESETS.map(p => p.name)',
       'export const icons: IconType[] = [AddIcon, TrashIcon, GitHubIcon]',
