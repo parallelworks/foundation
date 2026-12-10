@@ -744,16 +744,19 @@ export function useTranscriptFind(
   }, [open, searched, root, index, memory, land, settle, askEarlier])
 
   // The highlights are the page's, not this view's: only clear what this view painted,
-  // so another view mounting or unmounting leaves an open find's matches alone.
+  // so another view mounting or unmounting leaves an open find's matches alone. Both run in the
+  // commit that draws the count: after an update from a timer or a promise, React lets the browser
+  // paint before it runs passive effects, so a frame could show a count naming one match with the
+  // highlight still on another, or on none.
   const painted = useRef(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const ranged = found.hits.some((hit) => hit.range)
     if (ranged || painted.current) {
       paint(found)
       painted.current = ranged
     }
   }, [found])
-  useEffect(
+  useLayoutEffect(
     () => () => {
       if (painted.current) {
         paint(NONE)
