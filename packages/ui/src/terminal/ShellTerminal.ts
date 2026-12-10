@@ -100,8 +100,9 @@ export interface ShellTerminalOptions extends TerminalAppearance {
   /** Sees each paste before xterm does. Calling `preventDefault` keeps it from
    *  the shell, so a host can send pasted files its own way. */
   onPaste?: ((event: ClipboardEvent) => void) | undefined
-  /** Opens a link in the output. Only http and https links reach it; `false`
-   *  leaves links as plain text. Defaults to a new tab with noopener. */
+  /** Opens a link in the output on Cmd+click (Ctrl+click off a Mac). Only http
+   *  and https links reach it; `false` leaves links as plain text. Defaults to
+   *  a new tab with noopener. */
   openLink?: ((uri: string, event: MouseEvent) => void) | false | undefined
 }
 
@@ -165,6 +166,12 @@ export class ShellTerminal extends XtermTerminal {
     if (openLink !== false) {
       this.loadAddon(
         new WebLinksAddon((event, uri) => {
+          // Cmd+click on a Mac and Ctrl+click elsewhere, as desktop terminals
+          // do: a plain click is how a person focuses the terminal or ends a
+          // selection, and would open tabs they never asked for.
+          if (!(isApplePlatform() ? event.metaKey : event.ctrlKey)) {
+            return
+          }
           const url = webLink(uri)
           if (!url) {
             return

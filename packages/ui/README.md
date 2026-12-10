@@ -1753,8 +1753,9 @@ without one installs none of them and ships none of it.
   keeps it from the shell, so a host can send pasted files its own way.
 - **Clipboard.** A program may write the clipboard through OSC 52 and never reads it back.
   `clipboard` takes another provider, or `false` to turn OSC 52 off.
-- **Links.** Only http and https links open, in a new tab with `noopener`; `openLink`
-  replaces how, and `false` leaves links as text.
+- **Links.** Cmd+click (Ctrl+click off a Mac) opens a link, as in desktop terminals, so a
+  plain click still focuses and selects. Only http and https links open, in a new tab
+  with `noopener`; `openLink` replaces how, and `false` leaves links as text.
 - **Colors.** From the theme's tokens through the `--terminal-*` properties in
   terminal.css, following the page's light and dark scheme. `colorScheme` fixes one
   scheme for the terminal alone; `theme` lays xterm colors over the tokens.
