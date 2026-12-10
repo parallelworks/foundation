@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.164.6](https://github.com/parallelworks/foundation/compare/ui-v0.164.5...ui-v0.164.6) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** a click in a conversation list can flash the highlight back onto the row that was open ([#921](https://github.com/parallelworks/foundation/issues/921)) ([fd21c34](https://github.com/parallelworks/foundation/commit/fd21c348b527236e5fd935ffdf22c18fb90fe8c2))
+
 ## [0.164.5](https://github.com/parallelworks/foundation/compare/ui-v0.164.4...ui-v0.164.5) (2026-12-09)
 
 
