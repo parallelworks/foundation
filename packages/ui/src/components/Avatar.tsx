@@ -248,9 +248,11 @@ export function Avatar({
             className="absolute inset-0 size-full object-cover data-error:hidden data-loading:invisible"
           />
         )}
+        {/* Over the box like the picture, so neither sets where the avatar sits on a line of
+            text: it sits the same whichever shows, and nothing moves when the picture loads. */}
         <BaseAvatar.Fallback
           aria-hidden="true"
-          className={cx('flex size-full items-center justify-center', fill)}
+          className={cx('absolute inset-0 flex size-full items-center justify-center', fill)}
         >
           {/* Centring a line box leaves capitals high, over the room it keeps for
               descenders; trimming it to the cap height and the baseline centres

@@ -235,6 +235,29 @@ export const Avatars: StoryObj = {
   },
 }
 
+const PHOTO = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' fill='#06354f'/><circle cx='20' cy='15' r='7' fill='#8b5cf6'/><rect x='8' y='25' width='24' height='14' rx='7' fill='#06b6d4'/></svg>",
+)}`
+
+/** On a line of text, a picture and initials sit alike, so nothing moves when a picture loads. */
+export const AvatarsInText: StoryObj<{ size: AvatarSize }> = {
+  args: { size: 'sm' },
+  argTypes: { size: { control: 'select', options: ['xs', 'sm', 'md', 'lg', 'xl', '2xl'] } },
+  render: ({ size }) => (
+    <p className="text-sm">
+      Reviewed by <Avatar name="Ada Lovelace" src={PHOTO} size={size} /> Ada Lovelace and{' '}
+      <Avatar name="Grace Hopper" size={size} /> Grace Hopper
+    </p>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const ada = canvas.getByRole('img', { name: 'Ada Lovelace' })
+    await waitFor(() => expect(ada.querySelector('img')).toBeVisible())
+    const grace = canvas.getByRole('img', { name: 'Grace Hopper' })
+    await expect(ada.getBoundingClientRect().top).toBe(grace.getBoundingClientRect().top)
+  },
+}
+
 /** A badge in the corner for what the person did, such as being assigned or commenting, from `sm`
  *  up (an `xs` avatar shows none), over initials and over a picture. */
 export const AvatarBadges: StoryObj = {

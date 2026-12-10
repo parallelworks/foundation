@@ -81,6 +81,12 @@ describe('Avatar', () => {
     expect(screen.queryByText('AL')).not.toBeInTheDocument()
   })
 
+  it('lays the initials over its box like the picture, so it sits the same whichever shows', () => {
+    const { container } = render(<Avatar src="/a.png" name="Ada Lovelace" />)
+    expect(container.querySelector('img')).toHaveClass('absolute', 'inset-0')
+    expect(screen.getByText('AL').parentElement).toHaveClass('absolute', 'inset-0')
+  })
+
   it('names a nameless avatar with the provider string', () => {
     render(
       <UIProvider strings={{ common: { userAvatar: 'Avatar del usuario' } }}>
