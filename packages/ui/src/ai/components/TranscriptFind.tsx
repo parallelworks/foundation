@@ -745,8 +745,9 @@ export function useTranscriptFind(
 
   // The highlights are the page's, not this view's: only clear what this view painted,
   // so another view mounting or unmounting leaves an open find's matches alone. Both run in the
-  // commit that draws the count: React yields to the browser before passive effects, so a frame
-  // could show a count naming one match with the highlight still on another, or on none.
+  // commit that draws the count: after an update from a timer or a promise, React lets the browser
+  // paint before it runs passive effects, so a frame could show a count naming one match with the
+  // highlight still on another, or on none.
   const painted = useRef(false)
   useLayoutEffect(() => {
     const ranged = found.hits.some((hit) => hit.range)
