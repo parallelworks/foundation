@@ -376,7 +376,7 @@ export function CodeBlock({
       >
         <pre
           className={cx(
-            'm-0 px-4 pt-0.5 pb-3.5 font-mono text-sm leading-[1.6]',
+            'm-0 pt-0.5 pb-3.5 pl-4 font-mono text-sm leading-[1.6]',
             wrap ? 'w-full' : 'w-max min-w-full',
           )}
         >

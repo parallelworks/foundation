@@ -44,6 +44,16 @@ describe('CodeBlock', () => {
     expect(block).toHaveClass('max-sm:-mx-4', 'max-sm:rounded-none')
   })
 
+  it('gives each line the row to its right edge, so a drag from past its end starts there', () => {
+    const { container } = render(<CodeBlock code={YAML} language="yaml" />)
+    const pre = container.querySelector('pre')
+    expect(pre).not.toHaveClass('px-4')
+    expect(pre).not.toHaveClass('pr-4')
+    for (const line of lines(container)) {
+      expect(line.firstElementChild).toHaveClass('grow', 'pr-4')
+    }
+  })
+
   it('takes a title of its own in place of the language', () => {
     render(<CodeBlock code={YAML} language="yaml" title="Resolved YAML" />)
     expect(screen.getByText('Resolved YAML')).toBeInTheDocument()
