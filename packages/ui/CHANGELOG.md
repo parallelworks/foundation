@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.165.0](https://github.com/parallelworks/foundation/compare/ui-v0.164.7...ui-v0.165.0) (2026-12-10)
+
+
+### Features
+
+* **ui:** hidden characters in model-written text show as marks a person can read, and approvals say how many there are ([#903](https://github.com/parallelworks/foundation/issues/903)) ([d4eb838](https://github.com/parallelworks/foundation/commit/d4eb838103503df802b6359e9cdc59abc399bf00))
+* **ui:** text read at length can take the chat's darker ink outside the chat ([#932](https://github.com/parallelworks/foundation/issues/932)) ([cea0b0b](https://github.com/parallelworks/foundation/commit/cea0b0b8f9d58a9c118f8fa756007ea01f6fb7a2))
+
+
+### Bug Fixes
+
+* **ui:** an avatar showing initials sits lower on a line of text than one showing a picture ([#931](https://github.com/parallelworks/foundation/issues/931)) ([c1bbf77](https://github.com/parallelworks/foundation/commit/c1bbf77caa8f69e6ed29a00f2cc8683db4249e31))
+* **ui:** the browser download in the file explorer's Download menu is easy to miss ([#928](https://github.com/parallelworks/foundation/issues/928)) ([e523cad](https://github.com/parallelworks/foundation/commit/e523cad7157a190c10df8f25e76eefd4a3a31975))
+
+
+### Performance Improvements
+
+* **ui:** a log viewer loads its time filter's calendar only as the filter is about to open, 75 KB less ([#930](https://github.com/parallelworks/foundation/issues/930)) ([07146e4](https://github.com/parallelworks/foundation/commit/07146e42c1c513f43e178894b1acf25a67578c77))
+
 ## [0.164.7](https://github.com/parallelworks/foundation/compare/ui-v0.164.6...ui-v0.164.7) (2026-12-10)
 
 
