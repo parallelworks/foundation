@@ -251,6 +251,8 @@ export interface UIStrings {
     timeRangeHelp: string
     timeRangeFrom: string
     timeRangeTo: string
+    /** In the time filter, when its date fields didn't download. */
+    datePickerFailed: string
     invalidStartTime: string
     invalidEndTime: string
     endBeforeStart: string
@@ -808,6 +810,7 @@ const DEFAULT_STRINGS: UIStrings = {
       'Times are interpreted in your local timezone. Applying a range re-queries the log source and replaces what is loaded. Setting an end time stops live tailing until you clear it.',
     timeRangeFrom: 'From',
     timeRangeTo: 'To',
+    datePickerFailed: "Couldn't load the date picker.",
     invalidStartTime: 'Start time is not a valid date.',
     invalidEndTime: 'End time is not a valid date.',
     endBeforeStart: 'End time must be after the start time.',
