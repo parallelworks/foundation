@@ -22,8 +22,8 @@ import { Drawer } from '../components/Drawer'
 import { InfoTip } from '../components/InfoTip'
 import { keyedByContent } from '../components/keys'
 import { Loader } from '../components/Loader'
-import { MenuItem, MenuPopup, MenuSeparator } from '../components/Menu'
-import type { MenuEntry } from '../components/MenuEntries'
+import { MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator } from '../components/Menu'
+import { ActionRow, type MenuEntry } from '../components/MenuEntries'
 import {
   useLocale,
   useNavigation,
@@ -204,8 +204,9 @@ type IFileExplorerProps = ExplorerNavigation & {
   /** URIs that name an object, shown on its details and offered under Copy;
    * the first is what Copy URI copies. None hides them. */
   objectUris?: ((storage: TStorage, key: string) => string[]) | undefined
-  /** A shell command that downloads files, offered beside the browser
-   * download. An empty command hides it for that selection. */
+  /** A shell command that downloads files, offered beside the browser download under
+   * `label`, which names it as the other way: "Or use the CLI". An empty command hides
+   * it for that selection. */
   downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string } | undefined
   /** Host actions for a row's menu, placed after the built-in ones and before Copy. */
   extraRowActions?: ((node: TreeNode, storage: TStorage | undefined) => RowAction[]) | undefined
@@ -1992,25 +1993,34 @@ export default function FileExplorer({
                         </Tooltip>
                       )}
                       <MenuPopup align="end" className="w-72">
-                        <MenuItem onClick={handleDownload}>{t.chrome.downloadFromBrowser}</MenuItem>
+                        <ActionRow
+                          action={{
+                            label: t.chrome.downloadFromBrowser,
+                            description: t.chrome.downloadFromBrowserHint,
+                            icon: <DownloadIcon />,
+                            onClick: handleDownload,
+                          }}
+                        />
                         {downloadCommand && downloadCommandText && (
                           <>
                             <MenuSeparator />
-                            {/* Copyable text, not an action, so it sits outside the items. */}
-                            <div className="px-2 py-1.5">
-                              <p className="text-sm text-center pb-1.5">{downloadCommand.label}</p>
-                              <CopyCodeBlock text={downloadCommandText}>
-                                <div className="overflow-x-auto text-xs">
-                                  {keyedByContent(downloadCommandText.split('\n'), (l) => l).map(
-                                    ({ key, item: line }) => (
-                                      <div key={key} className="whitespace-nowrap">
-                                        {line}
-                                      </div>
-                                    ),
-                                  )}
-                                </div>
-                              </CopyCodeBlock>
-                            </div>
+                            <Menu.Group>
+                              <MenuGroupLabel>{downloadCommand.label}</MenuGroupLabel>
+                              {/* Copyable text, not an action, so it sits outside the items. */}
+                              <div className="px-2 pb-1.5">
+                                <CopyCodeBlock text={downloadCommandText}>
+                                  <div className="overflow-x-auto text-xs">
+                                    {keyedByContent(downloadCommandText.split('\n'), (l) => l).map(
+                                      ({ key, item: line }) => (
+                                        <div key={key} className="whitespace-nowrap">
+                                          {line}
+                                        </div>
+                                      ),
+                                    )}
+                                  </div>
+                                </CopyCodeBlock>
+                              </div>
+                            </Menu.Group>
                           </>
                         )}
                       </MenuPopup>

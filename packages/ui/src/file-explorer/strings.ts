@@ -167,6 +167,7 @@ export interface FileExplorerText {
     explorer: string
     upload: string
     downloadFromBrowser: string
+    downloadFromBrowserHint: string
     access: string
     manageAccess: string
     selectAll: string
@@ -426,7 +427,8 @@ export const FILE_EXPLORER_STRINGS: FileExplorerText = {
   chrome: {
     explorer: 'Explorer',
     upload: 'Upload',
-    downloadFromBrowser: 'From browser',
+    downloadFromBrowser: 'Download to this computer',
+    downloadFromBrowserHint: 'Saves through your browser',
     access: 'Access',
     manageAccess: 'Manage access',
     selectAll: 'Select all',

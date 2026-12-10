@@ -10,7 +10,13 @@ import FileExplorer from './FileExplorer'
 import { FileExplorerProvider } from './FileExplorerContext'
 import { CorsPropagatingPreview, NoDataAvailablePreview } from './helpers'
 import type { IFileExplorerClient, IFileExplorerProvider } from './lib/fileExplorer'
-import type { TStorage, TStorageGroup, TStorageObject, UploadSession } from './lib/types'
+import type {
+  ExplorerObject,
+  TStorage,
+  TStorageGroup,
+  TStorageObject,
+  UploadSession,
+} from './lib/types'
 import { useFileExplorerStrings } from './strings'
 import { UploadSessionToast } from './toasts'
 
@@ -210,6 +216,7 @@ function ExplorerDemo({
   width,
   client = createMockClient,
   errorMessage,
+  downloadCommand,
 }: {
   storages?: TStorage[]
   storageGroups?: TStorageGroup[]
@@ -218,6 +225,7 @@ function ExplorerDemo({
   width?: number
   client?: () => IFileExplorerClient
   errorMessage?: ((error: unknown) => string | undefined) | undefined
+  downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string } | undefined
 }) {
   const [path, setPath] = useState(initialPath)
   return (
@@ -234,6 +242,7 @@ function ExplorerDemo({
           })}
           selectedPath={path}
           onPathChange={setPath}
+          downloadCommand={downloadCommand}
         />
       </FileExplorerProvider>
     </div>
@@ -242,6 +251,33 @@ function ExplorerDemo({
 
 export const Default: StoryObj = {
   render: () => <ExplorerDemo />,
+}
+
+const DOWNLOAD_COMMAND = {
+  label: 'Or use the CLI',
+  build: (objects: ExplorerObject[]) =>
+    objects.map(({ key, name }) => `storage cp 's3://demo-bucket/${key}' './${name}'`).join('\n'),
+}
+
+/** The Download menu on a file: save it through the browser, or copy a command that
+ *  downloads it from a terminal. */
+export const DownloadOptions: StoryObj = {
+  render: () => (
+    <ExplorerDemo
+      downloadCommand={DOWNLOAD_COMMAND}
+      initialPath="storybook/demo-bucket/results/run-001/metrics.json"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const trigger = await within(canvasElement).findByRole(
+      'button',
+      { name: 'Download' },
+      { timeout: 10000 },
+    )
+    await waitFor(() => expect(trigger).toBeEnabled())
+    await userEvent.click(trigger)
+    await expect(await screen.findByRole('menu')).toBeVisible()
+  },
 }
 
 // An API error, as a host's client reports one: a code the host words in the reader's language.
