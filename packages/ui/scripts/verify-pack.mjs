@@ -510,10 +510,9 @@ try {
     path.join(fixture, 'consumer.ts'),
     [
       "import { AppFrame, type AppFrameProps } from '@parallelworks/ui/app-frame'",
-      "import { framedSocketConnection, Terminal, type TerminalConnection, type TerminalProps } from '@parallelworks/ui/terminal'",
+      "import { Terminal, type TerminalConnection, type TerminalProps } from '@parallelworks/ui/terminal'",
       'export const terminalProps = (connection: TerminalConnection): TerminalProps => ({ connection, colorScheme: "dark" })',
       'export const terminal = Terminal',
-      'export const framed = framedSocketConnection',
       'export const frameProps: AppFrameProps = { navigation: null, children: null }',
       'export const frame = AppFrame',
       "import { deriveTheme, parseTheme, schemeFor, THEME_PRESETS } from '@parallelworks/ui/theme'",

@@ -15,7 +15,7 @@ so an application ships only what it imports:
 | `./graph`                                                                                                                      | job dependency graph and tree view, and the visual workflow editor: the graph, the run form as an inputs editor, and their dialogs                                    |
 | `./editor`                                                                                                                     | Monaco editor (`monaco-editor` is an optional peer), loaded on first mount with the languages it needs; YAML validation, completion and hover run in a bundled worker |
 | `./logviewer`                                                                                                                  | log viewer with ANSI color and search                                                                                                                                 |
-| `./terminal`                                                                                                                   | terminal view over a host-supplied connection (xterm.js and its addons are optional peers), and an adapter for a framed websocket                                     |
+| `./terminal`                                                                                                                   | terminal view over a host-supplied connection (xterm.js and its addons are optional peers)                                                                            |
 | `./file-explorer`                                                                                                              | object storage explorer over a host-supplied provider                                                                                                                 |
 | `./access`                                                                                                                     | `AccessDrawer`: who has access to a resource, and granting roles to people and groups                                                                                 |
 | `./ai`, `./ai/openai`, `./ai/mock`                                                                                             | chat interface and adapters                                                                                                                                           |
@@ -1766,11 +1766,6 @@ without one installs none of them and ships none of it.
 The ref gives `focus`, `clear`, `fit` and the xterm instance. A host that manages xterm
 instances itself, outside React, extends `ShellTerminal`, which carries all of the above
 except the states and the colors' tokens.
-
-`framedSocketConnection(socket, id, peerVersion)` is a connection over a websocket that
-carries many terminals: each binary frame is `[type][terminal id][payload]`, the id
-length-prefixed from protocol version 2. The framing's helpers and `AttachAddon`, which
-attaches an xterm to the socket directly, are exported for a host that speaks it.
 
 ## Developing stories and tests
 

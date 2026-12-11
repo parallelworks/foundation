@@ -1,23 +1,6 @@
 export { setClipboard, writeOnlyClipboard } from './clipboard'
 export type { TerminalConnection } from './connection'
 export { copySelectionOnCtrlC, isCtrlC } from './ctrlC'
-export {
-  AttachAddon,
-  createMessageArray,
-  createPasteImageMessage,
-  createResizeMessage,
-  createTerminalMessage,
-  decodeTerminalIdPrefix,
-  encodeTerminalIdPrefix,
-  framedSocketConnection,
-  type ICreateTerminalMessage,
-  type IGetTerminalResponse,
-  MAX_PASTE_IMAGE_BYTES,
-  MESSAGE_TYPES,
-  PROTOCOL_VERSION,
-  sendDataToWS,
-  sendTextToWS,
-} from './framing'
 export { KittyKeyboardTracker, kittyEnterSequence, trackKittyKeyboard } from './kittyKeyboard'
 export {
   clampTerminalFontSize,
