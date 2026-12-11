@@ -1,3 +1,4 @@
+import { storyEmojiShortcodes as table } from '../stories/harness'
 import { closeShortcode, emojiMatches, typingShortcode } from './emojiShortcode'
 
 describe('typingShortcode', () => {
@@ -32,30 +33,35 @@ describe('typingShortcode', () => {
 })
 
 describe('emojiMatches', () => {
-  it('lists names that start with the query first, the shorter first', () => {
-    expect(emojiMatches('ey').map((m) => m.name)).toEqual([
+  it('lists names that start with the query first, the shorter first, eight at most', () => {
+    expect(emojiMatches(table, 'ey').map((m) => m.name)).toEqual([
       'eye',
       'eyes',
       'eyeglasses',
-      'eye_speech_bubble',
       'key',
       'donkey',
-      'hankey',
-      'jersey',
+      'monkey',
+      'turkey',
+      'honey_pot',
     ])
   })
 
   it('pairs each name with its emoji', () => {
-    expect(emojiMatches('eyes')[0]).toEqual({ name: 'eyes', emoji: '👀' })
+    expect(emojiMatches(table, 'eyes')[0]).toEqual({ name: 'eyes', emoji: '👀' })
   })
 
   it('finds nothing for a name no emoji has', () => {
-    expect(emojiMatches('notanemoji')).toEqual([])
+    expect(emojiMatches(table, 'notanemoji')).toEqual([])
+  })
+
+  it('reads each table it is given', () => {
+    expect(emojiMatches({ eyes: '👀' }, 'ey')).toEqual([{ name: 'eyes', emoji: '👀' }])
+    expect(emojiMatches({ eyes: '🙈' }, 'ey')).toEqual([{ name: 'eyes', emoji: '🙈' }])
   })
 })
 
 const typeColon = (text: string, caret = text.length) =>
-  closeShortcode(text, `${text.slice(0, caret)}:${text.slice(caret)}`, caret + 1)
+  closeShortcode(table, text, `${text.slice(0, caret)}:${text.slice(caret)}`, caret + 1)
 
 describe('closeShortcode', () => {
   it.each([
@@ -100,11 +106,11 @@ describe('closeShortcode', () => {
   })
 
   it('leaves a whole shortcode that arrived at once, such as a paste', () => {
-    expect(closeShortcode('look ', 'look :eyes:', 'look :eyes:'.length)).toBeNull()
-    expect(closeShortcode(':eyes:', ':eyes:', ':eyes:'.length)).toBeNull()
+    expect(closeShortcode(table, 'look ', 'look :eyes:', 'look :eyes:'.length)).toBeNull()
+    expect(closeShortcode(table, ':eyes:', ':eyes:', ':eyes:'.length)).toBeNull()
   })
 
   it('leaves a colon that replaced a selection', () => {
-    expect(closeShortcode(':eyesX', ':eyes:', ':eyes:'.length)).toBeNull()
+    expect(closeShortcode(table, ':eyesX', ':eyes:', ':eyes:'.length)).toBeNull()
   })
 })

@@ -1,21 +1,26 @@
 import { useMemo, useState } from 'react'
 import { ListboxOption, ListboxPanel, useListboxNavigation } from '../../components/Listbox'
-import { type EmojiShortcode, emojiMatches, typingShortcode } from './emojiShortcode'
+import {
+  type EmojiShortcode,
+  type EmojiTable,
+  emojiMatches,
+  typingShortcode,
+} from './emojiShortcode'
 import { replaceTyped } from './typedWord'
 
 /** The emoji for the `:shortcode` typed before the caret, and their keys; the caller owns the
  *  input and spreads `inputProps` on it while the menu is open. `caret` is null while text is
- *  selected. */
+ *  selected, and `table` is absent while the menu is off. */
 export function useEmojiMenu(
   input: string,
   caret: number | null,
-  enabled: boolean,
+  table: EmojiTable | undefined,
   insert: (text: string, caret: number) => void,
 ) {
   const [dismissed, setDismissed] = useState(false)
-  const typing = enabled && caret !== null ? typingShortcode(input, caret) : null
+  const typing = table && caret !== null ? typingShortcode(input, caret) : null
   const query = typing?.query ?? null
-  const matches = useMemo(() => (query ? emojiMatches(query) : []), [query])
+  const matches = useMemo(() => (table && query ? emojiMatches(table, query) : []), [table, query])
   const open = matches.length > 0 && !dismissed
 
   const list = useListboxNavigation({

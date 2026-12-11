@@ -327,7 +327,7 @@ export default function ChatInput({
   const chat = useChat()
   const { adapter, flushQueuedMessages, isSelectedModelAvailable, tools, consumeInputFocus } = chat
   const { isStreaming, stopStreaming, queuedCount } = streamControls(chat, turn)
-  const chatStrings = useChatConfig().strings
+  const { strings: chatStrings, emojiShortcodes } = useChatConfig()
   const t = chatStrings.input
   const effectivePlaceholder = placeholder ?? t.placeholder
   const shellMode = shell && isShellLine(input)
@@ -477,7 +477,10 @@ export default function ChatInput({
     }
     // An input method still composing owns the text until it commits.
     const composing = 'isComposing' in e.nativeEvent && e.nativeEvent.isComposing === true
-    const emoji = composing ? null : closeShortcode(input, el.value, el.selectionStart)
+    const emoji =
+      composing || !emojiShortcodes
+        ? null
+        : closeShortcode(emojiShortcodes, input, el.value, el.selectionStart)
     if (emoji) {
       putText(el, emoji.text, emoji.caret)
     }
@@ -642,7 +645,12 @@ export default function ChatInput({
     composerHistory.recalled || shellMode ? undefined : slash,
     putChoice,
   )
-  const emojiMenu = useEmojiMenu(input, caret, !composerHistory.recalled && !shellMode, putChoice)
+  const emojiMenu = useEmojiMenu(
+    input,
+    caret,
+    composerHistory.recalled || shellMode ? undefined : emojiShortcodes,
+    putChoice,
+  )
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (shellMode && leavesShell(e, boxText)) {

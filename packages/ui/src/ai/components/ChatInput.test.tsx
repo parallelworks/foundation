@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { createRef, forwardRef, useImperativeHandle } from 'react'
+import { createRef, forwardRef, type ReactElement, useImperativeHandle } from 'react'
+import { ChatConfigProvider, resolveChatConfig } from '../core/config'
 import type { PasteUploadResult } from '../core/pasteCards'
+import { storyEmojiShortcodes } from '../stories/harness'
 import type { Attachment } from './AttachmentUpload'
 import ChatInput, { type ChatInputHandle, type RecalledMessage } from './ChatInput'
 import { DRAFT_MAX_LENGTH, DRAFT_TTL_MS, readDraft, sweepDrafts } from './chatDraft'
@@ -1715,10 +1717,18 @@ describe('chatHistory', () => {
   })
 })
 
+const emojiConfig = resolveChatConfig({ emojiShortcodes: storyEmojiShortcodes })
+const renderWithTable = (ui: ReactElement) =>
+  render(ui, {
+    wrapper: ({ children }) => (
+      <ChatConfigProvider value={emojiConfig}>{children}</ChatConfigProvider>
+    ),
+  })
+
 describe('ChatInput emoji shortcodes', () => {
   it('turns a shortcode into its emoji as its closing colon is typed', () => {
     const onSend = vi.fn()
-    render(<ChatInput onSend={onSend} conversationId="c1" />)
+    renderWithTable(<ChatInput onSend={onSend} conversationId="c1" />)
     typeKeys('look :eyes:')
     expect(textarea().value).toBe('look 👀')
     expect(JSON.parse(storage.get('aiChatDraft:c1') ?? '').text).toBe('look 👀')
@@ -1729,7 +1739,7 @@ describe('ChatInput emoji shortcodes', () => {
   })
 
   it('keeps the text after the caret, and the caret beside the emoji', () => {
-    render(<ChatInput onSend={vi.fn()} />)
+    renderWithTable(<ChatInput onSend={vi.fn()} />)
     typeInBox('see :eyes later')
     textarea().setSelectionRange('see :eyes'.length, 'see :eyes'.length)
     typeKeys(':!')
@@ -1738,7 +1748,7 @@ describe('ChatInput emoji shortcodes', () => {
   })
 
   it('completes a shortcode in a recalled prompt', () => {
-    render(<ChatInput onSend={vi.fn()} history={{ name: 'agents' }} />)
+    renderWithTable(<ChatInput onSend={vi.fn()} history={{ name: 'agents' }} />)
     typeInBox(':eyes')
     fireEvent.keyDown(textarea(), { key: 'Escape' })
     pressEnter()
@@ -1752,7 +1762,7 @@ describe('ChatInput emoji shortcodes', () => {
     [true, ':eyes:'],
     [false, '👀'],
   ])('with an input method composing %s, the closing colon leaves %j', (isComposing, want) => {
-    render(<ChatInput onSend={vi.fn()} />)
+    renderWithTable(<ChatInput onSend={vi.fn()} />)
     typeInBox(':eyes')
     fireEvent.input(textarea(), {
       target: { value: ':eyes:', selectionStart: 6, selectionEnd: 6 },
@@ -1762,7 +1772,7 @@ describe('ChatInput emoji shortcodes', () => {
   })
 
   it('leaves pasted, unknown and mid-word shortcodes as written', () => {
-    render(<ChatInput onSend={vi.fn()} />)
+    renderWithTable(<ChatInput onSend={vi.fn()} />)
     typeInBox(':eyes:')
     expect(textarea().value).toBe(':eyes:')
     typeInBox('')
@@ -1770,12 +1780,20 @@ describe('ChatInput emoji shortcodes', () => {
     expect(textarea().value).toBe(':notanemoji: https://example.com/:eyes:')
   })
 
+  it('offers and completes nothing when the host gives no table', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    typeKeys('look :ey')
+    expect(screen.queryByTestId('emoji-menu')).toBeNull()
+    typeKeys('es:')
+    expect(textarea().value).toBe('look :eyes:')
+  })
+
   describe('menu', () => {
     const menu = () => screen.queryByTestId('emoji-menu')
     const options = () => screen.queryAllByRole('option')
 
     it('lists the emoji for the shortcode being typed once two characters follow the colon', () => {
-      render(<ChatInput onSend={vi.fn()} />)
+      renderWithTable(<ChatInput onSend={vi.fn()} />)
       typeKeys('look :e')
       expect(menu()).toBeNull()
       typeKeys('y')
@@ -1789,7 +1807,7 @@ describe('ChatInput emoji shortcodes', () => {
       'puts the highlighted emoji in place of the shortcode on %s',
       (key) => {
         const onSend = vi.fn()
-        render(<ChatInput onSend={onSend} conversationId="c1" />)
+        renderWithTable(<ChatInput onSend={onSend} conversationId="c1" />)
         typeKeys('look :ey')
         fireEvent.keyDown(textarea(), { key: 'ArrowDown' })
         fireEvent.keyDown(textarea(), { key })
@@ -1802,7 +1820,7 @@ describe('ChatInput emoji shortcodes', () => {
     )
 
     it('puts a clicked emoji in place, keeping what follows the caret', () => {
-      render(<ChatInput onSend={vi.fn()} />)
+      renderWithTable(<ChatInput onSend={vi.fn()} />)
       typeInBox('see :ey later')
       textarea().setSelectionRange('see :ey'.length, 'see :ey'.length)
       fireEvent.select(textarea())
@@ -1813,7 +1831,7 @@ describe('ChatInput emoji shortcodes', () => {
 
     it('closes on Escape until the shortcode changes, and Enter then sends', () => {
       const onSend = vi.fn()
-      render(<ChatInput onSend={onSend} />)
+      renderWithTable(<ChatInput onSend={onSend} />)
       typeKeys(':ey')
       fireEvent.keyDown(textarea(), { key: 'Escape' })
       expect(menu()).toBeNull()
@@ -1825,7 +1843,7 @@ describe('ChatInput emoji shortcodes', () => {
     })
 
     it('closes as the caret leaves the shortcode or text is selected', () => {
-      render(<ChatInput onSend={vi.fn()} />)
+      renderWithTable(<ChatInput onSend={vi.fn()} />)
       typeKeys(':eyes')
       textarea().setSelectionRange(2, 2)
       fireEvent.select(textarea())
@@ -1840,7 +1858,7 @@ describe('ChatInput emoji shortcodes', () => {
 
     it('offers nothing in a recalled prompt, and ↑ keeps walking past it', () => {
       const onSend = vi.fn()
-      render(<ChatInput onSend={onSend} history={{ name: 'agents' }} />)
+      renderWithTable(<ChatInput onSend={onSend} history={{ name: 'agents' }} />)
       typeInBox('older')
       pressEnter()
       typeKeys(':eye')
@@ -1956,7 +1974,7 @@ describe('ChatInput shell mode', () => {
   })
 
   it('leaves shortcodes in a command as typed', () => {
-    render(<ChatInput onSend={vi.fn()} shell />)
+    renderWithTable(<ChatInput onSend={vi.fn()} shell />)
     type('!echo :ey')
     expect(screen.queryByTestId('emoji-menu')).toBeNull()
     type('es:')
@@ -1971,7 +1989,7 @@ describe('ChatInput shell mode', () => {
   })
 
   it('is a message like any other for a target without a shell', () => {
-    render(<ChatInput onSend={vi.fn()} />)
+    renderWithTable(<ChatInput onSend={vi.fn()} />)
     typeKeys('!wow :eyes:')
     expect(textarea().value).toBe('!wow 👀')
     expect(textarea()).not.toHaveAccessibleDescription()

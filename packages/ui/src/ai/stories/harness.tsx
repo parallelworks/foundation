@@ -948,6 +948,34 @@ export function makeComposerPastes(options?: {
   }
 }
 
+// A host's emoji table, cut down to a few shortcodes.
+export const storyEmojiShortcodes: Readonly<Record<string, string>> = {
+  '+1': '👍',
+  crown: '👑',
+  donkey: '🫏',
+  eye: '👁️',
+  eyeglasses: '👓',
+  eyes: '👀',
+  frog: '🐸',
+  heart: '❤️',
+  honey_pot: '🍯',
+  ice_hockey: '🏒',
+  key: '🔑',
+  money_with_wings: '💸',
+  monkey: '🐒',
+  robot: '🤖',
+  rocket: '🚀',
+  rofl: '🤣',
+  rolling_eyes: '🙄',
+  rooster: '🐓',
+  rose: '🌹',
+  thumbsup: '👍',
+  trophy: '🏆',
+  turkey: '🦃',
+  woman_technologist: '👩‍💻',
+  x: '❌',
+}
+
 // Types into the story's composer and sends, the way a reader would.
 export function sendFromComposer(canvasElement: HTMLElement, text: string) {
   const textarea = canvasElement.querySelector('textarea')
