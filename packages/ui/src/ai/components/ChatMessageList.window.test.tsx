@@ -431,6 +431,61 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
   })
 
+  it('lands a jump at the foot of the rows it draws, not of the taller ones the reader left', () => {
+    const { log, ref } = renderList(turns(1, 30))
+    readUp(log)
+    const content = log.querySelector<HTMLElement>('[data-transcript]')
+    const floor = content?.parentElement
+    if (!content || !floor) {
+      throw new Error('the list has no floor')
+    }
+    // The floor holds the rows' height until they are next measured, as last measured here.
+    const rowsHeight = () => content.querySelectorAll(':scope > [data-row]').length * ROW
+    Object.defineProperty(content, 'offsetHeight', { configurable: true, get: rowsHeight })
+    floor.style.minHeight = `${rowsHeight()}px`
+    const height = () => Math.max(rowsHeight(), Number.parseFloat(floor.style.minHeight))
+    let at = log.scrollTop
+    Object.defineProperty(log, 'scrollHeight', { configurable: true, get: height })
+    Object.defineProperty(log, 'scrollTop', {
+      configurable: true,
+      get: () => at,
+      set: (y: number) => {
+        at = Math.max(0, Math.min(y, height() - VIEW))
+      },
+    })
+
+    act(() => ref.current?.jumpToLatest())
+    expect(log.scrollTop).toBe(rowsHeight() - VIEW)
+    const changes = new MutationObserver(() => {})
+    changes.observe(content, { childList: true })
+    settle()
+
+    const letGo = changes.takeRecords().flatMap((r) => [...r.removedNodes])
+    changes.disconnect()
+    expect(drawnIds().at(-1)).toBe('a30')
+    expect(log.scrollTop).toBe(rowsHeight() - VIEW)
+    // None of the end's rows is let go of once drawn, as from a view below all of them.
+    expect(letGo).toEqual([])
+  })
+
+  it('holds still at the end of a conversation that ends in a message it draws nothing for', () => {
+    const compaction: Message = {
+      id: 'compaction',
+      role: 'user',
+      content: '[Conversation summary from automatic compaction]',
+      pseudo: 'compaction',
+    }
+    const { log } = renderList([...turns(1, 30), compaction], {
+      streamingMessage: { id: 'streaming', role: 'assistant', content: 'Writing an answer' },
+    })
+
+    scrollWithin(log, log.scrollHeight - VIEW)
+
+    // It asks for no more frames: letting go of the compaction left the end, and drew it again.
+    expect(vi.getTimerCount()).toBe(0)
+    expect(screen.getByText('Writing an answer')).toBeInTheDocument()
+  })
+
   it('keeps following the end after a send that draws the turns it let go of and lets go of them again', () => {
     const short = (n: number): Message[] => [
       { id: `q${n}`, role: 'user', content: `Ask ${n}` },
