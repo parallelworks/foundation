@@ -31,8 +31,6 @@ type Dirs struct {
 	app string
 	// ensured maps each dir EnsureDirOnce walked to the ensuredTree it left.
 	ensured sync.Map
-	// migrated holds each legacy+"\x00"+newPath MigrateOnce has done.
-	migrated sync.Map
 }
 
 // New returns the directories of app, which names one directory under each

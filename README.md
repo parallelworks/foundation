@@ -14,7 +14,7 @@ packages that several applications use the same way.
 | [`pgdb`](pgdb) (Go) | An application's own PostgreSQL schema: a pool scoped to it, goose migrations in it, and a fresh schema per test |
 | [`dev`](dev) (Go, own module) | `go tool dev`: an app's development setup in one terminal, with Postgres and S3 without Docker and a hot-reloading server, and the base of an app's own development command |
 | [`spa`](spa) (Go) | Serves a Vite app from the Go server: the embedded build in production, the Vite dev server in development |
-| [`xdg`](xdg) (Go) | An application's per-user config, cache and state directories, laid out the same on every platform and kept owner-only, with file locks and moves from legacy paths |
+| [`xdg`](xdg) (Go) | An application's per-user config, cache and state directories, laid out the same on every platform and kept owner-only, with file locks |
 | [`fsutil`](fsutil) (Go) | Atomic file writes, and a file's mode and owner on network filesystems and under sudo |
 | [`netguard`](netguard) (Go) | HTTP transports and dialers that refuse to reach a private address, directly, after a redirect, through DNS rebinding or through the environment's proxy |
 | [`netguard/netguardtest`](netguard/netguardtest) (Go) | Sets the environment's HTTP proxy for tests of guarded clients |
@@ -403,10 +403,6 @@ sudo and the user's own contend for one lock; any other is owner-only. A
 symlinked lock file is refused, and one the user cannot open is unlinked once
 it has stayed unchanged for most of the wait. `ProbeFileLock` reports whether
 a live process holds a lock without taking it from anyone.
-
-`Migrate` and `MigrateDir` move a file or tree from a legacy path to its new
-one when only the legacy one exists, copying across filesystems under the
-destination's lock; `MigrateOnce` remembers having done so.
 
 [`fsutil`](fsutil) writes the files themselves:
 
