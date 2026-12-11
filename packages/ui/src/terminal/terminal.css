@@ -6,13 +6,14 @@
  * xterm's colors, from the theme's tokens. Terminal.tsx resolves each one in
  * the terminal's own color-scheme, so a host restyles a terminal by setting
  * these on it, and the colorScheme prop flips every light-dark() token below.
- * Bright colors share their color's token, as in the log viewer. ANSI black
- * is the page's darkest surface on a dark terminal, as programs that paint a
- * black background expect, and the text tone on a light one: Terminal.tsx
- * picks one of the two below by the background, since a light-dark() here
- * breaks in a host whose CSS build lowers it for older browsers and whose
- * scheme is set from script. A host's own --terminal-black wins over both.
- * Bright black, which shells use for dimmed text, is the placeholder tone.
+ * Bright colors share their color's token, as in the log viewer. Bright
+ * black, which shells use for dimmed text, is the placeholder tone. ANSI black
+ * is the text tone on a light terminal and, on a dark one, a dim gray between
+ * bright black and the background, so black text stays readable and still
+ * reads as the darkest gray. Terminal.tsx picks one of the two below by the
+ * background, since a light-dark() here breaks in a host whose CSS build
+ * lowers it for older browsers and whose scheme is set from script. A host's
+ * own --terminal-black wins over both.
  */
 .pw-terminal {
   --terminal-background: var(--theme-panel-bg);
@@ -20,7 +21,7 @@
   --terminal-cursor: var(--theme-app);
   --terminal-selection: color-mix(in srgb, var(--theme-accent) 35%, transparent);
   --terminal-black-on-light: var(--theme-ansi-black);
-  --terminal-black-on-dark: var(--theme-app-bg);
+  --terminal-black-on-dark: color-mix(in srgb, var(--terminal-bright-black) 55%, var(--terminal-background));
   --terminal-red: var(--theme-ansi-red);
   --terminal-green: var(--theme-ansi-green);
   --terminal-yellow: var(--theme-ansi-yellow);
