@@ -132,6 +132,11 @@ function turnEnd(messages: Message[], i: number): number {
   return at
 }
 
+/** Holds the list at the height of its rows until they are next measured: see the resize observer. */
+function holdHeight(floor: HTMLElement, content: HTMLElement) {
+  floor.style.minHeight = `${content.offsetHeight}px`
+}
+
 /** Rows the list must not let go of: one a reader is selecting text in, or
  *  one they reached with the keyboard, which would otherwise lose its place. */
 function heldRows(content: Element): HTMLElement[] {
@@ -713,7 +718,9 @@ export default function ChatMessageList({
       return
     }
     const keepTo = turnEnd(all, highest)
-    if (keepTo < last) {
+    // Only what draws a row is let go of: messages that draw none, such as a compaction after the
+    // last row, free nothing, and the end they hold would be drawn again the next frame, every frame.
+    if (keepTo < last && rows.some((row) => indexOfRow(row) >= keepTo)) {
       remember((i) => i >= keepTo)
       movingRef.current = true
       setTo(all[keepTo - 1]?.id ?? null)
@@ -1048,6 +1055,11 @@ export default function ChatMessageList({
       revealing.done()
     } else if (el && jumpedRef.current) {
       jumpedRef.current = false
+      // The floor still holds the height of the turns the reader left, whose foot lies below
+      // every row now drawn: the view would land on nothing, and the turns above be let go of.
+      if (floorRef.current && contentRef.current) {
+        holdHeight(floorRef.current, contentRef.current)
+      }
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
     } else if (el && kept?.row.isConnected) {
@@ -1127,7 +1139,7 @@ export default function ChatMessageList({
     content.addEventListener('click', touched, true)
     content.addEventListener('keydown', touched, true)
     const observer = new ResizeObserver(() => {
-      floor.style.minHeight = `${content.offsetHeight}px`
+      holdHeight(floor, content)
       if (performance.now() - touchedAtRef.current > READER_GROWTH_MS) {
         followBottom()
       }

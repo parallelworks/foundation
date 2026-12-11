@@ -787,6 +787,57 @@ export const PinnedPromptInLongSession: StoryObj = {
   ),
 }
 
+const compacted: ChatMessage[] = [
+  ...tallTurns,
+  makeMessage({
+    id: 'tall-compaction',
+    role: 'user',
+    content: '[Conversation summary from automatic compaction]',
+    pseudo: 'compaction',
+  }),
+]
+
+function CompactedMidTurnExample() {
+  const [store] = useState(() => {
+    const running = makeReplyStore()
+    running.set(
+      makeMessage({
+        id: 'tall-running',
+        content: null,
+        parts: [
+          { kind: 'text', text: 'Reading what shard 21 logged.' },
+          makeToolCallPart({ resultLines: 2 }),
+          makeToolCallPart({ status: 'running' }),
+        ],
+      }),
+    )
+    return running
+  })
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-compacted-mid-turn"
+          messages={compacted}
+          streamingStore={store}
+          turn={{ running: true, onStop: () => {} }}
+          onSend={async () => true}
+          flush
+          pinPrompt
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A long session that compacted partway through the turn still running: the transcript ends in
+ *  the compaction, which draws nothing, under the reply streaming in. The end stays still, as
+ *  it does after scrolling up and Jump to latest. */
+export const CompactedMidTurn: StoryObj = {
+  render: () => <CompactedMidTurnExample />,
+}
+
 const answeredApprovalReply = [
   'Deleted web-frontend-7d9f. Its deployment is already starting a new pod in its place, which should be serving again in about a minute.',
   'The old pod’s last logs show why it was stuck:',
