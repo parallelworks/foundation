@@ -52,6 +52,9 @@ export function terminalOptions(
     // No smooth scrolling: it flashes the scrollback when a program switches
     // to or from the alternate buffer.
     smoothScrollDuration: 0,
+    // Text below WCAG AA contrast on its background is adjusted until it
+    // reads, as VS Code's terminal does by default.
+    minimumContrastRatio: 4.5,
   }
 }
 

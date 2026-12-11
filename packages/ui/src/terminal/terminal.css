@@ -6,37 +6,32 @@
  * xterm's colors, from the theme's tokens. Terminal.tsx resolves each one in
  * the terminal's own color-scheme, so a host restyles a terminal by setting
  * these on it, and the colorScheme prop flips every light-dark() token below.
- * One rule for the sixteen ANSI colors: each bright color is its normal
- * color mixed a third of the way to white, so bright is lighter on any
- * background. Terminal.tsx makes the bright ones unless a host sets its own
- * --terminal-bright-*. Black and white depend on the background: on a light
- * terminal black is the black token and white the placeholder gray; on a
- * dark one black is a dim gray and white a softened foreground, so on either background black is
- * darker than bright black, bright black darker than white, and white darker
- * than bright white. Terminal.tsx picks the -on-light or -on-dark value by the
- * background it resolved (a light-dark() here breaks in a host whose CSS
- * build lowers it for older browsers and whose scheme is set from script);
- * a host's own --terminal-black or --terminal-white wins over both.
+ * The sixteen ANSI colors map as in the log viewer: each is the theme's
+ * --theme-ansi-* token, which the theme solves for contrast on the page, and
+ * a bright color shares its color's token. Terminal.tsx also sets xterm's
+ * minimum contrast, so a color a host sets itself still reads.
  */
 .pw-terminal {
   --terminal-background: var(--theme-panel-bg);
   --terminal-foreground: var(--theme-app);
   --terminal-cursor: var(--theme-app);
   --terminal-selection: color-mix(in srgb, var(--theme-accent) 35%, transparent);
-  --terminal-black-on-light: var(--theme-ansi-black);
-  --terminal-black-on-dark: color-mix(
-    in srgb,
-    var(--theme-placeholder) 50%,
-    var(--terminal-background)
-  );
+  --terminal-black: var(--theme-ansi-black);
   --terminal-red: var(--theme-ansi-red);
   --terminal-green: var(--theme-ansi-green);
   --terminal-yellow: var(--theme-ansi-yellow);
   --terminal-blue: var(--theme-ansi-blue);
   --terminal-magenta: var(--theme-ansi-magenta);
   --terminal-cyan: var(--theme-ansi-cyan);
-  --terminal-white-on-light: var(--theme-placeholder);
-  --terminal-white-on-dark: color-mix(in srgb, var(--theme-app) 75%, var(--terminal-background));
+  --terminal-white: var(--theme-ansi-white);
+  --terminal-bright-black: var(--theme-ansi-black);
+  --terminal-bright-red: var(--theme-ansi-red);
+  --terminal-bright-green: var(--theme-ansi-green);
+  --terminal-bright-yellow: var(--theme-ansi-yellow);
+  --terminal-bright-blue: var(--theme-ansi-blue);
+  --terminal-bright-magenta: var(--theme-ansi-magenta);
+  --terminal-bright-cyan: var(--theme-ansi-cyan);
+  --terminal-bright-white: var(--theme-ansi-white);
 
   position: relative;
   display: flex;

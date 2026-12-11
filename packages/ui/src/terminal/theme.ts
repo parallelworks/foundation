@@ -61,16 +61,6 @@ function toRgba(color: string): string {
   return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`
 }
 
-// Whether text reads better in white than in black on an rgb()/rgba() color,
-// the test the theme module uses for a dark color.
-function isDark(color: string): boolean {
-  const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? []).map(Number)
-  const lin = (c: number) =>
-    c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4
-  const luminance = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-  return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05
-}
-
 /**
  * The xterm theme for a terminal's root element: the `--terminal-*` properties
  * terminal.css derives from the package's tokens, resolved in the element's
@@ -85,17 +75,7 @@ export function readTerminalTheme(element: HTMLElement): ITheme {
   element.appendChild(probe)
   try {
     const style = getComputedStyle(probe)
-    for (const [key, slot] of SLOTS) {
-      let property = slot
-      // Black and white depend on the background just read, unless the host
-      // set them.
-      if (
-        (key === 'black' || key === 'white') &&
-        !defined.getPropertyValue(slot).trim() &&
-        theme.background
-      ) {
-        property = `${slot}${isDark(theme.background) ? '-on-dark' : '-on-light'}`
-      }
+    for (const [key, property] of SLOTS) {
       if (!defined.getPropertyValue(property).trim()) {
         continue
       }
@@ -110,24 +90,5 @@ export function readTerminalTheme(element: HTMLElement): ITheme {
   } finally {
     probe.remove()
   }
-  // Each bright color the host did not set is its color a third of the way
-  // to white, so bright is lighter on any background.
-  for (const name of ANSI) {
-    const bright = `bright${name[0]?.toUpperCase()}${name.slice(1)}` as ColorKey
-    const color = theme[name]
-    if (theme[bright] === undefined && color) {
-      theme[bright] = lighter(color)
-    }
-  }
   return theme
-}
-
-const ANSI = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'] as const
-
-function lighter(color: string): string {
-  const [r = 0, g = 0, b = 0, a] = (color.match(/[\d.]+/g) ?? []).map(Number)
-  const up = (c: number) => Math.round(c + (255 - c) / 3)
-  return a === undefined
-    ? `rgb(${up(r)}, ${up(g)}, ${up(b)})`
-    : `rgba(${up(r)}, ${up(g)}, ${up(b)}, ${a})`
 }
