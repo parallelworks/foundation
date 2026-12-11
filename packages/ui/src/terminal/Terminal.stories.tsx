@@ -38,7 +38,8 @@ const meta: Meta<StoryArgs> = {
     colorScheme: {
       control: 'inline-radio',
       options: [undefined, 'light', 'dark'],
-      description: 'Draws the terminal in this scheme; it follows the page without one.',
+      description:
+        'Draws the terminal in this scheme where the theme is written for both modes; it follows the page without one.',
     },
     fontSize: { control: { type: 'number', min: 8, max: 48 } },
     webgl: { control: 'boolean' },
@@ -77,12 +78,14 @@ export const Dropped: Story = {
   },
 }
 
-/** Light, whatever the page's scheme. */
+/** On a light page: the colors follow the page's scheme. Type `colors` for the palette. */
 export const Light: Story = {
-  args: { colorScheme: 'light' },
+  args: { autoFocus: true },
+  globals: { mode: 'light' },
 }
 
-/** Dark, whatever the page's scheme. */
+/** On a dark page. */
 export const Dark: Story = {
-  args: { colorScheme: 'dark' },
+  args: { autoFocus: true },
+  globals: { mode: 'dark' },
 }

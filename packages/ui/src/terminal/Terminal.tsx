@@ -41,7 +41,9 @@ export interface TerminalProps
   closedText?: ReactNode
   /** Offers Reconnect once the shell has ended. The host passes a new connection to reconnect. */
   onReconnect?: (() => void) | undefined
-  /** Draws the terminal in this scheme whatever the page's is; it follows the page by default. */
+  /** Draws the terminal in this scheme whatever the page's is, for tokens written for both
+   *  modes as `light-dark()`, such as `themeStylesheet` with a light and a dark scheme. It
+   *  follows the page by default. */
   colorScheme?: 'light' | 'dark' | undefined
   /** xterm colors laid over the ones from the package's tokens. */
   theme?: ITheme | undefined

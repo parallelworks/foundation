@@ -1758,7 +1758,9 @@ without one installs none of them and ships none of it.
   with `noopener`; `openLink` replaces how, and `false` leaves links as text.
 - **Colors.** From the theme's tokens through the `--terminal-*` properties in
   terminal.css, following the page's light and dark scheme. `colorScheme` fixes one
-  scheme for the terminal alone; `theme` lays xterm colors over the tokens.
+  scheme for the terminal alone where the tokens are written for both modes, as
+  `themeStylesheet` writes them for a light and a dark scheme; `theme` lays xterm colors
+  over the tokens.
 - **States.** `connecting`, and once the connection's `onExit` fires, the exit code or
   `closedText`, with Reconnect when the host passes `onReconnect`. A new `connection`
   keeps the scrollback and continues below it.
