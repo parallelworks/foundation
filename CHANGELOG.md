@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/parallelworks/foundation/compare/v0.18.1...v0.19.0) (2026-12-11)
+
+
+### Features
+
+* **problem:** a request body over an operation's limit is content_too_large, naming the limit ([#856](https://github.com/parallelworks/foundation/issues/856)) ([3262b26](https://github.com/parallelworks/foundation/commit/3262b26cf28003e86f49f9d5157482ca1d452ccc))
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 has six known vulnerabilities ([#935](https://github.com/parallelworks/foundation/issues/935)) ([a7fd5f2](https://github.com/parallelworks/foundation/commit/a7fd5f295d9b9bc3654b2774cd3e5e90adb80107))
+* **deps:** pgx 5.13 for the Rows.Values panic advisory and huma 2.41 for its body validation fix, with the Go modules at their latest ([#831](https://github.com/parallelworks/foundation/issues/831)) ([ac5ad07](https://github.com/parallelworks/foundation/commit/ac5ad07f1ba5e61a2fdc2c38e4b63807cba62ffa))
+* **spa:** a page revalidated through the dev proxy comes back in the reader's language ([#938](https://github.com/parallelworks/foundation/issues/938)) ([6496761](https://github.com/parallelworks/foundation/commit/6496761568bfcfa16ff5c49a327a831b29f917ef))
+
 ## [0.18.1](https://github.com/parallelworks/foundation/compare/v0.18.0...v0.18.1) (2026-11-12)
 
 
