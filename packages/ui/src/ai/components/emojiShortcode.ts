@@ -1,21 +1,26 @@
-import { nameToEmoji } from 'gemoji'
-
 const CLOSED_SHORTCODE = /:([^\s:]+):$/
 // Two characters past the colon before anything is offered, so a colon in prose opens nothing.
 const TYPING_SHORTCODE = /(?:^|\s):([^\s:]{2,})$/
 const MAX_SHOWN = 8
+
+/** Emoji by shortcode, without colons. */
+export type EmojiTable = Readonly<Record<string, string>>
 
 export interface EmojiShortcode {
   name: string
   emoji: string
 }
 
-let sortedShortcodes: EmojiShortcode[] | undefined
-const allShortcodes = () => {
-  sortedShortcodes ??= Object.keys(nameToEmoji)
-    .sort()
-    .map((name) => ({ name, emoji: nameToEmoji[name] ?? '' }))
-  return sortedShortcodes
+const sortedShortcodes = new WeakMap<EmojiTable, EmojiShortcode[]>()
+const allShortcodes = (table: EmojiTable) => {
+  let sorted = sortedShortcodes.get(table)
+  if (!sorted) {
+    sorted = Object.keys(table)
+      .sort()
+      .map((name) => ({ name, emoji: table[name] ?? '' }))
+    sortedShortcodes.set(table, sorted)
+  }
+  return sorted
 }
 
 /** The `:shortcode` being typed: the word that ends at `caret` and opens with a colon, with
@@ -38,10 +43,10 @@ export function typingShortcode(
 /** The shortcodes for `query`: names that start with it before names that only contain it,
  *  and the shorter first within each, so `ey` leads with `eye` rather than a long name that
  *  merely holds it. */
-export function emojiMatches(query: string): EmojiShortcode[] {
+export function emojiMatches(table: EmojiTable, query: string): EmojiShortcode[] {
   const prefix: EmojiShortcode[] = []
   const contains: EmojiShortcode[] = []
-  for (const shortcode of allShortcodes()) {
+  for (const shortcode of allShortcodes(table)) {
     if (shortcode.name.startsWith(query)) {
       prefix.push(shortcode)
     } else if (shortcode.name.includes(query)) {
@@ -56,6 +61,7 @@ export function emojiMatches(query: string): EmojiShortcode[] {
  *  `:shortcode:`, the text with the emoji in its place and the caret just after it. Text that
  *  arrives in one piece, such as a paste, stays as written. */
 export function closeShortcode(
+  table: EmojiTable,
   previous: string,
   next: string,
   caret: number,
@@ -74,7 +80,7 @@ export function closeShortcode(
     return null
   }
   const name = match[1].toLowerCase()
-  const emoji = Object.hasOwn(nameToEmoji, name) ? nameToEmoji[name] : undefined
+  const emoji = Object.hasOwn(table, name) ? table[name] : undefined
   if (emoji === undefined) {
     return null
   }

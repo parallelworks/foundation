@@ -120,6 +120,9 @@ export interface ChatUIConfig {
   // safe-link `a` override applies unless the host overrides `a` itself).
   markdownComponents?: Components
   suggestedPrompts?: string[]
+  // Emoji by shortcode, without colons, which the composer completes as a
+  // `:shortcode:` is typed. Without it the composer offers none.
+  emojiShortcodes?: Readonly<Record<string, string>>
 }
 
 export interface ResolvedChatConfig {
@@ -129,6 +132,7 @@ export interface ResolvedChatConfig {
   strings: ChatStrings
   markdownComponents?: Components
   suggestedPrompts?: string[]
+  emojiShortcodes?: Readonly<Record<string, string>>
 }
 
 function resolveStrings(overrides?: ChatUIConfig['strings']): ChatStrings {
@@ -150,6 +154,7 @@ export function resolveChatConfig(config?: ChatUIConfig): ResolvedChatConfig {
     strings: resolveStrings(config?.strings),
     ...(config?.markdownComponents ? { markdownComponents: config.markdownComponents } : {}),
     ...(config?.suggestedPrompts ? { suggestedPrompts: config.suggestedPrompts } : {}),
+    ...(config?.emojiShortcodes ? { emojiShortcodes: config.emojiShortcodes } : {}),
   }
 }
 

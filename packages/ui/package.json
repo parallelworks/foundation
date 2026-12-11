@@ -1,6 +1,6 @@
 {
   "name": "@parallelworks/ui",
-  "version": "0.165.0",
+  "version": "0.165.1",
   "description": "React UI components: a theme contract, icons, brand logos, primitives, lists, forms, a job graph, a code editor, a log viewer, a terminal, a file explorer and an AI chat, each on its own subpath",
   "license": "Apache-2.0",
   "repository": {
@@ -177,7 +177,6 @@
     "clsx": "^2.1.1",
     "css-tree": "^3.2.1",
     "dequal": "^2.0.3",
-    "gemoji": "^8.1.0",
     "hast-util-to-jsx-runtime": "^2.3.7",
     "luxon": "^3.7.2",
     "react-zoom-pan-pinch": "^4.4.0",

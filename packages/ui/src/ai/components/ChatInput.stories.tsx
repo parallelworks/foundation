@@ -16,6 +16,7 @@ import {
   makeTools,
   pasteIntoComposer,
   StoryChat,
+  storyEmojiShortcodes,
 } from '../stories/harness'
 import type { MessagePaste } from '../types'
 import { NoticeCard } from '../ui/Notice'
@@ -299,13 +300,17 @@ export const SlashCommandsLoading: StoryObj<SlashStoryArgs> = {
 
 // Two characters into a `:shortcode`, the emoji that match it are listed above the box,
 // those whose names start with it first. Enter or Tab puts the highlighted one in place of
-// the shortcode, and Escape closes the list until the shortcode changes. The play types
-// `typed`.
-export const EmojiShortcodes: StoryObj<{ typed: string }> = {
-  args: { typed: 'Ship it :ro' },
-  argTypes: { typed: { control: 'text', description: 'Typed into the composer' } },
-  render: () => (
-    <StoryChat>
+// the shortcode, and Escape closes the list until the shortcode changes. The names and
+// emoji come from the host's `emojiShortcodes`; without them the box offers none. The play
+// types `typed`.
+export const EmojiShortcodes: StoryObj<{ typed: string; table: boolean }> = {
+  args: { typed: 'Ship it :ro', table: true },
+  argTypes: {
+    typed: { control: 'text', description: 'Typed into the composer' },
+    table: { control: 'boolean', description: 'The host gives an emoji table' },
+  },
+  render: ({ table }) => (
+    <StoryChat config={table ? { emojiShortcodes: storyEmojiShortcodes } : {}}>
       <div>
         <ChatInput
           onSend={send}
@@ -319,6 +324,12 @@ export const EmojiShortcodes: StoryObj<{ typed: string }> = {
   play: async ({ canvasElement, args }) => {
     await userEvent.type(within(canvasElement).getByRole('textbox'), args.typed)
   },
+}
+
+// A host that gives no emoji table: a `:shortcode` stays as typed.
+export const EmojiShortcodesWithoutTable: StoryObj<{ typed: string; table: boolean }> = {
+  ...EmojiShortcodes,
+  args: { typed: 'Ship it :rocket:', table: false },
 }
 
 type ShellStoryArgs = { typed: string; shell: boolean; toolbar: boolean }

@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.165.1](https://github.com/parallelworks/foundation/compare/ui-v0.165.0...ui-v0.165.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ui:** a long session flickers at its end after Jump to latest, and on every frame while it ends in a compaction ([#940](https://github.com/parallelworks/foundation/issues/940)) ([4f4d7df](https://github.com/parallelworks/foundation/commit/4f4d7df856e9705292860cb2a10ba25fe8870e9d))
+* **ui:** a selection dragged from past the end of a code block's line starts at that line's start ([#934](https://github.com/parallelworks/foundation/issues/934)) ([afae628](https://github.com/parallelworks/foundation/commit/afae628f5d2abee0fc59e9415deac195f67d440d))
+
 ## [0.165.0](https://github.com/parallelworks/foundation/compare/ui-v0.164.7...ui-v0.165.0) (2026-12-10)
 
 
