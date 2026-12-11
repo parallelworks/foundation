@@ -15,9 +15,9 @@ const PROMPT = '\x1b[32mdemo\x1b[0m:\x1b[34m~\x1b[0m$ '
 
 const COLORS = [
   'Colors:',
-  ...['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'].map(
-    (name, i) => `  \x1b[3${i}m${name.padEnd(8)}\x1b[0m  \x1b[9${i}mbright ${name}\x1b[0m`,
-  ),
+  `  ${['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+    .map((name, i) => `\x1b[3${i}m${name}\x1b[0m`)
+    .join('  ')}`,
   '  \x1b[1mbold\x1b[0m  \x1b[2mdim\x1b[0m  \x1b[4munderline\x1b[0m  https://example.com',
 ].join('\r\n')
 
