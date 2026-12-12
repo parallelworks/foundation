@@ -14,6 +14,10 @@ packages that several applications use the same way.
 | [`pgdb`](pgdb) (Go) | An application's own PostgreSQL schema: a pool scoped to it, goose migrations in it, and a fresh schema per test |
 | [`dev`](dev) (Go, own module) | `go tool dev`: an app's development setup in one terminal, with Postgres and S3 without Docker and a hot-reloading server, and the base of an app's own development command |
 | [`spa`](spa) (Go) | Serves a Vite app from the Go server: the embedded build in production, the Vite dev server in development |
+| [`xdg`](xdg) (Go) | An application's per-user config, cache and state directories, laid out the same on every platform and kept owner-only, with file locks |
+| [`fsutil`](fsutil) (Go) | Atomic file writes, and a file's mode and owner on network filesystems and under sudo |
+| [`netguard`](netguard) (Go) | HTTP transports and dialers that refuse to reach a private address, directly, after a redirect, through DNS rebinding or through the environment's proxy |
+| [`netguard/netguardtest`](netguard/netguardtest) (Go) | Sets the environment's HTTP proxy for tests of guarded clients |
 | [`@parallelworks/problem`](packages/problem) (npm) | `ApiError`, `useErrorMessage()`, the shared codes' messages in five languages, and a Biome lint rule |
 | [`@parallelworks/ui`](packages/ui) (npm) | React components on one theme contract: primitives, lists, forms, a job graph, a code editor, a log viewer, a file explorer and an AI chat, each on its own subpath |
 
@@ -357,6 +361,110 @@ const locale = detectLocale(locales, {
 `server.Options.Locales` does the same for an app served by `server.New`.
 `Locales.Negotiate(r)` and `spa.NegotiateLocale` are there for a server that
 renders its own shell.
+
+## Files on a user's machine
+
+`xdg.New` gives an application its directories under the XDG base
+directories, `~/.config/<app>`, `~/.cache/<app>` and `~/.local/state/<app>`,
+or under `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` when they
+are absolute. The layout is the same on macOS, Linux and Windows, so a laptop
+and a server agree on where a file is.
+
+```go
+var dirs = xdg.New("shop") // once, in a package variable
+
+path, err := dirs.ConfigFile("settings.json") // creates ~/.config/shop
+if err != nil {
+	return err
+}
+release, err := dirs.AcquireFileLock(path) // flock on settings.json.lock
+if err != nil {
+	return err
+}
+defer release()
+return fsutil.WriteFileAtomic(path, data, 0o600)
+```
+
+`ConfigFile`, `CacheFile` and `StateFile` are for writers: they create the
+file's directory, and make it and each directory between it and the app's
+base owner-only, tightening one an older version left open. `ConfigPath`,
+`CachePath` and `StatePath` create nothing, for readers; `EnsureParent` and
+`EnsureDir` create what a writer needs later, and `EnsureDirOnce` does it for
+a hot path, walking the tree again only once a directory of it is gone or its
+mode changed. A network filesystem that refuses or ignores a chmod is used
+only where every directory is the user's own and grants group and other
+nothing; otherwise the directory is an error.
+
+`AcquireFileLock` and `AcquireFileLockContext` take an exclusive `flock` on
+`<path>.lock` and wait up to five seconds for it. The kernel releases a
+crashed holder's lock, so lock files are never reaped by age. A lock under the
+state directory is openable by every user, so a process run as root through
+sudo and the user's own contend for one lock; any other is owner-only. A
+symlinked lock file is refused, and one the user cannot open is unlinked once
+it has stayed unchanged for most of the wait. `ProbeFileLock` reports whether
+a live process holds a lock without taking it from anyone.
+
+[`fsutil`](fsutil) writes the files themselves:
+
+- `WriteFileAtomic` replaces a file through a renamed temporary file, so a
+  reader never sees part of one, and replaces a symlink rather than following
+  it. `WriteFileAtomicIfAbsent` publishes a file only where nothing is, and of
+  concurrent writers exactly one wins.
+- `CreateTemp` creates a temporary file at its final mode, for filesystems
+  that refuse a chmod. `TightenFile` narrows a file's mode without following a
+  symlink swapped in where it was.
+- `SudoWriteWouldLockOut` reports when a process run as root through sudo
+  would leave a root-owned file in a directory the user owns, and
+  `ReplacementOwner` the owner such a process must give a file it replaces so
+  the user keeps it.
+
+## Requests to URLs a user chose
+
+A server that fetches a URL a user gave, such as a webhook, an identity
+provider or a Git host, must not become a way into its own network.
+`netguard.GuardedTransport()` refuses to connect to anything but a public
+address:
+
+```go
+client := &http.Client{
+	Transport:     netguard.GuardedTransport(),
+	CheckRedirect: netguard.SameDomainRedirectFromRequest(),
+}
+```
+
+The check runs on the address being dialed, after DNS resolution, so a name
+that resolves to a private address, or that answers differently a second time
+(DNS rebinding), is refused, and so is every redirect target. Loopback, private
+and link-local ranges, cloud metadata addresses, carrier-grade NAT and the
+IPv6 forms that embed an IPv4 address are not public; `IsPublicAddr` and
+`RequirePublic` apply the same rule elsewhere, and errors match
+`netguard.ErrNotPublic`.
+
+With `HTTP_PROXY` or `HTTPS_PROXY` set when the transport is made, requests
+go through the proxy, which
+may itself be on a private address. The host each request asks the proxy for
+is resolved and checked first, and only the proxy's exact address is dialed
+without the check. A proxy that resolves the host again may still get a
+different answer.
+
+- `GuardedTransportWith` takes a check in place of `RequirePublic`;
+  `ProxyGuardedTransport` and `ProxyGuardedTransportWith` also take the
+  resolver to use.
+- `TransportAllowingHosts` lets named hosts, such as an administrator's
+  on-premises server, be private; any other host, a redirect target included,
+  must still be public. `GuardAllowingHosts` gives its proxy func and dialer
+  separately.
+- `Control` and `RejectPrivateAddr` are `net.Dialer` `Control` callbacks, for
+  protocols other than HTTP.
+- `SameDomainRedirect` follows a redirect only over https and within the
+  original registrable domain (by the public suffix list), carrying the
+  `Authorization` header Go drops between sibling hosts.
+  `SameDomainRedirectFromRequest` takes the domain from each chain's first
+  request.
+
+[`netguardtest`](netguard/netguardtest) sets the environment's proxy for a
+test, or runs one that refuses every request and reports the hosts it was
+asked for.
 
 ## Development
 
