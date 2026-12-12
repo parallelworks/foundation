@@ -395,6 +395,12 @@ mode changed. A network filesystem that refuses or ignores a chmod is used
 only where every directory is the user's own and grants group and other
 nothing; otherwise the directory is an error.
 
+`HomeStateFile` and `HomeStatePath` are `StateFile` and `StatePath` in
+`~/.local/state/<app>` whatever `XDG_STATE_HOME` says, for a file read from
+another environment, such as a shell over SSH, that doesn't see this
+process's `XDG_STATE_HOME`. `HomeStateBase` is that base relative to the home
+directory, for a command that names the file on another machine.
+
 `AcquireFileLock` and `AcquireFileLockContext` take an exclusive `flock` on
 `<path>.lock` and wait up to five seconds for it. The kernel releases a
 crashed holder's lock, so lock files are never reaped by age. A lock under the

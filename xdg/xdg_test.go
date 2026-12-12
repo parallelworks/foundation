@@ -120,6 +120,107 @@ func TestXDGOverrideRelativeIgnored(t *testing.T) {
 	}
 }
 
+// clearEnvStateElsewhere is clearEnv with XDG_STATE_HOME outside the home
+// directory, and returns it.
+func clearEnvStateElsewhere(t *testing.T) (d *Dirs, home, stateHome string) {
+	t.Helper()
+	d, home = clearEnv(t)
+	stateHome = t.TempDir()
+	t.Setenv("XDG_STATE_HOME", stateHome)
+	return d, home, stateHome
+}
+
+func TestHomeStateIgnoresXDGStateHome(t *testing.T) {
+	d, home, stateHome := clearEnvStateElsewhere(t)
+	want := filepath.Join(home, ".local", "state", "app")
+
+	if got := dirOf(t, d.HomeStateFile); got != want {
+		t.Fatalf("HomeStateFile in %q, want %q", got, want)
+	}
+	if fi, err := os.Stat(want); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("HomeStateFile left %v, %v; want an owner-only dir", fi, err)
+	}
+	if got, err := d.HomeStatePath("g"); err != nil || got != filepath.Join(want, "g") {
+		t.Fatalf("HomeStatePath = %q, %v; want %q", got, err, filepath.Join(want, "g"))
+	}
+	if entries, _ := os.ReadDir(stateHome); len(entries) != 0 {
+		t.Fatalf("XDG_STATE_HOME got %s", entries[0].Name())
+	}
+}
+
+// A reader that predates HomeStateFile looks in StateFile's directory, so it
+// finds what HomeStateFile writes while XDG_STATE_HOME is unset.
+func TestHomeStateIsTheDefaultStateDir(t *testing.T) {
+	d, home := clearEnv(t)
+	want := filepath.Join(home, filepath.FromSlash(HomeStateBase), "app")
+	if got := dirOf(t, d.StateFile); got != want {
+		t.Fatalf("StateFile in %q, want %q", got, want)
+	}
+}
+
+func TestHomeStatePathIsEnsuredLater(t *testing.T) {
+	d, home, _ := clearEnvStateElsewhere(t)
+	p, err := d.HomeStatePath("sub", "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatalf("HomeStatePath created %s", entries[0].Name())
+	}
+	if err := d.EnsureParent(p); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{filepath.Dir(p), filepath.Join(home, ".local", "state", "app")} {
+		if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
+			t.Errorf("EnsureParent left %s %v, %v; want an owner-only dir", dir, fi, err)
+		}
+	}
+	if err := d.EnsureDirOnce(filepath.Dir(p)); err != nil {
+		t.Error(err)
+	}
+}
+
+// A part that climbs out of the home state directory is refused before
+// anything is created.
+func TestHomeStateRefusesAnEscapingPart(t *testing.T) {
+	d, home, _ := clearEnvStateElsewhere(t)
+	if p, err := d.HomeStateFile("..", "other", "f"); err == nil {
+		t.Errorf("HomeStateFile with an escaping part = %q, want an error", p)
+	}
+	p, err := d.HomeStatePath("..", "other", "f")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.EnsureParent(p); err == nil {
+		t.Errorf("EnsureParent(%s) created a directory outside the app's own", p)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatalf("an escaping part created %s", entries[0].Name())
+	}
+}
+
+func TestHomeStateFileTightensExistingLooseDirs(t *testing.T) {
+	d, home, _ := clearEnvStateElsewhere(t)
+	base := filepath.Join(home, ".local", "state", "app")
+	tree := []string{filepath.Join(base, "sub"), base}
+	if err := os.MkdirAll(tree[0], 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range tree {
+		chmodOrFatal(t, dir, 0o755)
+	}
+
+	if _, err := d.HomeStateFile("sub", "f"); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range tree {
+		if !hasMode(dir) {
+			t.Errorf("%s was left loose", dir)
+		}
+	}
+}
+
 func TestConfigFileCreatesParent(t *testing.T) {
 	d, home := clearEnv(t)
 	got, err := d.ConfigFile("plugins", "commands", "x.md")
@@ -233,7 +334,7 @@ func TestEnsureTreeLeavesLexicalSiblingAlone(t *testing.T) {
 func TestPathResolversCreateNothingUntilEnsured(t *testing.T) {
 	d, home := clearEnv(t)
 	var resolved []string
-	for _, resolve := range []func(...string) (string, error){d.ConfigPath, d.StatePath, d.CachePath} {
+	for _, resolve := range []func(...string) (string, error){d.ConfigPath, d.StatePath, d.CachePath, d.HomeStatePath} {
 		p, err := resolve("sub", "f")
 		if err != nil {
 			t.Fatal(err)

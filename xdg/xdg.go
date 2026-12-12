@@ -43,26 +43,35 @@ func New(app string) *Dirs {
 	return &Dirs{app: app}
 }
 
-func xdgBase(envVar string, defaultRel ...string) (string, error) {
+// HomeStateBase is the state base relative to the home directory, with
+// slashes, so a command for another machine's shell can name
+// $HOME/<HomeStateBase>/<app>. HomeStateFile and HomeStatePath are always
+// under it, and the state directory is too while XDG_STATE_HOME is unset.
+const HomeStateBase = ".local/state"
+
+func xdgBase(envVar, defaultRel string) (string, error) {
 	if v := os.Getenv(envVar); filepath.IsAbs(v) {
 		return v, nil
 	}
+	return inHome(defaultRel)
+}
+
+func inHome(rel string) (string, error) {
 	home, err := homeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(append([]string{home}, defaultRel...)...), nil
+	return filepath.Join(home, filepath.FromSlash(rel)), nil
 }
 
 // ConfigBase returns the XDG config base (~/.config) without an app's
 // directory, for a layout several applications share.
 func ConfigBase() (string, error) { return xdgBase("XDG_CONFIG_HOME", ".config") }
 
-func (d *Dirs) configDir() (string, error) { return d.join(ConfigBase()) }
-func (d *Dirs) cacheDir() (string, error)  { return d.join(xdgBase("XDG_CACHE_HOME", ".cache")) }
-func (d *Dirs) stateDir() (string, error) {
-	return d.join(xdgBase("XDG_STATE_HOME", ".local", "state"))
-}
+func (d *Dirs) configDir() (string, error)    { return d.join(ConfigBase()) }
+func (d *Dirs) cacheDir() (string, error)     { return d.join(xdgBase("XDG_CACHE_HOME", ".cache")) }
+func (d *Dirs) stateDir() (string, error)     { return d.join(xdgBase("XDG_STATE_HOME", HomeStateBase)) }
+func (d *Dirs) homeStateDir() (string, error) { return d.join(inHome(HomeStateBase)) }
 
 func (d *Dirs) join(base string, err error) (string, error) {
 	if err != nil {
@@ -107,6 +116,15 @@ func (d *Dirs) CachePath(parts ...string) (string, error) { return under(d.cache
 // anything.
 func (d *Dirs) StatePath(parts ...string) (string, error) { return under(d.stateDir, parts...) }
 
+// HomeStateFile is StateFile in <home>/.local/state/<app> whatever
+// XDG_STATE_HOME says, for a file read from another environment, such as a
+// shell over SSH, that doesn't see this process's XDG_STATE_HOME.
+func (d *Dirs) HomeStateFile(parts ...string) (string, error) { return file(d.homeStateDir, parts...) }
+
+// HomeStatePath is StatePath in <home>/.local/state/<app> whatever
+// XDG_STATE_HOME says, for a reader of what HomeStateFile wrote.
+func (d *Dirs) HomeStatePath(parts ...string) (string, error) { return under(d.homeStateDir, parts...) }
+
 func under(resolve func() (string, error), parts ...string) (string, error) {
 	base, err := resolve()
 	if err != nil {
@@ -132,7 +150,7 @@ func file(resolve func() (string, error), parts ...string) (string, error) {
 func (d *Dirs) EnsureParent(path string) error { return d.EnsureDir(filepath.Dir(path)) }
 
 // EnsureDir creates dir, a directory under the app's config, cache or state
-// directory.
+// directory, or its home state directory.
 func (d *Dirs) EnsureDir(dir string) error {
 	base, err := d.baseOf(dir)
 	if err != nil {
@@ -178,7 +196,7 @@ func (d *Dirs) MkdirStateTemp(name, prefix string) (string, error) {
 }
 
 func (d *Dirs) baseOf(dir string) (string, error) {
-	for _, resolve := range []func() (string, error){d.configDir, d.cacheDir, d.stateDir} {
+	for _, resolve := range []func() (string, error){d.configDir, d.cacheDir, d.stateDir, d.homeStateDir} {
 		if base, err := resolve(); err == nil && underDir(base, dir) {
 			return base, nil
 		}
@@ -213,11 +231,11 @@ type ensuredTree struct {
 // already owner-only, since MkdirAll leaves an existing directory's mode alone.
 func tightenTree(base, dir string) (ensuredTree, error) {
 	tree := ensuredTree{base: base}
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return tree, err
-	}
 	if !underDir(base, dir) {
 		return tree, fmt.Errorf("%s is not inside %s", dir, base)
+	}
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
+		return tree, err
 	}
 	chain := treeChain(base, dir)
 	infos := make([]os.FileInfo, len(chain))
