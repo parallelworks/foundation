@@ -230,6 +230,13 @@ export interface UIStrings {
     previewPassed: string
     previewFailed: string
   }
+  terminal: {
+    connecting: string
+    /** The shell ended without an exit code of its own, such as a dropped connection. */
+    ended: string
+    exited: (code: number) => string
+    reconnect: string
+  }
   logviewer: {
     error: string
     warning: string
@@ -787,6 +794,12 @@ const DEFAULT_STRINGS: UIStrings = {
     previewSearch: 'Search runs',
     previewPassed: 'Passed',
     previewFailed: 'Failed',
+  },
+  terminal: {
+    connecting: 'Connecting…',
+    ended: 'The shell has ended.',
+    exited: (code) => `The shell exited with code ${code}.`,
+    reconnect: 'Reconnect',
   },
   logviewer: {
     error: 'Error:',

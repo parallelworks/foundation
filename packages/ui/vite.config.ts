@@ -71,6 +71,7 @@ export default defineConfig({
         'app-frame/index': 'src/app-frame/index.tsx',
         'theme/index': 'src/theme/index.ts',
         'logviewer/index': 'src/logviewer/index.ts',
+        'terminal/index': 'src/terminal/index.ts',
         'graph/index': 'src/graph/index.ts',
         'editor/index': 'src/editor/index.ts',
         'file-explorer/index': 'src/file-explorer/index.ts',
