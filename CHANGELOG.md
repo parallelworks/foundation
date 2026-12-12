@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/parallelworks/foundation/compare/v0.20.0...v0.21.0) (2026-12-12)
+
+
+### Features
+
+* **xdg:** a home state folder that a shell with another XDG_STATE_HOME still finds ([#948](https://github.com/parallelworks/foundation/issues/948)) ([7f0030f](https://github.com/parallelworks/foundation/commit/7f0030f68bc01fcbb413063fb05ef16bca0896f5))
+
 ## [0.20.0](https://github.com/parallelworks/foundation/compare/v0.19.0...v0.20.0) (2026-12-12)
 
 
