@@ -509,6 +509,8 @@ export interface UIStrings {
     quickMore: (count: number) => string
     /** The date picker's entry that picks days on a calendar. */
     customDate: string
+    /** In place of the calendar, when it fails to download. */
+    datePickerFailed: string
     /** Two days a filter spans. */
     between: (from: string, to: string) => string
     /** A day in a chip; by default without the year while it is this year. `locale` is
@@ -1020,6 +1022,7 @@ const DEFAULT_STRINGS: UIStrings = {
     },
     quickMore: (count) => `+${count} more`,
     customDate: 'Custom…',
+    datePickerFailed: "Couldn't load the date picker.",
     between: (from, to) => `${from} – ${to}`,
     formatDate: (date, locale) =>
       dayFormat(locale)[

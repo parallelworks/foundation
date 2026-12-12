@@ -286,28 +286,39 @@ try {
     }
   }
 
-  console.log('• asserting the log viewer loads its date picker only when the time filter opens')
-  // The calendar outweighs the rest of the log viewer, and most log viewers never show the filter.
-  const logViewer = path.join(fixture, 'node_modules/@parallelworks/ui/dist/logviewer/LogViewer.js')
+  console.log(
+    '• asserting the log viewer and list filters load the date picker only when a date filter opens',
+  )
+  // The calendar outweighs the rest of the log viewer and a list's filter bar, and most of them
+  // never show a date filter.
+  const dist = path.join(fixture, 'node_modules/@parallelworks/ui/dist')
   const datePicker = path.join(components, 'DatePicker.js')
-  const reached = new Set()
-  const reach = (file) => {
-    if (reached.has(file)) {
-      return
-    }
-    reached.add(file)
-    for (const spec of importsOf(path.basename(file), path.dirname(file))) {
-      if (spec.startsWith('.') && spec.endsWith('.js')) {
-        reach(path.resolve(path.dirname(file), spec))
+  const loader = path.join(components, 'lazyDatePicker.js')
+  for (const shown of ['logviewer/LogViewer.js', 'list/ListFilterBar.js']) {
+    const reached = new Set()
+    const reach = (file) => {
+      if (reached.has(file)) {
+        return
+      }
+      reached.add(file)
+      for (const spec of importsOf(path.basename(file), path.dirname(file))) {
+        if (spec.startsWith('.') && spec.endsWith('.js')) {
+          reach(path.resolve(path.dirname(file), spec))
+        }
       }
     }
+    reach(path.join(dist, shown))
+    if (reached.has(datePicker)) {
+      throw new Error(`dist/${shown} reaches the date picker by a static import`)
+    }
+    if (!reached.has(loader)) {
+      throw new Error(
+        `dist/${shown} no longer loads the date picker through components/lazyDatePicker.js`,
+      )
+    }
   }
-  reach(logViewer)
-  if (reached.has(datePicker)) {
-    throw new Error('dist/logviewer/LogViewer.js reaches the date picker by a static import')
-  }
-  if (!readFileSync(logViewer, 'utf8').includes('import("../components/DatePicker.js")')) {
-    throw new Error('dist/logviewer/LogViewer.js no longer loads the date picker on demand')
+  if (!readFileSync(loader, 'utf8').includes('import("./DatePicker.js")')) {
+    throw new Error('dist/components/lazyDatePicker.js no longer loads the date picker on demand')
   }
 
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')

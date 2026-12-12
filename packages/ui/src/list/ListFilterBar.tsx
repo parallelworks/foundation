@@ -3,17 +3,24 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
+import { Button } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
 import { Combobox, type ComboboxGroup, type ComboboxItem } from '../components/Combobox'
-import { Calendar } from '../components/DatePicker'
 import { Drawer } from '../components/Drawer'
 import { fieldBox } from '../components/fieldBox'
 import { Input } from '../components/Input'
+import { Loader } from '../components/Loader'
+import {
+  DatePickerBoundary,
+  preloadDatePicker,
+  useDatePickerPart,
+} from '../components/lazyDatePicker'
 import {
   MenuCheckboxItem,
   MenuGroupLabel,
@@ -854,10 +861,15 @@ function BooleanValuePicker(props: PickerProps) {
 
 function DateValuePicker(props: PickerProps) {
   const { filters, filter, field, onOpenChange } = props
-  const t = useStrings().filters
+  const { common, filters: t } = useStrings()
+  const { Picker: Calendar, attempt, retry } = useDatePickerPart('Calendar')
   const [custom, setCustom] = useState(false)
   useEffect(() => {
-    if (!props.open) setCustom(false)
+    if (props.open) {
+      preloadDatePicker()
+    } else {
+      setCustom(false)
+    }
   }, [props.open])
   const [first, second] = filter.values
   const choosePreset = (preset: string) => {
@@ -904,37 +916,60 @@ function DateValuePicker(props: PickerProps) {
           )}
         </div>
       )}
-      {showCalendar &&
-        (range ? (
-          <Calendar
-            mode="range"
-            autoFocus={custom}
-            selected={{ from: parseDay(first), to: parseDay(second) }}
-            onSelect={(next) => {
-              if (!next?.from) {
-                return
-              }
-              const from = toDay(next.from)
-              const to = next.to ? toDay(next.to) : ''
-              filters.update(filter.field, { op: 'between', values: to ? [from, to] : [from] })
-              if (to && from !== to) {
-                onOpenChange(false)
-              }
-            }}
-          />
-        ) : (
-          <Calendar
-            mode="single"
-            autoFocus
-            selected={parseDay(first)}
-            onSelect={(day) => {
-              if (day) {
-                filters.update(filter.field, { values: [toDay(day)] })
-                onOpenChange(false)
-              }
-            }}
-          />
-        ))}
+      {showCalendar && (
+        <DatePickerBoundary
+          key={attempt}
+          failed={
+            <div className="flex items-center justify-between gap-x-2 p-2">
+              <span role="alert" className="text-[11px] text-(--theme-error-text)">
+                {t.datePickerFailed}
+              </span>
+              <Button variant="secondary" size="sm" onClick={retry}>
+                {common.retry}
+              </Button>
+            </div>
+          }
+        >
+          <Suspense
+            fallback={
+              <div className="flex justify-center p-6">
+                <Loader size={24} />
+              </div>
+            }
+          >
+            {range ? (
+              <Calendar
+                mode="range"
+                autoFocus={custom}
+                selected={{ from: parseDay(first), to: parseDay(second) }}
+                onSelect={(next) => {
+                  if (!next?.from) {
+                    return
+                  }
+                  const from = toDay(next.from)
+                  const to = next.to ? toDay(next.to) : ''
+                  filters.update(filter.field, { op: 'between', values: to ? [from, to] : [from] })
+                  if (to && from !== to) {
+                    onOpenChange(false)
+                  }
+                }}
+              />
+            ) : (
+              <Calendar
+                mode="single"
+                autoFocus
+                selected={parseDay(first)}
+                onSelect={(day) => {
+                  if (day) {
+                    filters.update(filter.field, { values: [toDay(day)] })
+                    onOpenChange(false)
+                  }
+                }}
+              />
+            )}
+          </Suspense>
+        </DatePickerBoundary>
+      )}
     </PickerPopover>
   )
 }

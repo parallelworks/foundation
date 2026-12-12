@@ -1,11 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { DateTime } from 'luxon'
 import {
-  Component,
   Fragment,
-  lazy,
   memo,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -21,6 +18,11 @@ import type { FloatingAnchor } from '../components/floating'
 import { IconButton } from '../components/IconButton'
 import { InfoTip } from '../components/InfoTip'
 import { Loader } from '../components/Loader'
+import {
+  DatePickerBoundary,
+  preloadDatePicker,
+  useDatePickerPart,
+} from '../components/lazyDatePicker'
 import { Popover } from '../components/Popover'
 import { useOptionalWorkflowEngine, useStrings } from '../components/Provider'
 import { SearchInput } from '../components/SearchInput'
@@ -44,46 +46,6 @@ import { highlightSegments, parseAnsiSegments, plainSegments } from './segments'
 
 // The calendar outweighs the rest of the log viewer and shows only in the time filter, so it
 // loads when that filter is about to open.
-type DatePickerModule = typeof import('../components/DatePicker')
-let loadedDatePicker: DatePickerModule['DatePicker'] | undefined
-let loadingDatePicker: Promise<{ default: DatePickerModule['DatePicker'] }> | undefined
-
-/** Loads the time filter's date picker. A failed load is forgotten, so the next try fetches it again. */
-function loadDatePicker() {
-  loadingDatePicker ??= import('../components/DatePicker').then(
-    (module) => {
-      loadedDatePicker = module.DatePicker
-      return { default: module.DatePicker }
-    },
-    (error: unknown) => {
-      loadingDatePicker = undefined
-      throw error
-    },
-  )
-  return loadingDatePicker
-}
-
-function preloadDatePicker() {
-  // A failure here shows when the filter opens and loads it again.
-  loadDatePicker().catch(() => {})
-}
-
-// A failed download would otherwise unmount the whole log viewer, up to the host's nearest boundary.
-class DatePickerBoundary extends Component<
-  { failed: ReactNode; children: ReactNode },
-  { failed: boolean }
-> {
-  override state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  override render() {
-    return this.state.failed ? this.props.failed : this.props.children
-  }
-}
-
 function TimeRangeFields({
   id,
   from,
@@ -98,11 +60,7 @@ function TimeRangeFields({
   onToChange: (value: string) => void
 }) {
   const { common, logviewer: t } = useStrings()
-  // A lazy component shows its fallback on its first render even once its module has loaded, so a
-  // filter opened after the load skips it. React keeps a lazy component's failure, so a retry takes a new one.
-  const nextPicker = () => loadedDatePicker ?? lazy(loadDatePicker)
-  const [Picker, setPicker] = useState(nextPicker)
-  const [attempt, setAttempt] = useState(0)
+  const { Picker, attempt, retry } = useDatePickerPart('DatePicker')
   return (
     <DatePickerBoundary
       key={attempt}
@@ -111,14 +69,7 @@ function TimeRangeFields({
           <span role="alert" className="text-[11px] text-(--theme-error-text)">
             {t.datePickerFailed}
           </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setPicker(() => nextPicker())
-              setAttempt((count) => count + 1)
-            }}
-          >
+          <Button variant="secondary" size="sm" onClick={retry}>
             {common.retry}
           </Button>
         </div>
