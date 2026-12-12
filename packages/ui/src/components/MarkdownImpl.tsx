@@ -60,8 +60,16 @@ function loadMermaid(): Promise<void> {
         ...base,
         // Mermaid inlines resolved colors into its SVG, so it can't follow the
         // --theme-* tokens; it takes the host's scheme at its first diagram.
+        // The layout and look are mermaid 11's defaults, kept explicitly: mermaid
+        // 12 defaults to ELK, which downloads about 1.5 MB more per flowchart and
+        // redraws every diagram, so a host on either major draws them alike.
         getMermaid: (config?: Parameters<typeof base.getMermaid>[0]) =>
-          base.getMermaid({ theme: readIsDark() ? 'dark' : 'neutral', ...config }),
+          base.getMermaid({
+            theme: readIsDark() ? 'dark' : 'neutral',
+            layout: 'dagre',
+            look: 'classic',
+            ...config,
+          }),
       },
     }
   })

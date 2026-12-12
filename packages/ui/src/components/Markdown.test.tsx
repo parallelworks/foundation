@@ -47,6 +47,54 @@ describe('Markdown mermaid', () => {
     )
     expect(container.querySelector('[data-code-block]')).toBe(block)
   })
+
+  it('asks mermaid for the layout and look its diagrams have had, whichever mermaid the host resolves', async () => {
+    const asked: unknown[] = []
+    vi.doMock('@streamdown/mermaid', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('@streamdown/mermaid')>()
+      return {
+        ...actual,
+        createMermaidPlugin: (...args: Parameters<typeof actual.createMermaidPlugin>) => {
+          const base = actual.createMermaidPlugin(...args)
+          return {
+            ...base,
+            getMermaid: (config?: Parameters<typeof base.getMermaid>[0]) => {
+              asked.push(config)
+              return base.getMermaid(config)
+            },
+          }
+        },
+      }
+    })
+    // The block draws once it scrolls into view.
+    const notInView = global.IntersectionObserver
+    global.IntersectionObserver = class {
+      callback: IntersectionObserverCallback
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback
+      }
+      observe(target: Element) {
+        this.callback(
+          [{ isIntersecting: true, intersectionRatio: 1, target } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        )
+      }
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return []
+      }
+    } as unknown as typeof IntersectionObserver
+    try {
+      const fresh = await freshMarkdown()
+      render(<fresh.default>{chart}</fresh.default>)
+      await waitFor(() => expect(asked).not.toHaveLength(0), { timeout: 30_000 })
+      expect(asked[0]).toMatchObject({ layout: 'dagre', look: 'classic' })
+    } finally {
+      global.IntersectionObserver = notInView
+      vi.doUnmock('@streamdown/mermaid')
+    }
+  })
 })
 
 // Fresh modules: this file has already loaded the renderer into the shared one.
