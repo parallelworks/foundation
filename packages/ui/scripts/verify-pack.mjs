@@ -466,6 +466,7 @@ try {
       "need(ai, 'ai', 'chatReducer')",
       "need(headless, 'ai/headless', 'applyPartDelta')",
       "need(headless, 'ai/headless', 'toolHeaderFor')",
+      "need(headless, 'ai/headless', 'languageForPath')",
       "for (const name of ['chatReducer', 'createPasteCards', 'splitPastes', 'defaultModel', 'defaultAllocation', 'createTakeBack', 'joinTakenBack']) {",
       "  need(headless, 'ai/headless', name)",
       '  if (headless[name] !== ai[name]) {',

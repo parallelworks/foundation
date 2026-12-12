@@ -1262,7 +1262,8 @@ about 10 MB; text that is streaming is parsed as it arrives.
 the message and part types, the reducers that build a message from a stream
 (`applyPartDelta`, `finalizeParts`, `chatReducer`), and how an agent's tool
 calls read (`toolHeaderFor`, `toolSummary`, `computeEditDiff` and the other
-agent helpers). Nothing it reaches imports React, a stylesheet or another
+agent helpers), including `languageForPath`, the language an edited file's
+diff is colored in. Nothing it reaches imports React, a stylesheet or another
 package, so a host that draws the chat itself, such as a native app, or reads
 a transcript where there is no DOM, imports it without the components coming
 along:

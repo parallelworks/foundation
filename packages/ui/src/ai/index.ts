@@ -1,8 +1,4 @@
-export {
-  type DiffToken,
-  languageForPath,
-  tokenizeDiffLines,
-} from './agent/diffHighlight'
+export { type DiffToken, tokenizeDiffLines } from './agent/diffHighlight'
 export { default as AllocationSelector } from './components/AllocationSelector'
 export {
   default as AttachmentImageViewer,

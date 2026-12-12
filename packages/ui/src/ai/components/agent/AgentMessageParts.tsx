@@ -29,7 +29,8 @@ import {
   isEditDiffTool,
   parseEditArgs,
 } from '../../agent/diff'
-import { type DiffToken, languageForPath, tokenizeDiffLines } from '../../agent/diffHighlight'
+import { type DiffToken, tokenizeDiffLines } from '../../agent/diffHighlight'
+import { languageForPath } from '../../agent/fileLanguage'
 import {
   agentColorHex,
   fullToolArgs,
