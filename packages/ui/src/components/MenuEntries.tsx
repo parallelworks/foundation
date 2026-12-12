@@ -581,7 +581,7 @@ export function ActionRow({ action }: { action: MenuAction }) {
           description={action.description}
           end={end(
             action.current ? (
-              <RowEnd className="ps-2">
+              <RowEnd className="self-center ps-2">
                 <CheckIcon className="size-3.5 opacity-80" />
               </RowEnd>
             ) : newTab ? (
