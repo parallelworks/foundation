@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/parallelworks/foundation/compare/v0.19.0...v0.20.0) (2026-12-12)
+
+
+### Features
+
+* an app's per-user directories and file locks (xdg), atomic file writes (fsutil), and HTTP clients that refuse private addresses (netguard) ([#943](https://github.com/parallelworks/foundation/issues/943)) ([6c26ae7](https://github.com/parallelworks/foundation/commit/6c26ae7c67d2abbac80782f1d2e86d6cac9d2240))
+
 ## [0.19.0](https://github.com/parallelworks/foundation/compare/v0.18.1...v0.19.0) (2026-12-11)
 
 
