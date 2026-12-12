@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.165.2](https://github.com/parallelworks/foundation/compare/ui-v0.165.1...ui-v0.165.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ui:** a menu row with a description shows its check beside the label instead of centered on the row ([#947](https://github.com/parallelworks/foundation/issues/947)) ([58c6c19](https://github.com/parallelworks/foundation/commit/58c6c199cb708ae7d6a1baa50f8535c565dfb4ec))
+* **ui:** Markdown's diagrams keep their layout and look when the host resolves mermaid 12 ([#946](https://github.com/parallelworks/foundation/issues/946)) ([5967f06](https://github.com/parallelworks/foundation/commit/5967f069cfafaaa693686ab6cf58c68cfce1c408))
+
+
+### Performance Improvements
+
+* **ui:** a list's date filter loads its calendar when it opens, 80 KB less on every page with a list ([#945](https://github.com/parallelworks/foundation/issues/945)) ([c2cc037](https://github.com/parallelworks/foundation/commit/c2cc037d23b3762c79082544c95ac30fd14aaba4))
+
 ## [0.165.1](https://github.com/parallelworks/foundation/compare/ui-v0.165.0...ui-v0.165.1) (2026-12-11)
 
 
