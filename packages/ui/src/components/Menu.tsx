@@ -174,8 +174,8 @@ export function MenuCheckboxItem({
   return (
     <BaseMenu.CheckboxItem closeOnClick {...props} className={cx(itemClassName, className)}>
       {children}
-      {/* On the first line's height, so it stays beside the label above a description. */}
-      <BaseMenu.CheckboxItemIndicator className="ms-auto flex h-5 shrink-0 items-center ps-2 in-data-[size=sm]:h-4">
+      {/* Centered on the row it marks, though the icon stays beside the label above a description. */}
+      <BaseMenu.CheckboxItemIndicator className="ms-auto flex shrink-0 items-center self-center ps-2">
         <CheckIcon className="size-3.5 opacity-80" />
       </BaseMenu.CheckboxItemIndicator>
     </BaseMenu.CheckboxItem>
