@@ -103,6 +103,23 @@ describe("a filter chip's searchable value, before its list has loaded", () => {
     )
   })
 
+  it('discards a chip just added when a press lands elsewhere while it downloads, and opens nothing', async () => {
+    const download = comboboxDownload('held')
+    renderOn(download)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter by owner' }))
+    await nextFrame()
+    await waitFor(() => expect(valueButton()).toHaveAttribute('aria-busy', 'true'))
+    fireEvent.pointerDown(screen.getByTestId('rows'))
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: /^Owner/ })).not.toBeInTheDocument(),
+    )
+
+    await act(async () => download.arrive())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: /^Owner/ })).not.toBeInTheDocument()
+  })
+
   it('opens from the keyboard, and Escape returns focus to the value', async () => {
     const download = comboboxDownload('held')
     renderOn(download, [{ field: 'owner', op: 'is', values: ['alice'] }])

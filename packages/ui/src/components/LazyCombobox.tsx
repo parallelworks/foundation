@@ -240,12 +240,28 @@ export function LazyComboboxStandIn<Value>({
     },
     [ownRef],
   )
-  // Held open by its host, as a filter chip just added is, it takes focus while its list loads,
-  // so Escape and typing reach it rather than the page, as they would the open list's search.
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
   useEffect(() => {
-    if (waiting && anchor && anchor.ownerDocument.activeElement !== anchor) {
+    if (!waiting || !anchor) {
+      return
+    }
+    // Held open by its host, as a filter chip just added is, it takes focus while its list loads,
+    // so Escape and typing reach it rather than the page, as they would the open list's search.
+    if (anchor.ownerDocument.activeElement !== anchor) {
       anchor.focus({ preventScroll: true })
     }
+    // A press elsewhere gives up on it, as it would close the open list, so a list that arrives
+    // later doesn't take the focus and typing the person has moved on with. Not a blur: a closing
+    // menu can hand focus back to its own button just after this one took it.
+    const doc = anchor.ownerDocument
+    const pressed = (event: Event) => {
+      if (!(event.target instanceof Node) || !anchor.contains(event.target)) {
+        dismiss.current?.()
+      }
+    }
+    doc.addEventListener('pointerdown', pressed, true)
+    return () => doc.removeEventListener('pointerdown', pressed, true)
   }, [waiting, anchor])
   const labelId = `${uid}-label`
   const valueId = `${uid}-value`

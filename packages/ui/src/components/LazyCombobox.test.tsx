@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { mockListLayout } from '../test/layout'
 
 const combobox = vi.hoisted(() => ({
@@ -248,5 +249,95 @@ describe('LazyCombobox', () => {
     )
     expect(seen).toEqual([standIn, screen.getByRole('combobox', { name: 'Model Small' })])
     expect(cleanups).toBe(1)
+  })
+
+  /** A picker beside a message box, whose list's code is held back until `arrive()`. */
+  async function renderBesideMessage(
+    initially: 'held' | 'failing',
+    { controlled }: { controlled: boolean },
+  ) {
+    const { comboboxDownload } = await import('../test/lazyCombobox')
+    const { LazyCombobox, LazyComboboxLoader } = await import('./LazyCombobox')
+    const download = comboboxDownload(initially)
+    const onOpenChange = vi.fn()
+    function Host() {
+      const [open, setOpen] = useState(false)
+      return (
+        <LazyComboboxLoader value={download.loader}>
+          <LazyCombobox
+            aria-label="Model"
+            items={models}
+            value="small"
+            {...(controlled
+              ? {
+                  open,
+                  onOpenChange: (next: boolean) => {
+                    onOpenChange(next)
+                    setOpen(next)
+                  },
+                }
+              : { onOpenChange })}
+            trigger={<button type="button">Pick</button>}
+          />
+          <input aria-label="Message" />
+        </LazyComboboxLoader>
+      )
+    }
+    render(<Host />)
+    return {
+      download,
+      onOpenChange,
+      trigger: screen.getByRole('combobox', { name: 'Model Small' }),
+      message: screen.getByRole('textbox', { name: 'Message' }),
+    }
+  }
+
+  it.each([
+    ['held open by its host', true],
+    ['opened from its button', false],
+  ])(
+    'gives up when a press lands elsewhere while its list downloads, %s',
+    async (_, controlled) => {
+      const { download, onOpenChange, trigger, message } = await renderBesideMessage('held', {
+        controlled,
+      })
+      fireEvent.click(trigger)
+      expect(trigger).toHaveAttribute('aria-busy', 'true')
+      // The person moves on to the message box and types there.
+      fireEvent.pointerDown(message)
+      act(() => message.focus())
+      expect(trigger).not.toHaveAttribute('aria-busy')
+
+      await act(async () => download.arrive())
+      await act(() => new Promise((resolve) => setTimeout(resolve, 300)))
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+      expect(message).toHaveFocus()
+      expect(onOpenChange.mock.calls.filter(([next]) => next === false)).toHaveLength(1)
+    },
+  )
+
+  it('keeps waiting through a press on its own button, and opens once its list arrives', async () => {
+    const { download, onOpenChange, trigger } = await renderBesideMessage('held', {
+      controlled: true,
+    })
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(trigger)
+    expect(trigger).toHaveAttribute('aria-busy', 'true')
+    await act(async () => download.arrive())
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
+
+  it('closes its failure note on a press elsewhere', async () => {
+    const { onOpenChange, trigger, message } = await renderBesideMessage('failing', {
+      controlled: true,
+    })
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    fireEvent.pointerDown(message)
+    fireEvent.mouseDown(message)
+    fireEvent.click(message)
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
   })
 })
