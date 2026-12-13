@@ -147,6 +147,31 @@ describe('Combobox', () => {
     expect(input).toBeDisabled()
   })
 
+  it.each([
+    ['from a button', true],
+    ['from its field', false],
+  ])(
+    'opens on the chosen row when its host holds it open from the start, %s',
+    async (_, fromButton) => {
+      const many = Array.from({ length: 6 }, (_, i) => ({ label: `Size ${i}`, value: `s${i}` }))
+      render(
+        <Combobox<string>
+          aria-label="Size"
+          items={many}
+          value="s4"
+          open
+          {...(fromButton && { trigger: <button type="button">Pick</button> })}
+        />,
+      )
+      const listbox = await screen.findByRole('listbox')
+      await waitFor(() =>
+        expect(within(listbox).getByRole('option', { name: 'Size 4' })).toHaveAttribute(
+          'data-highlighted',
+        ),
+      )
+    },
+  )
+
   it('reports that nothing matches', async () => {
     render(<Single />)
     await open()

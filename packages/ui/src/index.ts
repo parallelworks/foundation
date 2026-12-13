@@ -183,6 +183,7 @@ export {
   shortcutText,
   useShortcutFormat,
 } from './components/Kbd'
+export { LazyCombobox, type LazyComboboxProps } from './components/LazyCombobox'
 export { LetterBadge, type LetterBadgeProps } from './components/LetterBadge'
 export {
   ListboxGroup,

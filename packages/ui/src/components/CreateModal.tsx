@@ -6,11 +6,11 @@ import { ChevronDownIcon, FavoriteIcon, FavoriteOutlineIcon } from '../icons'
 import { ActionMenu } from './ActionMenu'
 import { Button } from './Button'
 import { buttonClasses } from './buttonClasses'
-import { Combobox } from './Combobox'
 import { type ComboboxItems, comboboxLeaves } from './comboboxItems'
 import { Disclosure } from './Disclosure'
 import { ErrorText } from './Field'
 import { useAutosize } from './Input'
+import { LazyCombobox } from './LazyCombobox'
 import type { MenuEntry, MenuSearch } from './MenuEntries'
 import { Modal, type ModalSize } from './Modal'
 import { useStrings } from './Provider'
@@ -487,7 +487,7 @@ export function CreateModalSelect({
     )
   }
   return (
-    <Combobox
+    <LazyCombobox
       items={items}
       value={value ?? null}
       onValueChange={(next) => {

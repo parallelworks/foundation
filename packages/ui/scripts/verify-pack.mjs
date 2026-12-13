@@ -407,6 +407,88 @@ try {
   }
   assertDefers(`${agent}/ApprovalBlock.js`, [transcriptJs, commandOutput, logViewerJs])
 
+  console.log("• asserting the chat loads what shows only after a click when it's about to show")
+  // A host's chat draws its layout, thread, composer and toolbar chips at once. The share dialog,
+  // a picker's list, the effort slider and a narrow list's drawer show only after a click, and
+  // together outweigh much of what draws, so each loads apart, from the module named beside it.
+  const deferred = {
+    'ai/components/ShareDialogImpl.js': ['ai/components/ShareDialog.js', './ShareDialogImpl.js'],
+    'components/Combobox.js': ['components/LazyCombobox.js', './Combobox.js'],
+    'components/Drawer.js': ['ai/ui/ConversationSidebar.js', '../../components/Drawer.js'],
+    'ai/components/agent/EffortSlider.js': [
+      'ai/components/agent/EffortPicker.js',
+      './EffortSlider.js',
+    ],
+  }
+  // What only the deferred modules import, among them base-ui's parts behind them.
+  const deferredPackages = [
+    '@base-ui/react/drawer',
+    '@base-ui/react/select',
+    '@base-ui/react/slider',
+  ]
+  for (const shown of [
+    'ai/components/ChatLayout.js',
+    'ai/components/ChatThread.js',
+    'ai/components/ChatEmptyState.js',
+    'ai/components/SessionView.js',
+    'ai/components/ComposerChrome.js',
+    'ai/components/agent/EffortPicker.js',
+    'ai/ui/ConversationSidebar.js',
+  ]) {
+    const { reached, packages } = staticReach(shown)
+    for (const module of Object.keys(deferred)) {
+      if (reached.has(path.join(dist, module))) {
+        throw new Error(`dist/${shown} reaches dist/${module} by a static import`)
+      }
+    }
+    for (const name of deferredPackages) {
+      if (packages.has(name)) {
+        throw new Error(`dist/${shown} reaches ${name} by a static import`)
+      }
+    }
+  }
+  for (const [module, [from, spec]] of Object.entries(deferred)) {
+    if (!readFileSync(path.join(dist, from), 'utf8').includes(`import("${spec}")`)) {
+      throw new Error(`dist/${from} no longer loads dist/${module} on demand`)
+    }
+  }
+  for (const [picker, opener] of [
+    ['ai/components/ModelSelector.js', 'components/LazyCombobox.js'],
+    ['ai/components/AllocationSelector.js', 'components/LazyCombobox.js'],
+    ['ai/components/ChatThread.js', 'ai/components/ShareDialog.js'],
+  ]) {
+    if (!staticReach(picker).reached.has(path.join(dist, opener))) {
+      throw new Error(`dist/${picker} no longer loads what it opens through dist/${opener}`)
+    }
+  }
+
+  console.log(
+    "• asserting a page's header, a list's filters and a create dialog load the Combobox only when a picker opens",
+  )
+  // The breadcrumbs' switcher in every page's header, a filter chip's searchable value and a
+  // create dialog's property pills are buttons whose list opens now and then; a host keeps a
+  // closed create dialog on a page too. The Combobox and base-ui's combobox behind it outweigh
+  // all of them, so each loads it through LazyCombobox.
+  const comboboxJs = path.join(dist, 'components/Combobox.js')
+  const lazyComboboxJs = path.join(dist, 'components/LazyCombobox.js')
+  for (const shown of [
+    'components/Breadcrumbs.js',
+    'components/PageHeader.js',
+    'list/ListFilterBar.js',
+    'list/ListPage.js',
+    'components/CreateModal.js',
+  ]) {
+    const { reached } = staticReach(shown)
+    if (reached.has(comboboxJs)) {
+      throw new Error(`dist/${shown} reaches dist/components/Combobox.js by a static import`)
+    }
+    if (!reached.has(lazyComboboxJs)) {
+      throw new Error(
+        `dist/${shown} no longer opens its pickers through components/LazyCombobox.js`,
+      )
+    }
+  }
+
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')
   // A host with no DOM imports them, and a bundler that keeps everything an entry
   // reaches would hand that host the components and their dependencies with it.
