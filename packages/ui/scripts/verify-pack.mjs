@@ -52,13 +52,20 @@ const MARKDOWN_PEERS = Object.fromEntries(
 // that imports only the others installs none of them.
 const MARKDOWN_ENTRIES = ['.', './ai', './graph', './file-explorer']
 
-const specifiersOf = (source) =>
-  [
+// How a module names another: statements a bundler loads with it, `import()` that it loads on
+// demand, and the types a declaration references.
+const SPECIFIERS = {
+  static: [
     /^\s*import\s*(?:[^'"]*?\bfrom\s*)?["']([^"']+)["']/gm,
     /^\s*export\s*(?:type\s+)?(?:\*(?:\s*as\s+\w+)?|\{[^}]*\})\s*from\s*["']([^"']+)["']/gm,
-    /\bimport\(\s*["']([^"']+)["']\s*\)/g,
-    /^\/\/\/\s*<reference\s+types\s*=\s*["']([^"']+)["']/gm,
-  ].flatMap((statement) => [...source.matchAll(statement)].map(([, spec]) => spec))
+  ],
+  lazy: [/\bimport\(\s*["']([^"']+)["']\s*\)/g],
+  types: [/^\/\/\/\s*<reference\s+types\s*=\s*["']([^"']+)["']/gm],
+}
+const specifiersOf = (source, kinds = Object.keys(SPECIFIERS)) =>
+  kinds
+    .flatMap((kind) => SPECIFIERS[kind])
+    .flatMap((statement) => [...source.matchAll(statement)].map(([, spec]) => spec))
 
 // npm force-includes README* and LICENSE* whatever `files` says, so a
 // contributor-facing doc left in the package root reaches consumers.
@@ -292,22 +299,28 @@ try {
   // The calendar outweighs the rest of the log viewer and a list's filter bar, and most of them
   // never show a date filter.
   const dist = path.join(fixture, 'node_modules/@parallelworks/ui/dist')
-  const datePicker = path.join(components, 'DatePicker.js')
-  const loader = path.join(components, 'lazyDatePicker.js')
-  for (const shown of ['logviewer/LogViewer.js', 'list/ListFilterBar.js']) {
-    const reached = new Set()
-    const reach = (file) => {
-      if (reached.has(file)) {
-        return
-      }
-      reached.add(file)
-      for (const spec of importsOf(path.basename(file), path.dirname(file))) {
-        if (spec.startsWith('.') && spec.endsWith('.js')) {
-          reach(path.resolve(path.dirname(file), spec))
+  // The dist files a module reaches and the packages they import: by static imports, as a bundler
+  // loads them with it, and with `lazy` by `import()` too, which a bundler resolves for the build.
+  const reachOf = (start, { lazy = false } = {}) => {
+    const reached = new Set([start])
+    const packages = new Set()
+    for (const file of reached) {
+      const kinds = lazy ? ['static', 'lazy'] : ['static']
+      for (const spec of specifiersOf(readFileSync(file, 'utf8'), kinds)) {
+        if (!spec.startsWith('.')) {
+          packages.add(spec)
+        } else if (spec.endsWith('.js')) {
+          reached.add(path.resolve(path.dirname(file), spec))
         }
       }
     }
-    reach(path.join(dist, shown))
+    return { reached, packages }
+  }
+  const staticReach = (shown) => reachOf(path.join(dist, shown))
+  const datePicker = path.join(components, 'DatePicker.js')
+  const loader = path.join(components, 'lazyDatePicker.js')
+  for (const shown of ['logviewer/LogViewer.js', 'list/ListFilterBar.js']) {
+    const { reached } = staticReach(shown)
     if (reached.has(datePicker)) {
       throw new Error(`dist/${shown} reaches the date picker by a static import`)
     }
@@ -342,14 +355,7 @@ try {
     )
   }
   for (const logo of logos) {
-    const reached = new Set([logo])
-    for (const file of reached) {
-      for (const spec of specifiersOf(readFileSync(file, 'utf8'))) {
-        if (spec.startsWith('.') && spec.endsWith('.js')) {
-          reached.add(path.resolve(path.dirname(file), spec))
-        }
-      }
-    }
+    const { reached } = reachOf(logo, { lazy: true })
     const others = [brandBarrel, ...logos].filter((file) => file !== logo && reached.has(file))
     if (others.length) {
       throw new Error(
@@ -357,6 +363,49 @@ try {
       )
     }
   }
+
+  console.log(
+    '• asserting a transcript loads the log viewer only when a command opens, and an approval draws without the transcript',
+  )
+  // A transcript's calls draw folded, and the log viewer with its virtualizer and color parser
+  // shows only in a command's opened output. A host that shows approvals alone takes none of the
+  // transcript's other parts.
+  const agent = 'ai/components/agent'
+  const logViewerJs = path.join(dist, 'logviewer/LogViewer.js')
+  const commandOutput = path.join(dist, agent, 'CommandOutput.js')
+  const transcriptJs = path.join(dist, agent, 'AgentMessageParts.js')
+  const viewerPackages = ['@tanstack/react-virtual', 'anser']
+  const assertDefers = (shown, deferred) => {
+    const { reached, packages } = staticReach(shown)
+    for (const file of deferred) {
+      if (reached.has(file)) {
+        throw new Error(
+          `dist/${shown} reaches dist/${path.relative(dist, file)} by a static import`,
+        )
+      }
+    }
+    const eager = viewerPackages.filter((name) => packages.has(name))
+    if (eager.length) {
+      throw new Error(`dist/${shown} imports ${eager.join(', ')} up front`)
+    }
+    return reached
+  }
+  if (!assertDefers(`${agent}/AgentMessageParts.js`, [logViewerJs]).has(commandOutput)) {
+    throw new Error(
+      `dist/${agent}/AgentMessageParts.js no longer draws a command's output through CommandOutput.js`,
+    )
+  }
+  if (!readFileSync(commandOutput, 'utf8').includes('import("../../../logviewer/LogViewer.js")')) {
+    throw new Error(`dist/${agent}/CommandOutput.js no longer loads the log viewer on demand`)
+  }
+  if (
+    !readFileSync(path.join(dist, 'ai/index.js'), 'utf8').includes(
+      'from "./components/agent/ApprovalBlock.js"',
+    )
+  ) {
+    throw new Error('dist/ai/index.js no longer exports ApprovalBlock from its own module')
+  }
+  assertDefers(`${agent}/ApprovalBlock.js`, [transcriptJs, commandOutput, logViewerJs])
 
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')
   // A host with no DOM imports them, and a bundler that keeps everything an entry
@@ -397,22 +446,10 @@ try {
   // A bundler resolves every import an entry reaches, lazy ones too, so an
   // entry that starts rendering Markdown breaks a host without the peers.
   const uiDir = path.join(fixture, 'node_modules/@parallelworks/ui')
-  const reachesPeer = (entry) => {
-    const reached = new Set([path.join(uiDir, entry)])
-    for (const file of reached) {
-      for (const spec of specifiersOf(readFileSync(file, 'utf8'))) {
-        if (
-          Object.keys(MARKDOWN_PEERS).some((name) => spec === name || spec.startsWith(`${name}/`))
-        ) {
-          return true
-        }
-        if (spec.startsWith('.') && spec.endsWith('.js')) {
-          reached.add(path.resolve(path.dirname(file), spec))
-        }
-      }
-    }
-    return false
-  }
+  const reachesPeer = (entry) =>
+    [...reachOf(path.join(uiDir, entry), { lazy: true }).packages].some((spec) =>
+      Object.keys(MARKDOWN_PEERS).some((name) => spec === name || spec.startsWith(`${name}/`)),
+    )
   const markdownEntries = Object.entries(uiPkg.publishConfig.exports)
     .filter(([, target]) => typeof target === 'object' && reachesPeer(target.import))
     .map(([subpath]) => subpath)
