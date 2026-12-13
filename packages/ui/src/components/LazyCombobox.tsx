@@ -18,7 +18,7 @@ import { cx } from '../cx'
 import { Button } from './Button'
 import type { ComboboxProps } from './Combobox'
 import { comboboxLeaves } from './comboboxItems'
-import { useFieldControlId, useFieldRequired } from './Field'
+import { useFieldDisabled, useFieldLabelFor, useFieldRequired } from './Field'
 import { onDemand } from './onDemand'
 import { Popover } from './Popover'
 import { useStrings } from './Provider'
@@ -205,8 +205,13 @@ export function LazyComboboxStandIn<Value>({
 }) {
   const { common, dropdown: t } = useStrings()
   const uid = useId()
-  const id = useFieldControlId(props.id)
+  // In a Field, the label's `for` names it and the Field's description, error, required and
+  // disabled state reach it, as Base UI's field passes them to the Combobox's trigger.
+  const field = useFieldLabelFor(props.id)
+  const id = field ? field.id : props.id
   const fieldRequired = useFieldRequired()
+  const fieldDisabled = useFieldDisabled()
+  const disabled = props.disabled || fieldDisabled
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   const own = props.trigger.props as TriggerProps
   const ownRef = own.ref
@@ -223,6 +228,8 @@ export function LazyComboboxStandIn<Value>({
   const ariaLabelledBy = props['aria-labelledby']
   const named = Boolean(ariaLabel || ariaLabelledBy)
   const shown = shownLabel(props)
+  const filled = field !== null && hasValue(props)
+  const fieldInvalid = field?.['aria-invalid']
   const button = cloneElement(
     props.trigger as ReactElement<TriggerProps & Record<string, unknown>>,
     {
@@ -232,14 +239,18 @@ export function LazyComboboxStandIn<Value>({
       'aria-expanded': false,
       'aria-haspopup': 'dialog',
       'aria-labelledby': named ? `${ariaLabelledBy || labelId} ${valueId}` : undefined,
-      'aria-describedby': props['aria-describedby'],
-      'aria-invalid': props['aria-invalid'] || undefined,
+      'aria-describedby':
+        [props['aria-describedby'], field?.['aria-describedby']].filter(Boolean).join(' ') ||
+        undefined,
+      'aria-invalid': props['aria-invalid'] || fieldInvalid || undefined,
       'aria-required': props['aria-required'] || props.required || fieldRequired,
       'aria-busy': waiting || undefined,
       tabIndex: 0,
-      disabled: props.disabled,
-      'data-disabled': props.disabled ? '' : undefined,
+      disabled,
+      'data-disabled': disabled ? '' : undefined,
       'data-placeholder': shown === '' ? '' : undefined,
+      'data-filled': filled ? '' : undefined,
+      'data-invalid': fieldInvalid ? '' : undefined,
       className: cx(own.className, waiting && 'animate-pulse cursor-progress'),
       onClick: (event: MouseEvent<HTMLElement>) => {
         own.onClick?.(event)
@@ -311,6 +322,15 @@ export function LazyComboboxStandIn<Value>({
       )}
     </>
   )
+}
+
+/** Whether it holds a value, which Base UI's field marks the trigger for. */
+function hasValue<Value>(props: LazyComboboxProps<Value>): boolean {
+  if (props.multiple) {
+    return (props.value ?? props.defaultValue ?? []).length > 0
+  }
+  const value = props.value === undefined ? props.defaultValue : props.value
+  return value !== null && value !== undefined
 }
 
 /** What the button names as chosen, as the Combobox names it. */

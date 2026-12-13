@@ -40,8 +40,13 @@ interface ControlContextValue {
   givenId: string | undefined
   /** The Field marks its control required. Not in a group, whose options aren't each required. */
   required: boolean
+  /** The Field disables its control. */
+  disabled: boolean
   /** Called by a control the label names by id rather than by `for`; returns its release. */
   claimLabel: () => () => void
+  /** Called by a control that isn't a Base UI one but that the label's `for` can name, with its
+   *  id; returns its release. */
+  claimLabelFor: (id: string) => () => void
 }
 
 const ControlContext = createContext<ControlContextValue | null>(null)
@@ -69,6 +74,24 @@ export function useFieldControlId(id: string | undefined): string | undefined {
  *  so itself. Never in a group, whose options aren't each required. */
 export function useFieldRequired(): true | undefined {
   return use(ControlContext)?.required || undefined
+}
+
+/** Whether the Field a control of this package is placed in disables it. */
+export function useFieldDisabled(): boolean {
+  return use(ControlContext)?.disabled ?? false
+}
+
+/** The surrounding Field's control props, with its id, for a control that isn't a Base UI one
+ *  but is an element the label's `for` can name, such as a button drawn in place of a Base UI
+ *  one until its code loads. While it is mounted the label's `for` names it, so it is named as
+ *  the Base UI control it stands in for would be. Null outside a Field. */
+export function useFieldLabelFor(id: string | undefined): FieldControlProps | null {
+  const context = use(ControlContext)
+  const controlId = id ?? context?.control.id
+  const claim = context?.claimLabelFor
+  // Before paint, so the label never shows a `for` to nothing.
+  useLayoutEffect(() => (claim && controlId ? claim(controlId) : undefined), [claim, controlId])
+  return context && controlId ? { ...context.control, id: controlId } : null
 }
 
 /** The surrounding Field's control props for a control that isn't a Base UI one, such as a
@@ -297,12 +320,20 @@ export function Field({
     setLabelledBy((n) => n + 1)
     return () => setLabelledBy((n) => n - 1)
   }, [])
+  // The control the label's `for` names, when it isn't a Base UI one, which tells the label itself.
+  const [labelFor, setLabelFor] = useState<string | null>(null)
+  const claimLabelFor = useCallback((controlId: string) => {
+    setLabelFor(controlId)
+    return () => setLabelFor((current) => (current === controlId ? null : current))
+  }, [])
   const controlContext = {
     control,
     labelId,
     givenId: group ? undefined : ownId,
     required: required && !group,
+    disabled,
     claimLabel,
+    claimLabelFor,
   }
 
   const inline = layout === 'inline'
@@ -430,9 +461,11 @@ export function Field({
             htmlFor: undefined,
             onClick: () => document.getElementById(id)?.focus(),
           }
-        : typeof children === 'function' || ownId !== undefined
-          ? { htmlFor: id }
-          : {})}
+        : labelFor !== null
+          ? { htmlFor: labelFor }
+          : typeof children === 'function' || ownId !== undefined
+            ? { htmlFor: id }
+            : {})}
       id={labelId}
       className={className}
       data-field-label
