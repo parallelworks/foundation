@@ -153,7 +153,8 @@ export function CommandOutput({ log }: { log: string }) {
   const failedBarGone = useCallback((hadFocus: boolean) => {
     if (hadFocus) {
       holding.current = true
-      box.current?.focus()
+      // Neither focus here moves the transcript: an output taller than the view would jump.
+      box.current?.focus({ preventScroll: true })
     }
   }, [])
   const settle = useCallback(() => {
@@ -161,9 +162,12 @@ export function CommandOutput({ log }: { log: string }) {
       return
     }
     holding.current = false
-    // A reader who moved on while it loaded keeps their place.
-    if (document.activeElement === box.current || document.activeElement === document.body) {
-      box.current?.querySelector<HTMLElement>(focusable)?.focus()
+    // Only focus still waiting on the output moves on. A reader who tabbed or clicked elsewhere
+    // took it, even to the page itself, since the transcript doesn't take focus, and one who only
+    // scrolled away stays where they scrolled.
+    const node = box.current
+    if (node && document.activeElement === node) {
+      node.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true })
     }
   }, [])
   const plain = (bar: ReactNode) => (

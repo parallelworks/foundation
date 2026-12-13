@@ -1279,7 +1279,14 @@ export const ExpandAll: StoryObj<{ expandAll: boolean }> = {
 
 /** A command opened, its output's viewer still downloading, or failing its first download and
  *  loading on Retry. */
-function OpenedCommand({ viewer }: { viewer: 'downloading' | 'failsOnce' }) {
+function OpenedCommand({
+  viewer,
+  retryTakes = 0,
+}: {
+  viewer: 'downloading' | 'failsOnce'
+  /** How long the download Retry starts takes, in milliseconds. */
+  retryTakes?: number
+}) {
   const [loader] = useState(() => {
     let tries = 0
     return onDemand<LogViewerModule>(() =>
@@ -1287,7 +1294,9 @@ function OpenedCommand({ viewer }: { viewer: 'downloading' | 'failsOnce' }) {
         ? new Promise(() => {})
         : tries++ === 0
           ? Promise.reject(new Error('offline'))
-          : import('../../../logviewer/LogViewer'),
+          : new Promise((resolve) => setTimeout(resolve, retryTakes)).then(
+              () => import('../../../logviewer/LogViewer'),
+            ),
     )
   })
   const [message] = useState(() =>
@@ -1307,9 +1316,17 @@ export const CommandOutputDownloading: StoryObj = {
   render: () => <OpenedCommand viewer="downloading" />,
 }
 
-export const CommandOutputFailed: StoryObj = {
+export const CommandOutputFailed: StoryObj<{ retryTakes: number }> = {
   name: 'Command output whose viewer failed to download',
-  render: () => <OpenedCommand viewer="failsOnce" />,
+  args: { retryTakes: 1500 },
+  argTypes: {
+    retryTakes: {
+      control: { type: 'range', min: 0, max: 5000, step: 250 },
+      description:
+        'How long the download Retry starts takes (ms): focus waits on the output meanwhile',
+    },
+  },
+  render: ({ retryTakes }) => <OpenedCommand viewer="failsOnce" retryTakes={retryTakes} />,
 }
 
 export const FullAgentTurn: StoryObj = {
