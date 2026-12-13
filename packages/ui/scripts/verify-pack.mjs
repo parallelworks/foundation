@@ -321,6 +321,43 @@ try {
     throw new Error('dist/components/lazyDatePicker.js no longer loads the date picker on demand')
   }
 
+  console.log('• asserting a page that shows one brand logo ships no other')
+  // A bundler never splits a module across chunks, so every logo defined in the module a page
+  // imports, or reached from it, ships with that page.
+  const brandBarrel = path.join(dist, 'brandIcons.js')
+  const barrelSource = readFileSync(brandBarrel, 'utf8').replace(/\/\*[\s\S]*?\*\/|^\/\/.*$/gm, '')
+  const reexport = /^import \{ (\w+) \} from "\.\/brand-icons\/\1\.js";$/gm
+  const logos = [...barrelSource.matchAll(reexport)].map(([, name]) =>
+    path.join(dist, 'brand-icons', `${name}.js`),
+  )
+  if (
+    !logos.length ||
+    barrelSource
+      .replace(reexport, '')
+      .replace(/^export \{[\w\s,]*\};$/m, '')
+      .trim()
+  ) {
+    throw new Error(
+      'dist/brandIcons.js defines logos itself instead of re-exporting each from its own module in dist/brand-icons',
+    )
+  }
+  for (const logo of logos) {
+    const reached = new Set([logo])
+    for (const file of reached) {
+      for (const spec of specifiersOf(readFileSync(file, 'utf8'))) {
+        if (spec.startsWith('.') && spec.endsWith('.js')) {
+          reached.add(path.resolve(path.dirname(file), spec))
+        }
+      }
+    }
+    const others = [brandBarrel, ...logos].filter((file) => file !== logo && reached.has(file))
+    if (others.length) {
+      throw new Error(
+        `dist/${path.relative(dist, logo)} reaches ${others.map((file) => `dist/${path.relative(dist, file)}`).join(', ')}`,
+      )
+    }
+  }
+
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')
   // A host with no DOM imports them, and a bundler that keeps everything an entry
   // reaches would hand that host the components and their dependencies with it.
