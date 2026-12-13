@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.166.1](https://github.com/parallelworks/foundation/compare/ui-v0.166.0...ui-v0.166.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **ui:** Retry on a command's output keeps keyboard focus in the output, and touching a command on a phone no longer downloads its viewer ([#957](https://github.com/parallelworks/foundation/issues/957)) ([c21678a](https://github.com/parallelworks/foundation/commit/c21678a4f330244287f6177329ff4cf275564e8a))
+
+
+### Performance Improvements
+
+* **ui:** a command's output in a transcript loads its viewer when it opens, 69 KB less before a transcript draws, and 168 KB less for a host that shows only approvals ([#952](https://github.com/parallelworks/foundation/issues/952)) ([a3b8589](https://github.com/parallelworks/foundation/commit/a3b85896097a6387ed399a428e53f72d1f08f24e))
+* **ui:** popups and pickers load as they open: 149 KB less before a chat draws, 79 KB before a page ([#953](https://github.com/parallelworks/foundation/issues/953)) ([ab8728d](https://github.com/parallelworks/foundation/commit/ab8728de078f3e844fc305b939a6fa92814758e6))
+
 ## [0.166.0](https://github.com/parallelworks/foundation/compare/ui-v0.165.2...ui-v0.166.0) (2026-12-13)
 
 
