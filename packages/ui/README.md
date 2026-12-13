@@ -925,7 +925,10 @@ glyph per meaning across the apps.
 Logos of other companies' products, such as `GitHubIcon` or `UbuntuIcon`, are
 in `@parallelworks/ui/brand-icons`. They take the same props, are filled in the
 text's color, and are only for naming the product. They come from Simple Icons
-(CC0) and Bootstrap Icons (MIT), and the file carries their notices.
+(CC0) and Bootstrap Icons (MIT), and `src/brand-icons/brand.tsx`, which every
+logo imports, carries their notices. Each logo is its own module, so a page
+downloads only the logos it shows: a new one goes in
+`src/brand-icons/<Name>Icon.ts` and is re-exported from `src/brandIcons.tsx`.
 
 The `UI/Icons` story shows every icon and logo by name.
 
