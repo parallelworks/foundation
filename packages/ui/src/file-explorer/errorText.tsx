@@ -110,7 +110,7 @@ export function cloudErrorKind(error: unknown): CloudErrorKind | undefined {
   }
   // By name, as Azure's is, so one from another copy of this package is named too.
   if (field(error, 'name') === 'StorageResponseError') {
-    return byStatus(field(error, 'status'))
+    return byName(field(error, 'code')) ?? byStatus(field(error, 'status'))
   }
   if (field(error, 'isAxiosError') === true) {
     const response = field(error, 'response')
