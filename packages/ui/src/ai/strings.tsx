@@ -328,6 +328,8 @@ export interface ChatStrings {
     diffTruncated: string
     /** Under a long tool result, how many of its lines are folded away. */
     moreLines: (count: number) => string
+    /** Above a command's output, shown as plain lines, when the viewer for it fails to download. */
+    outputViewerFailed: string
     allowOnce: string
     allowDirectory: string
     deny: string
@@ -733,6 +735,7 @@ export const defaultChatStrings: ChatStrings = {
     noOutput: '(no output)',
     diffTruncated: 'Diff truncated',
     moreLines: (count) => `+${countOf(count, 'more line', 'more lines')}`,
+    outputViewerFailed: "Couldn't load the output viewer.",
     allowOnce: 'Yes, allow this command',
     allowDirectory: 'Yes, and allow this directory for the session',
     deny: 'No, deny this command',

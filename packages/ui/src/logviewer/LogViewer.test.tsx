@@ -210,6 +210,17 @@ describe('LogViewer time range', () => {
 })
 
 describe('LogViewer windowing', () => {
+  it('draws its lines in its first render, before any effect runs', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const html = renderToStaticMarkup(
+      <LogViewer log={'\u001b[31mfirst\u001b[0m\nsecond\n'} width="100%" inline />,
+    )
+    expect(html).toContain('data-line-number="1"')
+    expect(html).toContain('data-line-number="2"')
+    expect(html).not.toContain('data-line-number="3"')
+    expect(html).toContain('first')
+  })
+
   it('renders only the lines near the view of a long log', () => {
     const restore = mockListLayout(400)
     const log = Array.from({ length: 5000 }, (_, i) => `line ${i + 1}`).join('\n')

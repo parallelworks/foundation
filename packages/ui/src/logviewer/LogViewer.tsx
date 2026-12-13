@@ -112,6 +112,26 @@ function TimeRangeFields({
 // A line's height before it is measured; a wrapped or annotated line is taller.
 const LINE_HEIGHT = 20
 
+/** A log's lines, without the empty one after its last newline. */
+function logLines(log: string): string[] {
+  if (!log) {
+    return []
+  }
+  const lines = log.split('\n')
+  return lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines
+}
+
+function parseLines(lines: string[], cache: { [line: string]: LogSegment[] }) {
+  return lines.map((line, index) => {
+    let segments = cache[line]
+    if (segments === undefined) {
+      segments = parseAnsiSegments(line)
+      cache[line] = segments
+    }
+    return { index, segments }
+  })
+}
+
 function LogSegments({ segments }: { segments: LogSegment[] }) {
   return segments.map((segment, i) =>
     segment.highlighted ? (
@@ -433,11 +453,14 @@ export function LogViewer({
     followRef.current = value
     _setFollow(value)
   }, [])
-  const [fullParsedLog, setFullParsedLog] = useState<{ index: number; segments: LogSegment[] }[]>(
-    [],
+  const ansiCache = useRef<{ [line: string]: LogSegment[] }>({})
+  // Drawn with its lines from the first render, so a viewer that takes the place of its log's
+  // plain text doesn't show empty for a frame.
+  const [fullParsedLog, setFullParsedLog] = useState(() =>
+    parseLines(logLines(log), ansiCache.current),
   )
   const [processedLines, setProcessedLines] = useState<ProcessedLogLine[]>([])
-  const [rawLines, setRawLines] = useState<string[]>([])
+  const [rawLines, setRawLines] = useState(() => logLines(log))
   const [showDebug, setShowDebug] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Set<number>>(new Set())
   const [filter, setFilter] = useState('')
@@ -463,7 +486,6 @@ export function LogViewer({
 
   const logContainerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const ansiCache = useRef<{ [line: string]: LogSegment[] }>({})
   const prevLogLengthRef = useRef<number>(0)
   // Set by the native wheel handler when the user scrolls up (deltaY < 0).
   // The scroll handler reads and resets this flag to decide whether to
@@ -679,20 +701,14 @@ export function LogViewer({
       return
     }
 
-    const lines = log.split('\n')
-    const cleanedLines = lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines
+    const cleanedLines = logLines(log)
 
     // Check if this is just new lines appended (not a full refresh)
     const isAppending = cleanedLines.length > prevLogLengthRef.current
     prevLogLengthRef.current = cleanedLines.length
 
     setRawLines(cleanedLines)
-    const processed = cleanedLines.map((line, index) => {
-      if (ansiCache.current[line] === undefined) {
-        ansiCache.current[line] = parseAnsiSegments(line)
-      }
-      return { index, segments: ansiCache.current[line] }
-    })
+    const processed = parseLines(cleanedLines, ansiCache.current)
     setFullParsedLog(processed)
 
     if (enableWorkflowCommands && engine) {

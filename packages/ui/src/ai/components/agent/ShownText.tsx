@@ -118,6 +118,10 @@ function tinted(
   return out
 }
 
+// Text that runs is drawn in the order it runs: a right-to-left letter alone can otherwise move the
+// arguments around it, with no hidden character to mark.
+export const runOrder = '[unicode-bidi:bidi-override]'
+
 /** Model-controlled text in the order it runs, with each hidden character marked where it is and
  *  named for anyone who points at it or hears it. `runOrder` is for text drawn with its bidi
  *  overridden, so its right-to-left words still read as written. `marked` also tints the marks text
