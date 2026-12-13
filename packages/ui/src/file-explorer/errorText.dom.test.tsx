@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { describe, expect, it } from 'vitest'
 import { cloudErrorKind, ShownError, useErrorText } from './errorText'
 import { FileExplorerProvider } from './FileExplorerContext'
+import { StorageResponseError } from './lib/errors'
 
 const withHost =
   (errorMessage?: (error: unknown) => string | undefined) =>
@@ -35,6 +36,13 @@ describe('cloudErrorKind', () => {
     expect(cloudErrorKind({ isAxiosError: true, response: { status: 401 } })).toBe('credentials')
     expect(cloudErrorKind({ isAxiosError: true })).toBe('network')
     expect(cloudErrorKind(new TypeError('Failed to fetch'))).toBe('network')
+  })
+
+  it("names a host's StorageResponseError by its status", () => {
+    expect(cloudErrorKind(new StorageResponseError(403, 'Forbidden'))).toBe('accessDenied')
+    expect(cloudErrorKind(new StorageResponseError(404))).toBe('notFound')
+    expect(cloudErrorKind(new StorageResponseError(429))).toBe('throttled')
+    expect(cloudErrorKind(new StorageResponseError(500))).toBeUndefined()
   })
 
   it('never reads the message, and leaves an API error to the host', () => {

@@ -9,6 +9,7 @@ import { FailureLine, FailureText } from './errorText'
 import FileExplorer from './FileExplorer'
 import { FileExplorerProvider } from './FileExplorerContext'
 import { CorsPropagatingPreview, NoDataAvailablePreview } from './helpers'
+import { StorageResponseError } from './lib/errors'
 import type { IFileExplorerClient, IFileExplorerProvider } from './lib/fileExplorer'
 import type {
   ExplorerObject,
@@ -309,11 +310,8 @@ const FAILURES = {
       ),
       { name: 'RestError', code: 'AuthenticationFailed', statusCode: 403 },
     ),
-  throttled: () =>
-    Object.assign(new Error('Request failed with status code 429'), {
-      isAxiosError: true,
-      response: { status: 429 },
-    }),
+  // A host that calls the service without its SDK reports the status it answered.
+  throttled: () => new StorageResponseError(429, 'Rate limit exceeded for bucket demo-bucket'),
   network: () => new TypeError('Failed to fetch'),
   other: () => new Error('unexpected EOF while reading the listing response (offset 4096)'),
 } satisfies Record<string, () => unknown>
