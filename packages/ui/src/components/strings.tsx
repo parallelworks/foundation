@@ -38,6 +38,8 @@ export interface UIStrings {
     /** A filter's choice that turns it off, showing everything. */
     all: string
     loading: string
+    /** In place of a panel or a popup whose code fails to download. */
+    panelFailed: string
     loadMore: string
     showMore: string
     showLess: string
@@ -139,6 +141,8 @@ export interface UIStrings {
     limitReached: (max: number) => string
     /** Names the button on a chosen value's chip that takes it out. */
     removeValue: (label: string) => string
+    /** In place of a picker's list, when its code fails to download. */
+    optionsFailed: string
   }
   datePicker: {
     /** The button's text while no date is chosen. */
@@ -640,6 +644,7 @@ const DEFAULT_STRINGS: UIStrings = {
     filter: 'Filter',
     all: 'All',
     loading: 'Loading…',
+    panelFailed: "Couldn't load this panel.",
     loadMore: 'Load more',
     showMore: 'Show more',
     showLess: 'Show less',
@@ -715,6 +720,7 @@ const DEFAULT_STRINGS: UIStrings = {
     suggested: 'Suggested',
     limitReached: (max) => `Up to ${max}`,
     removeValue: (label) => `Remove ${label}`,
+    optionsFailed: "Couldn't load the options.",
   },
   datePicker: {
     pickDate: 'Pick a date',

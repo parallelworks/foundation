@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useCallback, useState } from 'react'
 import { type OpenMenu, useContextMenu } from '../../components/ContextMenu'
 import type { MenuEntry } from '../../components/MenuEntries'
 import { useStrings } from '../../components/Provider'
@@ -9,7 +9,7 @@ import { useChatConfig } from '../core/config'
 import { conversationToMarkdown, downloadText, exportFilename } from '../core/exportConversation'
 import type { ConversationSummary } from '../types'
 import { useRowDialogs, useSessionMenu } from '../ui/sidebar'
-import ShareDialog from './ShareDialog'
+import ShareDialog, { preloadShareDialog } from './ShareDialog'
 
 export type ConversationGroupKey =
   | 'groupToday'
@@ -64,7 +64,18 @@ export function useConversationActions(): {
   const { common } = useStrings()
   const t = strings.sidebar
   const { adapter, deleteConversation, updateConversationTitle } = useChat()
-  const { openMenu, contextMenu } = useContextMenu()
+  const { openMenu: openContextMenu, contextMenu } = useContextMenu()
+  const canShare = !!adapter.sharing
+  // A menu that offers Share starts loading its dialog, which then opens at once.
+  const openMenu = useCallback<OpenMenu>(
+    (at, items, options) => {
+      if (canShare) {
+        preloadShareDialog()
+      }
+      return openContextMenu(at, items, options)
+    },
+    [canShare, openContextMenu],
+  )
   const [sharing, setSharing] = useState<string | null>(null)
   const { requestDelete, requestRename, dialogs } = useRowDialogs<ConversationSummary>({
     strings: {

@@ -121,7 +121,7 @@ describe('ConversationSidebar', () => {
     expect(storage.get('itemsWidth')).toBe('316')
   })
 
-  it('opens in a drawer at full width, with no rail or handle, and closes from it', () => {
+  it('opens in a drawer at full width, with no rail or handle, and closes from it', async () => {
     const onClose = vi.fn()
     render(
       <Sidebar
@@ -131,8 +131,8 @@ describe('ConversationSidebar', () => {
         drawer={{ open: true, onClose, label: 'Items drawer' }}
       />,
     )
+    expect(await screen.findByText('Item a')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Items drawer' })).toBeInTheDocument()
-    expect(screen.getByText('Item a')).toBeInTheDocument()
     expect(screen.queryByText('dot')).not.toBeInTheDocument()
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
     expect(panel().style.width).toBe('100%')

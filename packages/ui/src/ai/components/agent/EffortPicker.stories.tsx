@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
+import { Popover } from '../../../components/Popover'
 import { ChevronDownIcon } from '../../../icons'
 import { EFFORT_LEVELS, type EffortLevel } from '../../agent/effort'
 import { chipClassName } from '../../ui/chip'
-import EffortPicker from './EffortPicker'
+import EffortPicker, { EffortPanel, EffortSliderStandIn } from './EffortPicker'
 
 const meta: Meta = {
   title: 'Chat/Effort picker',
@@ -113,4 +114,36 @@ export const InToolbar: StoryObj<PickerArgs> = {
       <Picker key={args.effort} {...args} />
     </div>
   ),
+}
+
+// The panel as the chip opens it, around what shows in place of the slider before it arrives.
+function SliderStandInPanel({ failed }: { failed: boolean }) {
+  return (
+    <Popover
+      open
+      aria-label="Effort"
+      side="top"
+      className="w-72"
+      trigger={
+        <button type="button" className={chipClassName}>
+          high
+          <ChevronDownIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </button>
+      }
+    >
+      <EffortPanel heading="high">
+        <EffortSliderStandIn onRetry={failed ? () => console.info('[retry]') : undefined} />
+      </EffortPanel>
+    </Popover>
+  )
+}
+
+/** Opened before the slider's code has downloaded, which starts as the pointer or focus reaches the chip. */
+export const SliderLoading: StoryObj = {
+  render: () => <SliderStandInPanel failed={false} />,
+}
+
+/** The slider's code failed to download: the panel says so, with Retry. */
+export const SliderFailed: StoryObj = {
+  render: () => <SliderStandInPanel failed />,
 }

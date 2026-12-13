@@ -29,6 +29,7 @@ vi.mock('../../components/ConfirmModal', () => ({
 vi.mock('./ShareDialog', () => ({
   __esModule: true,
   default: () => null,
+  preloadShareDialog: () => {},
 }))
 
 const conversationsGet = vi.fn()
@@ -274,14 +275,14 @@ describe('ChatSidebar hidden and in a drawer', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })
 
-  it('opens the full list in the drawer even when the column was a rail', () => {
+  it('opens the full list in the drawer even when the column was a rail', async () => {
     chatState.sidebar = 'collapsed'
     chatState.sidebarPresentation = 'drawer'
     chatState.drawerOpen = true
     chatState.conversations = [conversation('1', 'Alpha planning')]
     render(<ChatSidebar />)
+    expect(await screen.findByPlaceholderText('Search conversations')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Conversations' })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Search conversations')).toBeInTheDocument()
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 

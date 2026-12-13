@@ -22,6 +22,8 @@ export interface ChatStrings {
     shareButton: string
     /** Beside the share button in a shared conversation that can use tools. */
     toolResultsShared: string
+    /** In place of the dialog's settings, when its code fails to download. */
+    dialogFailed: string
   }
   blockedGroup: {
     title: (group: string) => string
@@ -298,6 +300,8 @@ export interface ChatStrings {
     /** Under the slider's two ends. */
     faster: string
     smarter: string
+    /** In place of the slider, when its code fails to download. */
+    sliderFailed: string
   }
   agentTranscript: {
     running: string
@@ -490,6 +494,7 @@ export const defaultChatStrings: ChatStrings = {
     ),
     shareButton: 'Share conversation',
     toolResultsShared: "Tool results here are visible to the people it's shared with",
+    dialogFailed: "Couldn't load the sharing settings.",
   },
   blockedGroup: {
     title: (group) => `Billing group \u201c${group}\u201d is over its allocation`,
@@ -712,6 +717,7 @@ export const defaultChatStrings: ChatStrings = {
     max: 'max',
     faster: 'Faster',
     smarter: 'Smarter',
+    sliderFailed: "Couldn't load the slider.",
   },
   agentTranscript: {
     running: 'Running…',

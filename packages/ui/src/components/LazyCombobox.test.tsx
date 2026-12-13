@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { mockListLayout } from '../test/layout'
+
+const combobox = vi.hoisted(() => ({
+  loads: 0,
+  // Each download waits on this, so a test can hold it or fail it.
+  arrives: () => Promise.resolve(),
+}))
+
+const models = [
+  { label: 'Small', value: 'small' },
+  { label: 'Large', value: 'large' },
+]
+
+// The picker keeps the combobox once it has loaded, so each test starts from fresh copies of
+// both. vi.resetModules() keeps a mock's result, so the combobox's mock is registered again.
+async function renderPicker(props: { onOpenChange?: (open: boolean) => void } = {}) {
+  vi.resetModules()
+  vi.doMock('./Combobox', async (importOriginal) => {
+    combobox.loads++
+    await combobox.arrives()
+    return importOriginal()
+  })
+  const { LazyCombobox } = await import('./LazyCombobox')
+  render(
+    <>
+      <LazyCombobox
+        aria-label="Model"
+        placeholder="Search models"
+        items={models}
+        value="small"
+        trigger={<button type="button">Pick</button>}
+        {...props}
+      />
+      <button type="button">Elsewhere</button>
+    </>,
+  )
+  return screen.getByRole('combobox', { name: 'Model Small' })
+}
+
+beforeAll(() => {
+  mockListLayout()
+})
+
+beforeEach(() => {
+  combobox.loads = 0
+  combobox.arrives = () => Promise.resolve()
+})
+
+describe('LazyCombobox', () => {
+  it('draws its button, named for its label and value, before the combobox downloads', async () => {
+    combobox.arrives = () => new Promise(() => {})
+    const trigger = await renderPicker()
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(trigger).toHaveTextContent('Pick')
+    expect(combobox.loads).toBe(0)
+  })
+
+  it('downloads the combobox as the pointer reaches the button', async () => {
+    const trigger = await renderPicker()
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+    await waitFor(() => expect(combobox.loads).toBe(1))
+  })
+
+  it.each([
+    ['a press', (trigger: HTMLElement) => fireEvent.click(trigger)],
+    ['ArrowDown', (trigger: HTMLElement) => fireEvent.keyDown(trigger, { key: 'ArrowDown' })],
+  ])(
+    'opens on %s with focus in its search, and Escape returns focus to the button',
+    async (_, open) => {
+      const onOpenChange = vi.fn()
+      const trigger = await renderPicker({ onOpenChange })
+      trigger.focus()
+      open(trigger)
+      const search = await screen.findByRole('combobox', { name: 'Model' })
+      await waitFor(() => expect(search).toHaveFocus())
+      expect(within(screen.getByRole('listbox')).getAllByRole('option')).toHaveLength(2)
+      expect(onOpenChange).toHaveBeenCalledWith(true)
+
+      fireEvent.keyDown(search, { key: 'Escape' })
+      const button = screen.getByRole('combobox', { name: 'Model Small' })
+      await waitFor(() => expect(button).toHaveFocus())
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    },
+  )
+
+  it('says it is busy while the list downloads, then opens it', async () => {
+    let arrive = () => {}
+    combobox.arrives = () =>
+      new Promise((resolve) => {
+        arrive = resolve
+      })
+    const trigger = await renderPicker()
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-busy', 'true')
+    await waitFor(() => expect(combobox.loads).toBe(1))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    await act(async () => arrive())
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+  })
+
+  it('keeps the button when the list fails to download, and opens it on retry', async () => {
+    combobox.arrives = () => Promise.reject(new Error('offline'))
+    const trigger = await renderPicker()
+    fireEvent.click(trigger)
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the options.")
+    expect(trigger).toBeInTheDocument()
+    expect(trigger).not.toHaveAttribute('aria-busy')
+    const failedLoads = combobox.loads
+    combobox.arrives = () => Promise.resolve()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    expect(combobox.loads).toBe(failedLoads + 1)
+  })
+
+  it('becomes the combobox once loaded while nobody is on its button, without moving focus', async () => {
+    const trigger = await renderPicker()
+    trigger.focus()
+    await waitFor(() => expect(combobox.loads).toBe(1))
+    await act(() => Promise.resolve())
+    // Still the same button while it has focus.
+    expect(screen.getByRole('combobox', { name: 'Model Small' })).toBe(trigger)
+    expect(trigger).toHaveFocus()
+    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus())
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Model Small' })).not.toBe(trigger),
+    )
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+  })
+})

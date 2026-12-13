@@ -2,18 +2,22 @@ import {
   Fragment,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  Suspense,
   useEffect,
   useId,
   useRef,
 } from 'react'
 import { useAppFrameNavigationPlacement } from '../../app-frame/placement'
+import { Button } from '../../components/Button'
 import {
   SHARED_COLLAPSED_GROUPS_STORAGE_KEY,
   useCollapsedGroups,
 } from '../../components/collapsedGroups'
-import { Drawer } from '../../components/Drawer'
 import { positionKeys } from '../../components/keys'
-import { usePersistedState } from '../../components/Provider'
+import { Loader } from '../../components/Loader'
+import { Modal } from '../../components/Modal'
+import { LoadBoundary, onDemand } from '../../components/onDemand'
+import { usePersistedState, useStrings } from '../../components/Provider'
 import { LoadingRegion, Skeleton } from '../../components/Skeleton'
 import { useSplitter } from '../../components/splitter'
 import { cx } from '../../cx'
@@ -26,6 +30,10 @@ import {
 } from './sidebar'
 
 export const SIDEBAR_MIN_WIDTH_PX = 200
+
+// A list goes into a drawer only where there is no room beside what it lists, so the drawer loads
+// once it does, and a wide layout never downloads it.
+const drawerModule = onDemand(() => import('../../components/Drawer'))
 
 /** A conversation list's drawer on a layout too narrow to keep it beside the
  *  content: it covers the chat's own positioned container, not the window, and
@@ -323,16 +331,70 @@ export function ConversationSidebar<T>({
       {children}
     </SidebarPanel>
   )
-  return drawer ? (
-    <Drawer
-      {...sidebarDrawerProps}
-      open={drawer.open}
-      onClose={drawer.onClose}
-      aria-label={drawer.label}
+  return drawer ? <ListDrawer {...drawer}>{panel}</ListDrawer> : panel
+}
+
+/** The list's drawer, whose code loads as the list goes into one. Opened before it has, it says
+ *  so in a dialog of its own, or that the download failed, with Retry. */
+function ListDrawer({
+  open,
+  onClose,
+  label,
+  children,
+}: {
+  open: boolean
+  onClose: () => void
+  label: string
+  children: ReactNode
+}) {
+  const { Part: Drawer, attempt, retry } = drawerModule.usePart('Drawer')
+  return (
+    <LoadBoundary
+      key={attempt}
+      failed={open && <DrawerStandIn label={label} onClose={onClose} onRetry={retry} />}
     >
-      {panel}
-    </Drawer>
-  ) : (
-    panel
+      <Suspense fallback={open && <DrawerStandIn label={label} onClose={onClose} />}>
+        <Drawer {...sidebarDrawerProps} open={open} onClose={onClose} aria-label={label}>
+          {children}
+        </Drawer>
+      </Suspense>
+    </LoadBoundary>
+  )
+}
+
+/** In place of a list's drawer opened before its code arrived; with `onRetry`, the download failed. */
+export function DrawerStandIn({
+  label,
+  onClose,
+  onRetry,
+}: {
+  label: string
+  onClose: () => void
+  onRetry?: (() => void) | undefined
+}) {
+  const { common } = useStrings()
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={label}
+      size="sm"
+      closeButton
+      footer={
+        onRetry && (
+          <Button variant="secondary" onClick={onRetry}>
+            {common.retry}
+          </Button>
+        )
+      }
+    >
+      {onRetry ? (
+        <p role="alert" className="text-sm text-(--theme-error-text)">
+          {common.panelFailed}
+        </p>
+      ) : (
+        <Loader size={24} label={common.loading} />
+      )}
+    </Modal>
   )
 }
