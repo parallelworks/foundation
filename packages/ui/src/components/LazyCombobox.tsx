@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -34,6 +35,15 @@ function whenIdle(run: () => void): () => void {
   }
   const handle = setTimeout(run, 200)
   return () => clearTimeout(handle)
+}
+
+/** Points the host's own ref on its trigger at the element too. */
+function setRef(ref: Ref<HTMLElement> | undefined, element: HTMLElement | null) {
+  if (typeof ref === 'function') {
+    ref(element)
+  } else if (ref) {
+    ref.current = element
+  }
 }
 
 export type LazyComboboxProps<Value = string> = ComboboxProps<Value> & {
@@ -63,16 +73,37 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
   const [opening, setOpening] = useState(!controlled && props.defaultOpen === true)
   const [failed, setFailed] = useState(false)
   const wantsOpen = controlled ? props.open === true : opening
-  // The button only changes over while nobody is on it, so the change never drops focus, a
-  // press or a hover; opening it changes it over at once, into the open list.
+  // The button changes over once the list has loaded, but never under the pointer, where a press
+  // could start on one button and end on the other. A focused one hands its focus on, so typing on
+  // the closed button picks as the Combobox's does. Opening it changes it over at once, into the
+  // open list, which takes focus itself.
   const hovered = useRef(false)
   const focused = useRef(false)
-  const swap = useCallback(() => setLoaded(() => combobox.loaded()?.Combobox), [])
+  const refocus = useRef(false)
+  const triggerElement = useRef<HTMLElement | null>(null)
+  const ownRef = (props.trigger.props as TriggerProps).ref
+  const triggerRef = useCallback(
+    (element: HTMLElement | null) => {
+      triggerElement.current = element
+      setRef(ownRef, element)
+    },
+    [ownRef],
+  )
+  const swap = useCallback((keepFocus: boolean) => {
+    refocus.current = keepFocus
+    setLoaded(() => combobox.loaded()?.Combobox)
+  }, [])
   const swapWhenFree = useCallback(() => {
-    if (!hovered.current && !focused.current && combobox.loaded()) {
-      swap()
+    if (!hovered.current && combobox.loaded()) {
+      swap(focused.current)
     }
   }, [swap])
+  useLayoutEffect(() => {
+    if (Loaded && refocus.current) {
+      refocus.current = false
+      triggerElement.current?.focus({ preventScroll: true })
+    }
+  }, [Loaded])
   const warm = useCallback(() => {
     combobox.load().then(swapWhenFree, () => {})
   }, [swapWhenFree])
@@ -91,7 +122,7 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
     }
     let live = true
     combobox.load().then(
-      () => live && swap(),
+      () => live && swap(false),
       () => live && setFailed(true),
     )
     return () => {
@@ -100,7 +131,13 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
   }, [Loaded, wantsOpen, failed, swap])
 
   if (Loaded) {
-    return <Loaded {...props} {...(wantsOpen && !controlled && { defaultOpen: true })} />
+    return (
+      <Loaded
+        {...props}
+        trigger={cloneElement(props.trigger as ReactElement<TriggerProps>, { ref: triggerRef })}
+        {...(wantsOpen && !controlled && { defaultOpen: true })}
+      />
+    )
   }
   return (
     <LazyComboboxStandIn
@@ -176,11 +213,7 @@ export function LazyComboboxStandIn<Value>({
   const ref = useCallback(
     (element: HTMLElement | null) => {
       setAnchor(element)
-      if (typeof ownRef === 'function') {
-        ownRef(element)
-      } else if (ownRef) {
-        ownRef.current = element
-      }
+      setRef(ownRef, element)
     },
     [ownRef],
   )

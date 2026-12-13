@@ -16,7 +16,12 @@ const models = [
 
 // The picker keeps the combobox once it has loaded, so each test starts from fresh copies of
 // both. vi.resetModules() keeps a mock's result, so the combobox's mock is registered again.
-async function renderPicker(props: { onOpenChange?: (open: boolean) => void } = {}) {
+async function renderPicker(
+  props: {
+    onOpenChange?: (open: boolean) => void
+    onValueChange?: (value: string | null) => void
+  } = {},
+) {
   vi.resetModules()
   vi.doMock('./Combobox', async (importOriginal) => {
     combobox.loads++
@@ -117,18 +122,29 @@ describe('LazyCombobox', () => {
     expect(combobox.loads).toBe(failedLoads + 1)
   })
 
-  it('becomes the combobox once loaded while nobody is on its button, without moving focus', async () => {
-    const trigger = await renderPicker()
-    trigger.focus()
-    await waitFor(() => expect(combobox.loads).toBe(1))
-    await act(() => Promise.resolve())
-    // Still the same button while it has focus.
-    expect(screen.getByRole('combobox', { name: 'Model Small' })).toBe(trigger)
-    expect(trigger).toHaveFocus()
-    act(() => screen.getByRole('button', { name: 'Elsewhere' }).focus())
+  it('becomes the combobox once loaded, handing focus to its button, where typing picks', async () => {
+    const onValueChange = vi.fn()
+    const trigger = await renderPicker({ onValueChange })
+    act(() => trigger.focus())
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Model Small' })).not.toBe(trigger),
     )
-    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+    const button = screen.getByRole('combobox', { name: 'Model Small' })
+    await waitFor(() => expect(button).toHaveFocus())
+    fireEvent.keyDown(button, { key: 'l' })
+    await waitFor(() => expect(onValueChange).toHaveBeenCalledWith('large'))
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('waits for the pointer to leave before becoming the combobox, so a press lands on one button', async () => {
+    const trigger = await renderPicker()
+    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+    await waitFor(() => expect(combobox.loads).toBe(1))
+    await act(() => Promise.resolve())
+    expect(screen.getByRole('combobox', { name: 'Model Small' })).toBe(trigger)
+    fireEvent.pointerLeave(trigger, { pointerType: 'mouse' })
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Model Small' })).not.toBe(trigger),
+    )
   })
 })
