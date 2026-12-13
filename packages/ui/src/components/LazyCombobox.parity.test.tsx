@@ -129,6 +129,33 @@ const cases: Case[] = [
     ),
   ],
   [
+    'one of a group of controls under a Field legend',
+    { 'aria-label': 'Primary model', value: 'small' },
+    (control) => (
+      <Field label="Models" group>
+        {control}
+      </Field>
+    ),
+  ],
+  [
+    'one of a group with a description and an error',
+    { 'aria-label': 'Primary model', value: 'small' },
+    (control) => (
+      <Field label="Models" group description="One for each kind of turn." error="Pick one">
+        {control}
+      </Field>
+    ),
+  ],
+  [
+    'one of a disabled group',
+    { 'aria-label': 'Primary model', value: null },
+    (control) => (
+      <Field label="Models" group disabled>
+        {control}
+      </Field>
+    ),
+  ],
+  [
     'named by aria-label inside a Field',
     { 'aria-label': 'Model', value: 'small' },
     (control) => <Field label="Pick a model">{control}</Field>,
@@ -214,6 +241,34 @@ describe('LazyComboboxStandIn', () => {
       real.name,
     )
     expect(standIn.attributes).toEqual(real.attributes)
+  })
+
+  it('gives two pickers in a Field group ids of their own', () => {
+    render(
+      <Field label="Models" group description="One for each kind of turn.">
+        <LazyComboboxStandIn<string>
+          items={items}
+          trigger={trigger}
+          aria-label="Primary model"
+          value="small"
+          waiting={false}
+          failed={false}
+        />
+        <LazyComboboxStandIn<string>
+          items={items}
+          trigger={trigger}
+          aria-label="Fallback model"
+          value="large"
+          waiting={false}
+          failed={false}
+        />
+      </Field>,
+    )
+    const ids = [...document.querySelectorAll('[id]')].map((element) => element.id)
+    expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([])
+    for (const name of [/^Primary model/, /^Fallback model/]) {
+      expect(screen.getByRole('combobox', { name })).toBeInTheDocument()
+    }
   })
 
   it("leaves the Field's label naming its button once the Combobox replaces it, and a press on the label opens it", async () => {

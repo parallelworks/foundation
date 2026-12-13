@@ -80,4 +80,22 @@ describe('ShareButton', () => {
     expect(dialog.loads).toBe(failedLoads + 1)
     logged.mockRestore()
   })
+
+  it('downloads the dialog again as Share opens it after a download that failed', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    dialog.arrives = () => Promise.reject(new Error('offline'))
+    const share = await renderShareButton()
+    fireEvent.click(share)
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      "Couldn't load the sharing settings.",
+    )
+    const failedLoads = dialog.loads
+    dialog.arrives = () => Promise.resolve()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    fireEvent.click(share)
+    expect(await screen.findByText('HPC Admins')).toBeInTheDocument()
+    expect(dialog.loads).toBe(failedLoads + 1)
+    logged.mockRestore()
+  })
 })

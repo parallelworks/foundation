@@ -3,6 +3,7 @@ import { ConfirmModal } from '../../components/ConfirmModal'
 import { Loader } from '../../components/Loader'
 import { LoadBoundary, onDemand } from '../../components/onDemand'
 import { useStrings } from '../../components/Provider'
+import { useRetryOnOpen } from '../../components/useRetryOnOpen'
 import { ShareIcon } from '../../icons'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
@@ -30,10 +31,13 @@ export default function ShareDialog(props: ShareDialogProps) {
 
 // Mounted as it first opens, so a dialog loaded ahead, from a hover, draws at once.
 function LoadedShareDialog({ conversationId, isOpen, onClose }: ShareDialogProps) {
-  const { Part: Dialog, attempt, retry } = shareDialog.usePart('default')
+  const { Part: Dialog, attempt, retry: reload } = shareDialog.usePart('default')
+  // It stays mounted once opened, so a failure is tried again as Share opens it again.
+  const { onError, retry } = useRetryOnOpen(isOpen, reload)
   return (
     <LoadBoundary
       key={attempt}
+      onError={onError}
       failed={<ShareDialogStandIn isOpen={isOpen} onClose={onClose} onRetry={retry} />}
     >
       <Suspense fallback={<ShareDialogStandIn isOpen={isOpen} onClose={onClose} />}>

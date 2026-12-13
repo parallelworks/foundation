@@ -42,6 +42,8 @@ interface ControlContextValue {
   required: boolean
   /** The Field disables its control. */
   disabled: boolean
+  /** A set of controls, each its own, which the Field's legend names rather than a label. */
+  group: boolean
   /** Called by a control the label names by id rather than by `for`; returns its release. */
   claimLabel: () => () => void
   /** Called by a control that isn't a Base UI one but that the label's `for` can name, with its
@@ -84,14 +86,19 @@ export function useFieldDisabled(): boolean {
 /** The surrounding Field's control props, with its id, for a control that isn't a Base UI one
  *  but is an element the label's `for` can name, such as a button drawn in place of a Base UI
  *  one until its code loads. While it is mounted the label's `for` names it, so it is named as
- *  the Base UI control it stands in for would be. Null outside a Field. */
-export function useFieldLabelFor(id: string | undefined): FieldControlProps | null {
+ *  the Base UI control it stands in for would be. In a group, whose controls are each their own,
+ *  it takes no id and leaves the legend alone, but still takes the group's description and
+ *  error. Null outside a Field. */
+export function useFieldLabelFor(
+  id: string | undefined,
+): (Omit<FieldControlProps, 'id'> & { id: string | undefined }) | null {
   const context = use(ControlContext)
-  const controlId = id ?? context?.control.id
-  const claim = context?.claimLabelFor
+  const own = context && !context.group
+  const controlId = id ?? (own ? context.control.id : undefined)
+  const claim = own ? context.claimLabelFor : undefined
   // Before paint, so the label never shows a `for` to nothing.
   useLayoutEffect(() => (claim && controlId ? claim(controlId) : undefined), [claim, controlId])
-  return context && controlId ? { ...context.control, id: controlId } : null
+  return context ? { ...context.control, id: controlId } : null
 }
 
 /** The surrounding Field's control props for a control that isn't a Base UI one, such as a
@@ -332,6 +339,7 @@ export function Field({
     givenId: group ? undefined : ownId,
     required: required && !group,
     disabled,
+    group,
     claimLabel,
     claimLabelFor,
   }

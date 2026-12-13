@@ -20,6 +20,7 @@ import { LoadBoundary, onDemand } from '../../components/onDemand'
 import { usePersistedState, useStrings } from '../../components/Provider'
 import { LoadingRegion, Skeleton } from '../../components/Skeleton'
 import { useSplitter } from '../../components/splitter'
+import { useRetryOnOpen } from '../../components/useRetryOnOpen'
 import { cx } from '../../cx'
 import {
   SIDEBAR_DEFAULT_WIDTH_PX,
@@ -347,10 +348,13 @@ function ListDrawer({
   label: string
   children: ReactNode
 }) {
-  const { Part: Drawer, attempt, retry } = drawerModule.usePart('Drawer')
+  const { Part: Drawer, attempt, retry: reload } = drawerModule.usePart('Drawer')
+  // It downloads while closed, so a failure then is tried again as it opens.
+  const { onError, retry } = useRetryOnOpen(open, reload)
   return (
     <LoadBoundary
       key={attempt}
+      onError={onError}
       failed={open && <DrawerStandIn label={label} onClose={onClose} onRetry={retry} />}
     >
       <Suspense fallback={open && <DrawerStandIn label={label} onClose={onClose} />}>

@@ -77,13 +77,25 @@ export function onDemand<M>(load: () => Promise<M>) {
  *  the host's nearest boundary. Keyed on the attempt, so a retry draws the part again. An error
  *  drawing a part that did arrive is the host's, as it would be without the boundary. */
 export class LoadBoundary extends Component<
-  { failed: ReactNode; children: ReactNode },
+  {
+    failed: ReactNode
+    children: ReactNode
+    /** Told of a failed download, such as to try again when what it is in opens again. */
+    onError?: ((error: unknown) => void) | undefined
+  },
   { error: unknown }
 > {
   override state = { error: undefined as unknown }
 
   static getDerivedStateFromError(error: unknown) {
     return { error: error ?? new Error('A part of the page failed to draw') }
+  }
+
+  override componentDidCatch(error: unknown) {
+    // Only a download's failure shows `failed`; any other error is the host's.
+    if (error instanceof LoadFailure) {
+      this.props.onError?.(error)
+    }
   }
 
   override render() {

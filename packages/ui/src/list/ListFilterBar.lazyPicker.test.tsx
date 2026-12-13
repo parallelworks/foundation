@@ -95,7 +95,9 @@ describe("a filter chip's searchable value, before its list has loaded", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Filter by owner' }))
     await nextFrame()
     await waitFor(() => expect(valueButton()).toHaveAttribute('aria-busy', 'true'))
-    fireEvent.keyDown(valueButton(), { key: 'Escape' })
+    // Focus moves to it, so Escape reaches it rather than the page or a drawer it sits in.
+    await waitFor(() => expect(valueButton()).toHaveFocus())
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
     await waitFor(() =>
       expect(screen.queryByRole('group', { name: /^Owner/ })).not.toBeInTheDocument(),
     )

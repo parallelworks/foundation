@@ -21,7 +21,7 @@ async function renderList(drawerProps?: { open: boolean }) {
   })
   const { ConversationSidebar } = await import('./ConversationSidebar')
   const onClose = vi.fn()
-  render(
+  const draw = (props: { open: boolean } | undefined) => (
     <ConversationSidebar
       label="Items"
       collapsed={false}
@@ -30,10 +30,11 @@ async function renderList(drawerProps?: { open: boolean }) {
       groups={groups}
       getKey={(i) => i.id}
       renderRow={(i) => <li>{i.title}</li>}
-      {...(drawerProps && { drawer: { ...drawerProps, onClose, label: 'Items drawer' } })}
-    />,
+      {...(props && { drawer: { ...props, onClose, label: 'Items drawer' } })}
+    />
   )
-  return onClose
+  const { rerender } = render(draw(drawerProps))
+  return { onClose, setOpen: (open: boolean) => rerender(draw({ open })) }
 }
 
 beforeEach(() => {
@@ -72,7 +73,7 @@ describe('ConversationSidebar drawer', () => {
   it('says so with Retry when the drawer fails to download, and loads it on retry', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     drawer.arrives = () => Promise.reject(new Error('offline'))
-    const onClose = await renderList({ open: true })
+    const { onClose } = await renderList({ open: true })
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load this panel.")
     const failedLoads = drawer.loads
     drawer.arrives = () => Promise.resolve()
@@ -80,6 +81,21 @@ describe('ConversationSidebar drawer', () => {
     expect(await screen.findByText('Item a')).toBeInTheDocument()
     expect(drawer.loads).toBe(failedLoads + 1)
     expect(onClose).not.toHaveBeenCalled()
+    logged.mockRestore()
+  })
+
+  it('downloads the drawer again as it opens, after a download that failed while it was closed', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    drawer.arrives = () => Promise.reject(new Error('offline'))
+    const { setOpen } = await renderList({ open: false })
+    // The failure, which nobody saw: the drawer was closed. React logs what a boundary caught.
+    await waitFor(() => expect(logged).toHaveBeenCalled())
+    expect(drawer.loads).toBe(1)
+    drawer.arrives = () => Promise.resolve()
+    setOpen(true)
+    expect(await screen.findByText('Item a')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(drawer.loads).toBe(2)
     logged.mockRestore()
   })
 })

@@ -296,14 +296,17 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     setInputValue(to)
   }
   const [highlighted, setHighlighted] = useState<Entry<Value> | undefined>(undefined)
-  // Open from the start, the list opens a moment after its rows mount, as any other opening
-  // does, so it lands on the chosen row; Base UI's own first-render open would land on the first.
+  // Open from the start, by `defaultOpen` or a host that holds it open, the list opens a moment
+  // after its rows mount, as any other opening does, so it lands on the chosen row; Base UI's own
+  // first-render open would land on the first.
   const [startsOpen] = useState(open === undefined && defaultOpen === true)
   const [ownOpen, setOwnOpen] = useState(false)
+  const [heldClosed, setHeldClosed] = useState(open === true)
   useEffect(() => {
     if (startsOpen) {
       setOwnOpen(true)
     }
+    setHeldClosed(false)
   }, [startsOpen])
 
   // Values the list doesn't have still show, under itemToStringLabel.
@@ -673,7 +676,7 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     // button's picker is opened to choose, so it opens on a row and Enter takes it at once.
     // Base UI types `'always'` on its Autocomplete alone, though its Combobox takes it too.
     autoHighlight: (trigger ? 'always' : Boolean(creatable || onCreate)) as boolean,
-    ...(open !== undefined ? { open } : startsOpen ? { open: ownOpen } : {}),
+    ...(open !== undefined ? { open: open && !heldClosed } : startsOpen ? { open: ownOpen } : {}),
     onOpenChange: (next: boolean) => {
       setOwnOpen(next)
       // A picker opens to a fresh search; a field of chips keeps what is half typed.

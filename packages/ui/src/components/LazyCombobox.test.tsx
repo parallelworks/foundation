@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { mockListLayout } from '../test/layout'
 
 const combobox = vi.hoisted(() => ({
@@ -65,9 +65,20 @@ describe('LazyCombobox', () => {
   })
 
   it('downloads the combobox as the pointer reaches the button', async () => {
-    const trigger = await renderPicker()
-    fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
-    await waitFor(() => expect(combobox.loads).toBe(1))
+    // jsdom has no idle callback, and the stand-in for it would load the combobox too.
+    vi.stubGlobal('requestIdleCallback', () => 0)
+    vi.stubGlobal('cancelIdleCallback', () => {})
+    try {
+      const trigger = await renderPicker()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(combobox.loads).toBe(0)
+      fireEvent.pointerEnter(trigger, { pointerType: 'mouse' })
+      await waitFor(() => expect(combobox.loads).toBe(1))
+    } finally {
+      // Unmounted first, since unmounting cancels the idle callback.
+      cleanup()
+      vi.unstubAllGlobals()
+    }
   })
 
   it.each([
@@ -199,5 +210,43 @@ describe('LazyCombobox', () => {
         'data-highlighted',
       ),
     )
+  })
+
+  it("runs a host trigger ref's cleanup once as the Combobox replaces its button, never passing null", async () => {
+    const { comboboxDownload } = await import('../test/lazyCombobox')
+    const { LazyCombobox, LazyComboboxLoader } = await import('./LazyCombobox')
+    const download = comboboxDownload('held')
+    // As a host's ref that observes its element and stops in its cleanup.
+    const seen: (HTMLElement | null)[] = []
+    let cleanups = 0
+    const hostRef = (element: HTMLElement | null) => {
+      seen.push(element)
+      return () => {
+        cleanups++
+      }
+    }
+    render(
+      <LazyComboboxLoader value={download.loader}>
+        <LazyCombobox
+          aria-label="Model"
+          items={models}
+          value="small"
+          trigger={
+            <button type="button" ref={hostRef}>
+              Pick
+            </button>
+          }
+        />
+      </LazyComboboxLoader>,
+    )
+    const standIn = screen.getByRole('combobox', { name: 'Model Small' })
+    expect(seen).toEqual([standIn])
+
+    await act(async () => download.arrive())
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Model Small' })).not.toBe(standIn),
+    )
+    expect(seen).toEqual([standIn, screen.getByRole('combobox', { name: 'Model Small' })])
+    expect(cleanups).toBe(1)
   })
 })

@@ -17,6 +17,7 @@ import {
   useState,
 } from 'react'
 import { cx } from '../cx'
+import { assignRef } from './assignRef'
 import { Button } from './Button'
 import type { ComboboxProps } from './Combobox'
 import { comboboxLeaves } from './comboboxItems'
@@ -41,15 +42,6 @@ function whenIdle(run: () => void): () => void {
   }
   const handle = setTimeout(run, 200)
   return () => clearTimeout(handle)
-}
-
-/** Points the host's own ref on its trigger at the element too. */
-function setRef(ref: Ref<HTMLElement> | undefined, element: HTMLElement | null) {
-  if (typeof ref === 'function') {
-    ref(element)
-  } else if (ref) {
-    ref.current = element
-  }
 }
 
 export type LazyComboboxProps<Value = string> = ComboboxProps<Value> & {
@@ -89,10 +81,19 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
   const refocus = useRef(false)
   const triggerElement = useRef<HTMLElement | null>(null)
   const ownRef = (props.trigger.props as TriggerProps).ref
+  // Each returns its cleanup, so a host's ref that returns one has it run on the swap, rather than
+  // being called with null.
   const triggerRef = useCallback(
     (element: HTMLElement | null) => {
+      if (!element) {
+        return
+      }
       triggerElement.current = element
-      setRef(ownRef, element)
+      const unset = assignRef(ownRef, element)
+      return () => {
+        triggerElement.current = null
+        unset()
+      }
     },
     [ownRef],
   )
@@ -108,15 +109,6 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
       swap(focused.current)
     }
   }, [combobox, swap])
-  // A list that opens as it mounts lands on its first row rather than the chosen one, so one
-  // that arrives while its host holds it open mounts closed and opens a moment later, as when
-  // the host opens it. One left to itself does so through `defaultOpen`.
-  const [arrivedOpen, setArrivedOpen] = useState(false)
-  useEffect(() => {
-    if (Loaded && arrivedOpen) {
-      setArrivedOpen(false)
-    }
-  }, [Loaded, arrivedOpen])
   useLayoutEffect(() => {
     if (Loaded && refocus.current) {
       refocus.current = false
@@ -141,18 +133,13 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
     }
     let live = true
     combobox.load().then(
-      () => {
-        if (live) {
-          setArrivedOpen(controlled)
-          swap(false)
-        }
-      },
+      () => live && swap(false),
       () => live && setFailed(true),
     )
     return () => {
       live = false
     }
-  }, [combobox, Loaded, wantsOpen, failed, controlled, swap])
+  }, [combobox, Loaded, wantsOpen, failed, swap])
 
   if (Loaded) {
     return (
@@ -160,7 +147,6 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
         {...props}
         trigger={cloneElement(props.trigger as ReactElement<TriggerProps>, { ref: triggerRef })}
         {...(wantsOpen && !controlled && { defaultOpen: true })}
-        {...(arrivedOpen && { open: false })}
       />
     )
   }
@@ -242,11 +228,25 @@ export function LazyComboboxStandIn<Value>({
   const ownRef = own.ref
   const ref = useCallback(
     (element: HTMLElement | null) => {
+      if (!element) {
+        return
+      }
       setAnchor(element)
-      setRef(ownRef, element)
+      const unset = assignRef(ownRef, element)
+      return () => {
+        setAnchor(null)
+        unset()
+      }
     },
     [ownRef],
   )
+  // Held open by its host, as a filter chip just added is, it takes focus while its list loads,
+  // so Escape and typing reach it rather than the page, as they would the open list's search.
+  useEffect(() => {
+    if (waiting && anchor && anchor.ownerDocument.activeElement !== anchor) {
+      anchor.focus({ preventScroll: true })
+    }
+  }, [waiting, anchor])
   const labelId = `${uid}-label`
   const valueId = `${uid}-value`
   const ariaLabel = props['aria-label']
