@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Profiler } from 'react'
 import { mockListLayout } from '../test/layout'
 import { LogViewer } from './index'
 
@@ -219,6 +220,25 @@ describe('LogViewer windowing', () => {
     expect(html).toContain('data-line-number="2"')
     expect(html).not.toContain('data-line-number="3"')
     expect(html).toContain('first')
+  })
+
+  it('builds its lines once, in the render that mounts it', () => {
+    const onRender = vi.fn()
+    render(
+      <Profiler id="log" onRender={onRender}>
+        <LogViewer log={'one\ntwo\nthree'} width="100%" inline />
+      </Profiler>,
+    )
+    expect(onRender).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('three')).toBeInTheDocument()
+  })
+
+  it('draws lines named like an object’s own properties', () => {
+    const lines = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']
+    renderLog(lines.join('\n'))
+    for (const line of lines) {
+      expect(screen.getByText(line)).toBeInTheDocument()
+    }
   })
 
   it('renders only the lines near the view of a long log', () => {

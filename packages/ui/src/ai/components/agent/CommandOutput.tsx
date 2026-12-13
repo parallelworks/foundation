@@ -1,10 +1,31 @@
-import { createContext, type ReactNode, Suspense, useContext, useMemo } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+} from 'react'
 import { buttonClasses } from '../../../components/buttonClasses'
-import { fieldBox } from '../../../components/fieldBox'
 import { LoadBoundary, onDemand } from '../../../components/onDemand'
 import { useStrings } from '../../../components/Provider'
+import { SearchInput } from '../../../components/SearchInput'
 import { cx } from '../../../cx'
-import { CopyIcon, DownloadIcon, SearchIcon } from '../../../icons'
+import { CopyIcon, DownloadIcon } from '../../../icons'
+import {
+  contentClasses,
+  inlineToolbarClasses,
+  LINE_HEIGHT,
+  lineRowClasses,
+  lineStyle,
+  lineTextClasses,
+  rowsClasses,
+  searchFieldClasses,
+  toolbarClasses,
+  toolbarRowClasses,
+  toolbarToolsClasses,
+} from '../../../logviewer/layout'
 import { stripTerminalEscapes } from '../../agent/toolfmt'
 import { useChatConfig } from '../../core/config'
 
@@ -21,32 +42,30 @@ export type LogViewerModule = typeof import('../../../logviewer/LogViewer')
 const ViewerLoader = createContext(logViewer)
 export const CommandOutputLoader = ViewerLoader.Provider
 
-const barClasses =
-  'flex select-none items-center gap-x-2 p-2 bg-[var(--theme-panel-bg)] border-b border-[var(--theme-border)]'
+const barClasses = cx(toolbarClasses, inlineToolbarClasses)
+const ignore = () => {}
 
-/** The viewer's tools as they will sit, dimmed, so the output below doesn't move when they arrive. */
+/** The viewer's tools as they will sit, dimmed, so the output below doesn't move when they arrive.
+ *  Its search box is a field, as the viewer's is, so find doesn't match its placeholder. */
 function LoadingBar() {
   const { common, logviewer: t } = useStrings()
   const button = buttonClasses({ variant: 'secondary', size: 'sm' })
   return (
     <div inert className={cx(barClasses, 'opacity-50')} data-testid="output-loading">
-      <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-        <div className="flex flex-auto flex-wrap gap-2">
+      <div className={toolbarRowClasses}>
+        <div className={toolbarToolsClasses}>
           <span className={button}>
             <CopyIcon />
             {t.copyAll}
           </span>
         </div>
-        {/* A field's placeholder, as the viewer's is, so find doesn't match it. */}
-        <span className="relative flex min-w-40 flex-1 items-center sm:w-48 sm:flex-none">
-          <SearchIcon className="pointer-events-none absolute left-2.5 size-3.5 text-(--theme-muted-text-color)" />
-          <input
-            readOnly
-            aria-label={t.filterLogs}
-            placeholder={t.filterLogs}
-            className={cx(fieldBox(), 'pl-8 pr-8')}
-          />
-        </span>
+        <SearchInput
+          label={t.filterLogs}
+          value=""
+          onValueChange={ignore}
+          readOnly
+          className={searchFieldClasses}
+        />
         <span className={button}>
           <DownloadIcon />
           {common.download}
@@ -56,13 +75,21 @@ function LoadingBar() {
   )
 }
 
+/** In place of the viewer's tools when it failed to download. The viewer arriving another way,
+ *  such as another output's Retry, draws it here too. */
 function FailedBar({ onRetry }: { onRetry: () => void }) {
   const { common } = useStrings()
   const t = useChatConfig().strings.agentTranscript
+  const loader = useContext(ViewerLoader)
+  const arrived = useSyncExternalStore(loader.subscribe, loader.loaded, loader.loaded)
+  useEffect(() => {
+    if (arrived) {
+      onRetry()
+    }
+  }, [arrived, onRetry])
   return (
     <div className={barClasses}>
-      {/* As tall as the viewer's search field, so the lines stay put when Retry loads it. */}
-      <div className="flex min-h-8 w-full items-center justify-between gap-x-2">
+      <div className={cx(toolbarRowClasses, 'justify-between')}>
         <span role="alert" className="text-[11px] text-(--theme-error-text)">
           {t.outputViewerFailed}
         </span>
@@ -83,16 +110,12 @@ function FailedBar({ onRetry }: { onRetry: () => void }) {
 function PlainLines({ log }: { log: string }) {
   const lines = useMemo(() => stripTerminalEscapes(log).split('\n'), [log])
   return (
-    <div className="w-full overflow-x-auto">
-      <div className="min-w-max">
+    <div className={contentClasses}>
+      <div className={rowsClasses}>
         {lines.map((line, i) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
-            key={i}
-            className="flex items-start text-sm font-mono text-(--theme-app)"
-            style={{ minHeight: '20px', lineHeight: '20px' }}
-          >
-            <pre className="grow text-left whitespace-pre m-0 py-0.5 pr-2 flex items-center">
+          // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+          <div key={i} className={lineRowClasses} style={lineStyle(LINE_HEIGHT)}>
+            <pre className={lineTextClasses}>
               <span>{line}</span>
             </pre>
           </div>
