@@ -90,8 +90,8 @@ function byStatus(value: unknown): CloudErrorKind | undefined {
 /**
  * Why a storage service refused, from its SDK error's code or HTTP status, never from its
  * message: S3's `name` and `$metadata.httpStatusCode`, Azure's `RestError` `code` and
- * `statusCode`, an axios error's `response.status`, and a fetch that never got a response.
- * Undefined for anything else, such as an API error, which the host words.
+ * `statusCode`, a `StorageResponseError`'s or an axios error's status, and a fetch that never got
+ * a response. Undefined for anything else, such as an API error, which the host words.
  */
 export function cloudErrorKind(error: unknown): CloudErrorKind | undefined {
   if (error instanceof TypeError) {
@@ -107,6 +107,10 @@ export function cloudErrorKind(error: unknown): CloudErrorKind | undefined {
   }
   if (field(error, 'name') === 'RestError') {
     return byName(field(error, 'code')) ?? byStatus(field(error, 'statusCode'))
+  }
+  // By name, as Azure's is, so one from another copy of this package is named too.
+  if (field(error, 'name') === 'StorageResponseError') {
+    return byName(field(error, 'code')) ?? byStatus(field(error, 'status'))
   }
   if (field(error, 'isAxiosError') === true) {
     const response = field(error, 'response')

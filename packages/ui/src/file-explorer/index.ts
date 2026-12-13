@@ -5,7 +5,7 @@ export {
 } from './FileExplorerContext'
 export { NoDataAvailablePreview, SkeletonPreview } from './helpers'
 export { chunk, mapWithConcurrency, paginate } from './lib/batch'
-export { CorsError } from './lib/errors'
+export { CorsError, StorageResponseError } from './lib/errors'
 export type {
   FileExplorerDeleteFilesResult,
   FileExplorerGetFileResult,
