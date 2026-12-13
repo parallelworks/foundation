@@ -2,10 +2,16 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement, ReactNode } from 'react'
+import { ListPage } from '../list/ListPage'
+import { useListView } from '../list/listView'
 import { mockListLayout } from '../test/layout'
+import { comboboxDownload } from '../test/lazyCombobox'
+import { memoryStorage } from '../test/storage'
+import { Breadcrumbs } from './Breadcrumbs'
 import { Combobox, type ComboboxProps } from './Combobox'
+import { CreateModalSelect } from './CreateModal'
 import { Field } from './Field'
-import { LazyCombobox, LazyComboboxStandIn } from './LazyCombobox'
+import { LazyCombobox, LazyComboboxLoader, LazyComboboxStandIn } from './LazyCombobox'
 
 const items = [
   { label: 'Small', value: 'small' },
@@ -25,11 +31,11 @@ const ID_REFS = new Set([
   'aria-activedescendant',
 ])
 
-/** The trigger's role, focus, state, ARIA and data attributes, as data a diff can show. */
+/** The trigger's role, focus, state, look, ARIA and data attributes, as data a diff can show. */
 function attributesOf(element: HTMLElement) {
   const shown: Record<string, string> = {}
   for (const { name, value } of element.attributes) {
-    if (!/^(role|tabindex|disabled|aria-.+|data-.+)$/.test(name)) {
+    if (!/^(role|tabindex|disabled|class|aria-.+|data-.+)$/.test(name)) {
       continue
     }
     shown[name] = ID_REFS.has(name)
@@ -182,6 +188,34 @@ describe('LazyComboboxStandIn', () => {
     expect(standIn.attributes).toEqual(real.attributes)
   })
 
+  it("matches the Combobox's closed trigger when it holds several values", () => {
+    const real = renderTrigger(
+      <Combobox<string>
+        items={items}
+        trigger={trigger}
+        aria-label="Sizes"
+        multiple
+        value={['small', 'large']}
+      />,
+      (c) => c,
+    )
+    expect(real.name).toBe('Sizes Small, Large')
+    const standIn = renderTrigger(
+      <LazyComboboxStandIn<string>
+        items={items}
+        trigger={trigger}
+        aria-label="Sizes"
+        multiple
+        value={['small', 'large']}
+        waiting={false}
+        failed={false}
+      />,
+      (c) => c,
+      real.name,
+    )
+    expect(standIn.attributes).toEqual(real.attributes)
+  })
+
   it("leaves the Field's label naming its button once the Combobox replaces it, and a press on the label opens it", async () => {
     render(
       <Field label="Model">
@@ -193,4 +227,108 @@ describe('LazyComboboxStandIn', () => {
     fireEvent.click(screen.getByText('Model'))
     expect(await screen.findByRole('listbox')).toBeInTheDocument()
   })
+})
+
+type Owner = { owner: string }
+
+/** A list whose owner filter, a searchable one as a long list of people's, holds a value. */
+function OwnerFilter() {
+  const view = useListView<Owner>({
+    storageKey: 'parity',
+    columns: [{ key: 'name', label: 'Name', alwaysVisible: true }],
+    filterFields: [
+      {
+        key: 'owner',
+        label: 'Owner',
+        kind: 'people',
+        searchable: true,
+        options: ['alice', 'bob'].map((o) => ({ value: o, label: o })),
+        value: (row) => row.owner,
+      },
+    ],
+    defaultFilters: [{ field: 'owner', op: 'is', values: ['alice', 'bob'] }],
+  })
+  return <ListPage view={view}>{null}</ListPage>
+}
+
+const callSites: [name: string, draw: () => ReactNode, button: string | RegExp][] = [
+  [
+    "a breadcrumb trail's switcher",
+    () => (
+      <Breadcrumbs
+        crumbs={[
+          { label: 'Cycles', href: '/cycles' },
+          {
+            label: 'Cycle 12',
+            switcher: {
+              items: [
+                { label: 'Cycle 12', value: '12' },
+                { label: 'Cycle 11', value: '11' },
+              ],
+              value: '12',
+              onValueChange: () => {},
+              label: 'Switch cycle',
+              placeholder: 'Find a cycle',
+            },
+          },
+        ]}
+        heading
+      />
+    ),
+    'Switch cycle Cycle 12',
+  ],
+  ["a list filter chip's searchable value", () => <OwnerFilter />, /^Value: /],
+  [
+    "a create dialog's property pill",
+    () => (
+      <CreateModalSelect
+        label="Target"
+        value="b"
+        items={[
+          { label: 'Alpha', value: 'a' },
+          { label: 'Beta', value: 'b' },
+        ]}
+        onValueChange={() => {}}
+      />
+    ),
+    /Target/,
+  ],
+]
+
+describe('a LazyCombobox where ui draws one', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'localStorage', { value: memoryStorage(), configurable: true })
+  })
+
+  it.each(callSites)(
+    'looks and reads the same in %s before its list has loaded as after',
+    async (_, draw, button) => {
+      const ready = comboboxDownload('held')
+      ready.arrive()
+      await ready.loader.load()
+      const drawOn = (download: typeof ready) => (
+        <LazyComboboxLoader value={download.loader}>{draw()}</LazyComboboxLoader>
+      )
+      const read = () => {
+        const element = screen.getByRole('combobox', { name: button })
+        let name = ''
+        screen.getByRole('combobox', {
+          name: (accessible) => {
+            name = accessible
+            return element === screen.queryByRole('combobox', { name: accessible })
+          },
+        })
+        return { name, text: element.textContent, attributes: attributesOf(element) }
+      }
+
+      render(drawOn(ready))
+      const loaded = read()
+      cleanup()
+      render(drawOn(comboboxDownload('held')))
+      const before = read()
+      cleanup()
+
+      expect(before).toEqual(loaded)
+    },
+  )
 })

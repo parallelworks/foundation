@@ -11,10 +11,11 @@ import {
 } from 'react'
 import { Button } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
-import { Combobox, type ComboboxGroup, type ComboboxItem } from '../components/Combobox'
+import type { ComboboxGroup, ComboboxItem } from '../components/comboboxItems'
 import { Drawer } from '../components/Drawer'
 import { fieldBox } from '../components/fieldBox'
 import { Input } from '../components/Input'
+import { LazyCombobox } from '../components/LazyCombobox'
 import { Loader } from '../components/Loader'
 import {
   DatePickerBoundary,
@@ -827,9 +828,9 @@ function SearchablePicker({
     trigger,
   }
   return multiple ? (
-    <Combobox<string> {...shared} multiple value={selected} onValueChange={onValuesChange} />
+    <LazyCombobox<string> {...shared} multiple value={selected} onValueChange={onValuesChange} />
   ) : (
-    <Combobox<string>
+    <LazyCombobox<string>
       {...shared}
       value={selected[0] ?? null}
       onValueChange={(value) => {

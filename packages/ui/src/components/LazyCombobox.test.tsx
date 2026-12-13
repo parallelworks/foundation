@@ -147,4 +147,57 @@ describe('LazyCombobox', () => {
       expect(screen.getByRole('combobox', { name: 'Model Small' })).not.toBe(trigger),
     )
   })
+
+  it('closes on Escape while its list downloads, keeping Escape from a dialog it sits in', async () => {
+    const { comboboxDownload } = await import('../test/lazyCombobox')
+    const { LazyCombobox, LazyComboboxLoader } = await import('./LazyCombobox')
+    const onOpenChange = vi.fn()
+    const dialogHeard = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands in for a dialog that closes on Escape
+      <div onKeyDown={(event) => event.key === 'Escape' && dialogHeard()}>
+        <LazyComboboxLoader value={comboboxDownload('held').loader}>
+          <LazyCombobox
+            aria-label="Model"
+            items={models}
+            value="small"
+            onOpenChange={onOpenChange}
+            trigger={<button type="button">Pick</button>}
+          />
+        </LazyComboboxLoader>
+      </div>,
+    )
+    const trigger = screen.getByRole('combobox', { name: 'Model Small' })
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-busy', 'true')
+    fireEvent.keyDown(trigger, { key: 'Escape' })
+    expect(trigger).not.toHaveAttribute('aria-busy')
+    expect(onOpenChange).toHaveBeenLastCalledWith(false)
+    expect(dialogHeard).not.toHaveBeenCalled()
+  })
+
+  it('opens on the chosen row when its list arrives while its host holds it open', async () => {
+    const { comboboxDownload } = await import('../test/lazyCombobox')
+    const { LazyCombobox, LazyComboboxLoader } = await import('./LazyCombobox')
+    const download = comboboxDownload('held')
+    const many = Array.from({ length: 6 }, (_, i) => ({ label: `Size ${i}`, value: `s${i}` }))
+    render(
+      <LazyComboboxLoader value={download.loader}>
+        <LazyCombobox
+          aria-label="Size"
+          items={many}
+          value="s4"
+          open
+          trigger={<button type="button">Pick</button>}
+        />
+      </LazyComboboxLoader>,
+    )
+    await act(async () => download.arrive())
+    const listbox = await screen.findByRole('listbox')
+    await waitFor(() =>
+      expect(within(listbox).getByRole('option', { name: 'Size 4' })).toHaveAttribute(
+        'data-highlighted',
+      ),
+    )
+  })
 })

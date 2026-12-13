@@ -1,12 +1,14 @@
 import { dequal } from 'dequal'
 import {
   cloneElement,
+  createContext,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactElement,
   type Ref,
+  use,
   useCallback,
   useEffect,
   useId,
@@ -25,7 +27,11 @@ import { useStrings } from './Provider'
 import { Tooltip } from './Tooltip'
 
 // Base UI's combobox outweighs a page that only shows the button, so it loads apart from it.
-const combobox = onDemand(() => import('./Combobox'))
+const comboboxModule = onDemand(() => import('./Combobox'))
+
+/** Where a LazyCombobox below loads the Combobox from, for a story or a test that holds the
+ *  download or fails it inside a component that draws one. */
+export const LazyComboboxLoader = createContext(comboboxModule)
 
 /** Runs `run` once the page is idle, or soon where the browser can't tell; returns its cancel. */
 function whenIdle(run: () => void): () => void {
@@ -68,6 +74,7 @@ interface TriggerProps {
  *  once the page is idle, as the pointer or focus reaches the button, or as it opens. From then
  *  on it is a Combobox, taking the same props. */
 export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
+  const combobox = use(LazyComboboxLoader)
   const [Loaded, setLoaded] = useState(() => combobox.loaded()?.Combobox)
   const controlled = props.open !== undefined
   const [opening, setOpening] = useState(!controlled && props.defaultOpen === true)
@@ -89,15 +96,27 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
     },
     [ownRef],
   )
-  const swap = useCallback((keepFocus: boolean) => {
-    refocus.current = keepFocus
-    setLoaded(() => combobox.loaded()?.Combobox)
-  }, [])
+  const swap = useCallback(
+    (keepFocus: boolean) => {
+      refocus.current = keepFocus
+      setLoaded(() => combobox.loaded()?.Combobox)
+    },
+    [combobox],
+  )
   const swapWhenFree = useCallback(() => {
     if (!hovered.current && combobox.loaded()) {
       swap(focused.current)
     }
-  }, [swap])
+  }, [combobox, swap])
+  // A list that opens as it mounts lands on its first row rather than the chosen one, so one
+  // that arrives while its host holds it open mounts closed and opens a moment later, as when
+  // the host opens it. One left to itself does so through `defaultOpen`.
+  const [arrivedOpen, setArrivedOpen] = useState(false)
+  useEffect(() => {
+    if (Loaded && arrivedOpen) {
+      setArrivedOpen(false)
+    }
+  }, [Loaded, arrivedOpen])
   useLayoutEffect(() => {
     if (Loaded && refocus.current) {
       refocus.current = false
@@ -106,7 +125,7 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
   }, [Loaded])
   const warm = useCallback(() => {
     combobox.load().then(swapWhenFree, () => {})
-  }, [swapWhenFree])
+  }, [combobox, swapWhenFree])
 
   useEffect(() => {
     if (Loaded) {
@@ -122,13 +141,18 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
     }
     let live = true
     combobox.load().then(
-      () => live && swap(false),
+      () => {
+        if (live) {
+          setArrivedOpen(controlled)
+          swap(false)
+        }
+      },
       () => live && setFailed(true),
     )
     return () => {
       live = false
     }
-  }, [Loaded, wantsOpen, failed, swap])
+  }, [combobox, Loaded, wantsOpen, failed, controlled, swap])
 
   if (Loaded) {
     return (
@@ -136,6 +160,7 @@ export function LazyCombobox<Value = string>(props: LazyComboboxProps<Value>) {
         {...props}
         trigger={cloneElement(props.trigger as ReactElement<TriggerProps>, { ref: triggerRef })}
         {...(wantsOpen && !controlled && { defaultOpen: true })}
+        {...(arrivedOpen && { open: false })}
       />
     )
   }
@@ -261,6 +286,11 @@ export function LazyComboboxStandIn<Value>({
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault()
           onOpen?.()
+        } else if (event.key === 'Escape' && waiting) {
+          // As the open list would, it takes Escape, rather than a dialog it sits in.
+          event.preventDefault()
+          event.stopPropagation()
+          onDismiss?.()
         }
       },
       onPointerEnter: (event: PointerEvent<HTMLElement>) => {

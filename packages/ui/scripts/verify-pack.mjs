@@ -462,6 +462,33 @@ try {
     }
   }
 
+  console.log(
+    "• asserting a page's header, a list's filters and a create dialog load the Combobox only when a picker opens",
+  )
+  // The breadcrumbs' switcher in every page's header, a filter chip's searchable value and a
+  // create dialog's property pills are buttons whose list opens now and then; a host keeps a
+  // closed create dialog on a page too. The Combobox and base-ui's combobox behind it outweigh
+  // all of them, so each loads it through LazyCombobox.
+  const comboboxJs = path.join(dist, 'components/Combobox.js')
+  const lazyComboboxJs = path.join(dist, 'components/LazyCombobox.js')
+  for (const shown of [
+    'components/Breadcrumbs.js',
+    'components/PageHeader.js',
+    'list/ListFilterBar.js',
+    'list/ListPage.js',
+    'components/CreateModal.js',
+  ]) {
+    const { reached } = staticReach(shown)
+    if (reached.has(comboboxJs)) {
+      throw new Error(`dist/${shown} reaches dist/components/Combobox.js by a static import`)
+    }
+    if (!reached.has(lazyComboboxJs)) {
+      throw new Error(
+        `dist/${shown} no longer opens its pickers through components/LazyCombobox.js`,
+      )
+    }
+  }
+
   console.log('• asserting the headless entries reach no DOM-only package or stylesheet')
   // A host with no DOM imports them, and a bundler that keeps everything an entry
   // reaches would hand that host the components and their dependencies with it.
