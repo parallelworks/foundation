@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.166.0](https://github.com/parallelworks/foundation/compare/ui-v0.165.2...ui-v0.166.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** the file explorer names a storage service's refusal from a host that calls it without its SDK ([#954](https://github.com/parallelworks/foundation/issues/954)) ([1ec72b4](https://github.com/parallelworks/foundation/commit/1ec72b4eef88496cf5ecb939531ec3eee543c535))
+
+
+### Performance Improvements
+
+* **ui:** a page that shows a brand logo downloads only the logos it shows, not all 25 ([#951](https://github.com/parallelworks/foundation/issues/951)) ([6c90376](https://github.com/parallelworks/foundation/commit/6c90376a6449d89aeacb25fe39ac181d73f00c6f))
+
 ## [0.165.2](https://github.com/parallelworks/foundation/compare/ui-v0.165.1...ui-v0.165.2) (2026-12-12)
 
 
