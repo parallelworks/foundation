@@ -2243,6 +2243,6 @@ describe('AgentMessageParts drawn again', () => {
 
     drawn(createRowMemory())
 
-    expect(screen.queryByTestId('logviewer')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false')
   })
 })

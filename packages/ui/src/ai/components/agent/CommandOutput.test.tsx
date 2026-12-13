@@ -87,6 +87,40 @@ beforeEach(() => {
   logViewer.arrives = () => Promise.resolve()
 })
 
+/** Focuses a button and presses Enter on it, as a keyboard user does. */
+function press(button: HTMLElement) {
+  act(() => button.focus())
+  activate(button)
+}
+
+/** Enter on a focused button: a browser sends the key, then a click with no pointer. */
+function activate(button: HTMLElement) {
+  fireEvent.keyDown(button, { key: 'Enter' })
+  fireEvent.click(button, { detail: 0 })
+}
+
+/** A command opened with its download failing, whose Retry downloads the viewer when `arrive` lets
+ *  it. */
+async function failedThenHeld() {
+  logViewer.arrives = () => Promise.reject(new Error('offline'))
+  const { toggle } = await renderCommand()
+  fireEvent.click(toggle)
+  const output = screen.getByTestId('command-output')
+  const retry = await within(output).findByRole('button', { name: 'Retry' })
+  const started = logViewer.started
+  let release = () => {}
+  logViewer.arrives = () =>
+    new Promise((resolve) => {
+      release = resolve
+    })
+  const arrive = async () => {
+    await waitFor(() => expect(logViewer.started).toBe(started + 1))
+    release()
+    await within(output).findByTestId('logviewer')
+  }
+  return { toggle, output, retry, arrive }
+}
+
 describe('a command’s output', () => {
   it('downloads the log viewer only once a command’s output opens', async () => {
     const { toggle } = await renderCommand()
@@ -97,9 +131,13 @@ describe('a command’s output', () => {
     expect(logViewer.loads).toBe(1)
   })
 
-  it('starts the download as the pointer reaches the command', async () => {
+  it('starts the download as a mouse reaches the command, not as a finger lands on it', async () => {
     const { toggle } = await renderCommand()
-    fireEvent.pointerEnter(screen.getByTestId('tool-call-part'))
+    const row = screen.getByTestId('tool-call-part')
+    fireEvent.pointerEnter(row, { pointerType: 'touch' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(logViewer.started).toBe(0)
+    fireEvent.pointerEnter(row, { pointerType: 'mouse' })
     await waitFor(() => expect(logViewer.loads).toBe(1))
     fireEvent.click(toggle)
     // Loaded before it opened, the viewer draws at once.
@@ -159,6 +197,108 @@ describe('a command’s output', () => {
     await waitFor(() => expect(screen.getAllByTestId('logviewer')).toHaveLength(2))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('logviewer')[1]).toHaveTextContent('file-c')
+    logged.mockRestore()
+  })
+
+  it('keeps focus in the output when Retry is pressed from the keyboard', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    logViewer.arrives = () => Promise.reject(new Error('offline'))
+    const { toggle } = await renderCommand()
+    fireEvent.click(toggle)
+    const output = screen.getByTestId('command-output')
+    // The download fails again: focus goes to the new Retry.
+    press(await within(output).findByRole('button', { name: 'Retry' }))
+    expect(document.activeElement).not.toBe(document.body)
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(output).getByRole('button', { name: 'Retry' })),
+    )
+    // It arrives: focus waits in the output while it loads, then goes to the viewer's first control.
+    let arrive = () => {}
+    const started = logViewer.started
+    logViewer.arrives = () =>
+      new Promise((resolve) => {
+        arrive = resolve
+      })
+    press(within(output).getByRole('button', { name: 'Retry' }))
+    expect(document.activeElement).toBe(output)
+    await waitFor(() => expect(logViewer.started).toBe(started + 1))
+    arrive()
+    await within(output).findByTestId('logviewer')
+    expect(document.activeElement).toBe(within(output).getByRole('button', { name: 'Copy all' }))
+    logged.mockRestore()
+  })
+
+  it('leaves focus where the reader took it while the viewer loaded', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { toggle, output, retry, arrive } = await failedThenHeld()
+    press(retry)
+    expect(document.activeElement).toBe(output)
+    act(() => toggle.focus())
+    await arrive()
+    expect(document.activeElement).toBe(toggle)
+    logged.mockRestore()
+  })
+
+  it('leaves focus on the page when the reader clicked elsewhere while the viewer loaded', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { output, retry, arrive } = await failedThenHeld()
+    press(retry)
+    expect(document.activeElement).toBe(output)
+    // A click on a later reply's text: the transcript takes no focus, so it falls to the page.
+    act(() => output.blur())
+    expect(document.activeElement).toBe(document.body)
+    await arrive()
+    expect(document.activeElement).toBe(document.body)
+    logged.mockRestore()
+  })
+
+  it('moves focus within the output without scrolling the transcript', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    logViewer.arrives = () => Promise.reject(new Error('offline'))
+    const { toggle } = await renderCommand()
+    fireEvent.click(toggle)
+    const output = screen.getByTestId('command-output')
+    const retry = await within(output).findByRole('button', { name: 'Retry' })
+    act(() => retry.focus())
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    // Retry fails again, then loads: focus moves to the output, the new Retry, the output again and
+    // the viewer's first control.
+    activate(retry)
+    const again = await waitFor(() => {
+      const button = within(output).getByRole('button', { name: 'Retry' })
+      expect(document.activeElement).toBe(button)
+      return button
+    })
+    logViewer.arrives = () => Promise.resolve()
+    activate(again)
+    await within(output).findByTestId('logviewer')
+    expect(document.activeElement).toBe(within(output).getByRole('button', { name: 'Copy all' }))
+    expect(focus).toHaveBeenCalledTimes(4)
+    for (const [options] of focus.mock.calls) {
+      expect(options).toEqual({ preventScroll: true })
+    }
+    expect(scroll).not.toHaveBeenCalled()
+    focus.mockRestore()
+    scroll.mockRestore()
+    logged.mockRestore()
+  })
+
+  it('keeps focus in an output whose viewer arrives while its Retry has focus', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    logViewer.arrives = () => Promise.reject(new Error('offline'))
+    await renderCommand({
+      expandAll: true,
+      parts: [command('t1'), { kind: 'notice', text: 'between' }, command('t2', 'file-c')],
+    })
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2))
+    const [first, second] = screen.getAllByTestId('command-output') as [HTMLElement, HTMLElement]
+    act(() => within(second).getByRole('button', { name: 'Retry' }).focus())
+    logViewer.arrives = () => Promise.resolve()
+    // A pointer presses the other output's Retry, which leaves focus where it was.
+    fireEvent.click(within(first).getByRole('button', { name: 'Retry' }))
+    await within(second).findByTestId('logviewer')
+    expect(document.activeElement).toBe(within(second).getByRole('button', { name: 'Copy all' }))
     logged.mockRestore()
   })
 

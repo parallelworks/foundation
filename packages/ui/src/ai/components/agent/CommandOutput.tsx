@@ -2,10 +2,11 @@ import {
   createContext,
   type ReactNode,
   Suspense,
+  useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
-  useSyncExternalStore,
+  useRef,
 } from 'react'
 import { buttonClasses } from '../../../components/buttonClasses'
 import { LoadBoundary, onDemand } from '../../../components/onDemand'
@@ -75,20 +76,33 @@ function LoadingBar() {
   )
 }
 
-/** In place of the viewer's tools when it failed to download. The viewer arriving another way,
- *  such as another output's Retry, draws it here too. */
-function FailedBar({ onRetry }: { onRetry: () => void }) {
+/** Runs `run` once it, and what draws beside it, has drawn. */
+function Drawn({ run }: { run: () => void }) {
+  useLayoutEffect(() => {
+    run()
+  }, [run])
+  return null
+}
+
+/** In place of the viewer's tools when it failed to download. Retry, or the viewer arriving another
+ *  way, takes it away, and `onGone` hears whether it held focus as it went. */
+function FailedBar({
+  onRetry,
+  onGone,
+}: {
+  onRetry: () => void
+  onGone: (hadFocus: boolean) => void
+}) {
   const { common } = useStrings()
   const t = useChatConfig().strings.agentTranscript
-  const loader = useContext(ViewerLoader)
-  const arrived = useSyncExternalStore(loader.subscribe, loader.loaded, loader.loaded)
-  useEffect(() => {
-    if (arrived) {
-      onRetry()
-    }
-  }, [arrived, onRetry])
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = bar.current
+    // Runs before its buttons leave the page, while the one pressed still has focus.
+    return () => onGone(!!node?.contains(document.activeElement))
+  }, [onGone])
   return (
-    <div className={barClasses}>
+    <div ref={bar} className={barClasses}>
       <div className={cx(toolbarRowClasses, 'justify-between')}>
         <span role="alert" className="text-[11px] text-(--theme-error-text)">
           {t.outputViewerFailed}
@@ -125,10 +139,37 @@ function PlainLines({ log }: { log: string }) {
   )
 }
 
+const focusable =
+  'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+
 /** A command's output in the log viewer. Until the viewer has loaded it shows as plain lines, and
  *  if the viewer fails to load, as plain lines under a Retry. */
 export function CommandOutput({ log }: { log: string }) {
   const { Part: LogViewer, attempt, retry } = useContext(ViewerLoader).usePart('LogViewer')
+  const box = useRef<HTMLDivElement>(null)
+  // Retry had focus when it went: the output holds it while the viewer loads, which draws no
+  // control, and hands it to the first control of what draws next.
+  const holding = useRef(false)
+  const failedBarGone = useCallback((hadFocus: boolean) => {
+    if (hadFocus) {
+      holding.current = true
+      // Neither focus here moves the transcript: an output taller than the view would jump.
+      box.current?.focus({ preventScroll: true })
+    }
+  }, [])
+  const settle = useCallback(() => {
+    if (!holding.current) {
+      return
+    }
+    holding.current = false
+    // Only focus still waiting on the output moves on. A reader who tabbed or clicked elsewhere
+    // took it, even to the page itself, since the transcript doesn't take focus, and one who only
+    // scrolled away stays where they scrolled.
+    const node = box.current
+    if (node && document.activeElement === node) {
+      node.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true })
+    }
+  }, [])
   const plain = (bar: ReactNode) => (
     <>
       {bar}
@@ -136,10 +177,24 @@ export function CommandOutput({ log }: { log: string }) {
     </>
   )
   return (
-    <div className="rounded-md overflow-hidden border theme-border">
-      <LoadBoundary key={attempt} failed={plain(<FailedBar onRetry={retry} />)}>
+    <div
+      ref={box}
+      tabIndex={-1}
+      data-testid="command-output"
+      className="rounded-md overflow-hidden border theme-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--theme-focus)"
+    >
+      <LoadBoundary
+        key={attempt}
+        failed={plain(
+          <>
+            <FailedBar onRetry={retry} onGone={failedBarGone} />
+            <Drawn run={settle} />
+          </>,
+        )}
+      >
         <Suspense fallback={plain(<LoadingBar />)}>
           <LogViewer log={log} width="100%" height="unset" inline lineNumbers={false} hideExpand />
+          <Drawn run={settle} />
         </Suspense>
       </LoadBoundary>
     </div>

@@ -440,15 +440,20 @@ function ToolCallBlock({
   const { slots } = useChatConfig()
   const presentation = slots.toolPresentation?.(part, message)
   const Footer = slots.toolFooters?.[part.name]
-  // A command's output opens in the log viewer, which starts loading as the pointer or focus
-  // reaches the call, so opening it rarely waits.
+  // A command's output opens in the log viewer, which starts loading as a mouse or focus reaches the
+  // call, so opening it rarely waits. A finger that lands on a row while scrolling doesn't mean to
+  // open it, so touch loads it only on opening.
   const preload = part.name === 'Bash' ? preloadCommandOutput : undefined
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only start a download; the call's toggle inside stays what a reader acts on
     <div
       className="py-1.5 text-sm"
       data-testid="tool-call-part"
-      onPointerEnter={preload}
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') {
+          preload?.()
+        }
+      }}
       onFocus={preload}
     >
       <ToolCallBody part={part} presentation={presentation}>

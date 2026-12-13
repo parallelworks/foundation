@@ -1,4 +1,11 @@
-import { Component, type ComponentType, lazy, type ReactNode, useState } from 'react'
+import {
+  Component,
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 
 /** A part's download failed, as against an error drawing it once it had arrived. */
 class LoadFailure extends Error {
@@ -29,6 +36,13 @@ export function onDemand<M>(load: () => Promise<M>) {
     )
     return loading
   }
+  const current = () => loaded
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
   // A lazy component shows its fallback on its first render even once its module has loaded, so the
   // loaded one is used then. React keeps a lazy component's failure, so a retry takes a new one.
   const part = <K extends keyof M>(key: K): M[K] =>
@@ -50,26 +64,25 @@ export function onDemand<M>(load: () => Promise<M>) {
      *  drawing a part, such as to swap a button only while nobody is on it. */
     load: get,
     /** The module, once it has loaded. */
-    loaded: () => loaded,
+    loaded: current,
     /** A component of the module, drawn inside `LoadBoundary` and `Suspense`; `retry` loads it
-     *  again after a failed download. */
+     *  again after a failed download. Once the module arrives, by this part's download, another's
+     *  Retry or a preload, the part is the loaded one, and `attempt` changes, so a boundary keyed on
+     *  it that showed a failed download draws it. */
     usePart<K extends keyof M>(key: K) {
+      const arrived = useSyncExternalStore(subscribe, current, current)
       const [Part, setPart] = useState(() => part(key))
       const [attempt, setAttempt] = useState(0)
       const retry = () => {
         setPart(() => part(key))
         setAttempt((count) => count + 1)
       }
-      return { Part, attempt, retry }
+      return arrived
+        ? { Part: arrived[key], attempt: attempt * 2 + 1, retry }
+        : { Part, attempt: attempt * 2, retry }
     },
-    /** Calls `listener` once the module has loaded, as `useSyncExternalStore` subscribes, so a part
-     *  whose download failed can draw when another's retry brings it. */
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    /** Calls `listener` once the module has loaded, as `useSyncExternalStore` subscribes. */
+    subscribe,
   }
 }
 
