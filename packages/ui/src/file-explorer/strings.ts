@@ -168,6 +168,7 @@ export interface FileExplorerText {
     upload: string
     downloadFromBrowser: string
     downloadFromBrowserHint: string
+    downloadFolderWithCli: string
     access: string
     manageAccess: string
     selectAll: string
@@ -429,6 +430,7 @@ export const FILE_EXPLORER_STRINGS: FileExplorerText = {
     upload: 'Upload',
     downloadFromBrowser: 'Download to this computer',
     downloadFromBrowserHint: 'Saves through your browser',
+    downloadFolderWithCli: 'For folders, use the command below',
     access: 'Access',
     manageAccess: 'Manage access',
     selectAll: 'Select all',

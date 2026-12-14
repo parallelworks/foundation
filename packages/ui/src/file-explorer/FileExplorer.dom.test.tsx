@@ -7,7 +7,7 @@ import { type UILinkComponent, UIProvider } from '../components/Provider'
 import { clearSelection, selectText } from '../test/selection'
 import { CorsError } from './lib/errors'
 import type { TListPageRequest } from './lib/paging'
-import type { TreeNode, TStorage, TStorageObject } from './lib/types'
+import type { ExplorerObject, TreeNode, TStorage, TStorageObject } from './lib/types'
 
 const responsive = vi.hoisted(() => ({ width: null as number | null }))
 vi.mock('../components/useWidth', () => ({ useWidth: () => responsive.width }))
@@ -988,6 +988,47 @@ describe('FileExplorer transfer limit', () => {
     expect(followsNotice(screen.getByText('huge.bin'))).toBeTruthy()
     expect(followsNotice(screen.getByText('ok.txt'))).toBeFalsy()
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+})
+
+describe('FileExplorer folder download', () => {
+  const folderExplorer = (
+    selectedPath: string,
+    downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string },
+  ) => (
+    <FileExplorerProvider>
+      <FileExplorer
+        getProviderAndClient={scriptedStorage().getProviderAndClient}
+        storages={[storage]}
+        selectedPath={selectedPath}
+        onPathChange={() => {}}
+        downloadCommand={downloadCommand}
+      />
+    </FileExplorerProvider>
+  )
+
+  it('offers only the command for a folder, and nothing without one or at the root', async () => {
+    const command = {
+      label: 'Or use the CLI',
+      build: (objects: ExplorerObject[]) =>
+        objects.map(({ type, key }) => `cp ${type} ${key}`).join('\n'),
+    }
+    const { rerender } = render(folderExplorer(FOLDER_A, command))
+    await act(async () => {})
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    expect(
+      await screen.findByRole('menuitem', { name: /Download to this computer/ }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('cp directory a/')).toBeInTheDocument()
+
+    rerender(folderExplorer(FOLDER_A))
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
+
+    rerender(folderExplorer(ROOT, command))
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
   })
 })
 

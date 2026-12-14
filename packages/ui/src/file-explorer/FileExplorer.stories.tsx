@@ -257,7 +257,12 @@ export const Default: StoryObj = {
 const DOWNLOAD_COMMAND = {
   label: 'Or use the CLI',
   build: (objects: ExplorerObject[]) =>
-    objects.map(({ key, name }) => `storage cp 's3://demo-bucket/${key}' './${name}'`).join('\n'),
+    objects
+      .map(
+        ({ key, name, type }) =>
+          `storage cp ${type === 'directory' ? '-r ' : ''}'s3://demo-bucket/${key}' './${name}'`,
+      )
+      .join('\n'),
 }
 
 /** The Download menu on a file: save it through the browser, or copy a command that
@@ -278,6 +283,29 @@ export const DownloadOptions: StoryObj = {
     await waitFor(() => expect(trigger).toBeEnabled())
     await userEvent.click(trigger)
     await expect(await screen.findByRole('menu')).toBeVisible()
+  },
+}
+
+/** The Download menu on a folder: the browser can't save a folder, so only the command
+ *  downloads it. */
+export const DownloadFolder: StoryObj = {
+  render: () => (
+    <ExplorerDemo
+      downloadCommand={DOWNLOAD_COMMAND}
+      initialPath="storybook/demo-bucket/results/run-001"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const trigger = await within(canvasElement).findByRole(
+      'button',
+      { name: 'Download' },
+      { timeout: 10000 },
+    )
+    await waitFor(() => expect(trigger).toBeEnabled())
+    await userEvent.click(trigger)
+    const browser = await screen.findByRole('menuitem', { name: /Download to this computer/ })
+    await expect(browser).toHaveAttribute('aria-disabled', 'true')
+    await expect(await screen.findByText(/storage cp -r/)).toBeVisible()
   },
 }
 
