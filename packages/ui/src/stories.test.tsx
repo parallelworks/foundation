@@ -70,6 +70,7 @@ import * as listPage from './list/listPage.stories'
 import * as stickyHeaders from './list/stickyHeaders.stories'
 import * as userHoverCard from './list/UserHoverCard.stories'
 import * as logviewer from './logviewer/LogViewer.stories'
+import * as terminal from './terminal/Terminal.stories'
 import * as themeGenerator from './theme/theme.stories'
 
 window.matchMedia ??= (media) => ({
@@ -137,6 +138,7 @@ const SUITES = {
   toggleGroup,
   pageHeader,
   logviewer,
+  terminal,
   list,
   actionLane,
   listControls,
