@@ -23,6 +23,7 @@ export {
   type NamedPermissionMode,
   type PermissionMode,
   permissionModesUpTo,
+  planRuledOut,
 } from './permissions'
 export {
   AGENT_COLOR_NAMES,

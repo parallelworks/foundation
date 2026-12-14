@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { clampPermissionMode, isNamedPermissionMode, permissionModesUpTo } from './permissions'
+import {
+  clampPermissionMode,
+  isNamedPermissionMode,
+  permissionModesUpTo,
+  planRuledOut,
+} from './permissions'
 
 const ALL = ['read-only', 'accept-edits', 'auto', 'bypass-permissions', 'plan']
 
@@ -7,11 +12,12 @@ describe('permissionModesUpTo', () => {
   it('offers every requestable mode up to the ceiling', () => {
     expect(permissionModesUpTo('bypass-permissions', ALL)).toEqual([
       'read-only',
+      'plan',
       'accept-edits',
       'auto',
       'bypass-permissions',
     ])
-    expect(permissionModesUpTo('auto', ALL)).toEqual(['read-only', 'accept-edits', 'auto'])
+    expect(permissionModesUpTo('auto', ALL)).toEqual(['read-only', 'plan', 'accept-edits', 'auto'])
     expect(permissionModesUpTo('read-only', ALL)).toEqual(['read-only'])
   })
 
@@ -19,6 +25,7 @@ describe('permissionModesUpTo', () => {
   it('offers only the modes the machine accepts', () => {
     expect(permissionModesUpTo('bypass-permissions')).toEqual([
       'read-only',
+      'plan',
       'accept-edits',
       'bypass-permissions',
     ])
@@ -28,14 +35,29 @@ describe('permissionModesUpTo', () => {
     ])
   })
 
-  // Plan sits between read-only and accept-edits but is never requested.
-  it('never offers plan, even as the ceiling', () => {
-    expect(permissionModesUpTo('plan')).toEqual(['read-only'])
+  it('offers plan up to a plan ceiling, between read-only and accept-edits', () => {
+    expect(permissionModesUpTo('plan', ALL)).toEqual(['read-only', 'plan'])
   })
 
   it('falls back to the default ceiling for an unknown or missing one', () => {
-    expect(permissionModesUpTo(undefined)).toEqual(['read-only', 'accept-edits'])
-    expect(permissionModesUpTo('')).toEqual(['read-only', 'accept-edits'])
+    expect(permissionModesUpTo(undefined)).toEqual(['read-only', 'plan', 'accept-edits'])
+    expect(permissionModesUpTo('')).toEqual(['read-only', 'plan', 'accept-edits'])
+  })
+})
+
+describe('planRuledOut', () => {
+  it('takes plan at a ceiling of plan or above', () => {
+    expect(planRuledOut('plan', ALL)).toBeNull()
+    expect(planRuledOut('accept-edits', ALL)).toBeNull()
+    expect(planRuledOut(undefined)).toBeNull()
+  })
+
+  it('rules plan out under a read-only ceiling', () => {
+    expect(planRuledOut('read-only', ALL)).toBe('ceiling')
+  })
+
+  it('rules plan out on a machine that does not accept it', () => {
+    expect(planRuledOut('bypass-permissions', ['read-only', 'accept-edits'])).toBe('unsupported')
   })
 })
 
@@ -50,6 +72,12 @@ describe('clampPermissionMode', () => {
     expect(clampPermissionMode('auto', 'accept-edits', ALL)).toBe('accept-edits')
     expect(clampPermissionMode('auto', 'bypass-permissions')).toBe('bypass-permissions')
     expect(clampPermissionMode('accept-edits', 'read-only')).toBe('read-only')
+    expect(clampPermissionMode('accept-edits', 'plan', ALL)).toBe('plan')
+  })
+
+  it('keeps plan under a ceiling that allows it', () => {
+    expect(clampPermissionMode('plan', 'accept-edits')).toBe('plan')
+    expect(clampPermissionMode('plan', 'read-only')).toBe('read-only')
   })
 })
 
