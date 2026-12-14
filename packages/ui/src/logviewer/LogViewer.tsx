@@ -1,11 +1,8 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { DateTime } from 'luxon'
 import {
-  Component,
   Fragment,
-  lazy,
   memo,
-  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
@@ -21,6 +18,11 @@ import type { FloatingAnchor } from '../components/floating'
 import { IconButton } from '../components/IconButton'
 import { InfoTip } from '../components/InfoTip'
 import { Loader } from '../components/Loader'
+import {
+  DatePickerBoundary,
+  preloadDatePicker,
+  useDatePickerPart,
+} from '../components/lazyDatePicker'
 import { Popover } from '../components/Popover'
 import { useOptionalWorkflowEngine, useStrings } from '../components/Provider'
 import { SearchInput } from '../components/SearchInput'
@@ -40,50 +42,23 @@ import {
   ExpandIcon,
   ShrinkIcon,
 } from '../icons'
+import {
+  contentClasses,
+  inlineToolbarClasses,
+  LINE_HEIGHT,
+  lineRowClasses,
+  lineStyle,
+  lineTextClasses,
+  rowsClasses,
+  searchFieldClasses,
+  toolbarClasses,
+  toolbarRowClasses,
+  toolbarToolsClasses,
+} from './layout'
 import { highlightSegments, parseAnsiSegments, plainSegments } from './segments'
 
 // The calendar outweighs the rest of the log viewer and shows only in the time filter, so it
 // loads when that filter is about to open.
-type DatePickerModule = typeof import('../components/DatePicker')
-let loadedDatePicker: DatePickerModule['DatePicker'] | undefined
-let loadingDatePicker: Promise<{ default: DatePickerModule['DatePicker'] }> | undefined
-
-/** Loads the time filter's date picker. A failed load is forgotten, so the next try fetches it again. */
-function loadDatePicker() {
-  loadingDatePicker ??= import('../components/DatePicker').then(
-    (module) => {
-      loadedDatePicker = module.DatePicker
-      return { default: module.DatePicker }
-    },
-    (error: unknown) => {
-      loadingDatePicker = undefined
-      throw error
-    },
-  )
-  return loadingDatePicker
-}
-
-function preloadDatePicker() {
-  // A failure here shows when the filter opens and loads it again.
-  loadDatePicker().catch(() => {})
-}
-
-// A failed download would otherwise unmount the whole log viewer, up to the host's nearest boundary.
-class DatePickerBoundary extends Component<
-  { failed: ReactNode; children: ReactNode },
-  { failed: boolean }
-> {
-  override state = { failed: false }
-
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-
-  override render() {
-    return this.state.failed ? this.props.failed : this.props.children
-  }
-}
-
 function TimeRangeFields({
   id,
   from,
@@ -98,11 +73,7 @@ function TimeRangeFields({
   onToChange: (value: string) => void
 }) {
   const { common, logviewer: t } = useStrings()
-  // A lazy component shows its fallback on its first render even once its module has loaded, so a
-  // filter opened after the load skips it. React keeps a lazy component's failure, so a retry takes a new one.
-  const nextPicker = () => loadedDatePicker ?? lazy(loadDatePicker)
-  const [Picker, setPicker] = useState(nextPicker)
-  const [attempt, setAttempt] = useState(0)
+  const { Picker, attempt, retry } = useDatePickerPart('DatePicker')
   return (
     <DatePickerBoundary
       key={attempt}
@@ -111,14 +82,7 @@ function TimeRangeFields({
           <span role="alert" className="text-[11px] text-(--theme-error-text)">
             {t.datePickerFailed}
           </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              setPicker(() => nextPicker())
-              setAttempt((count) => count + 1)
-            }}
-          >
+          <Button variant="secondary" size="sm" onClick={retry}>
             {common.retry}
           </Button>
         </div>
@@ -158,8 +122,22 @@ function TimeRangeFields({
   )
 }
 
-// A line's height before it is measured; a wrapped or annotated line is taller.
-const LINE_HEIGHT = 20
+/** A log's lines, without the empty one after its last newline, and each parsed into its colored
+ *  segments. A line parsed before is taken from `cache`, keyed by its text, which can be any name,
+ *  `constructor` and `__proto__` among them. */
+function buildLines(log: string, cache: Map<string, LogSegment[]>) {
+  const split = log ? log.split('\n') : []
+  const raw = split[split.length - 1] === '' ? split.slice(0, -1) : split
+  const parsed = raw.map((line, index) => {
+    let segments = cache.get(line)
+    if (segments === undefined) {
+      segments = parseAnsiSegments(line)
+      cache.set(line, segments)
+    }
+    return { index, segments }
+  })
+  return { log, raw, parsed }
+}
 
 function LogSegments({ segments }: { segments: LogSegment[] }) {
   return segments.map((segment, i) =>
@@ -268,15 +246,15 @@ const LogLine = memo(function LogLine({
       data-line-number={index + 1}
       onClick={groupToggle ?? undefined}
       className={cx(
-        'flex items-start text-sm font-mono group',
+        lineRowClasses,
+        'group',
         isSelected ? 'bg-(--theme-link)/15' : 'hover:bg-(--theme-hover)',
-        'text-(--theme-app)',
         // A selected line shows its selection over its annotation's tint.
         !isSelected && annotation?.row,
         command?.type === 'debug' && 'opacity-60',
         command?.type === 'group' && 'bg-(--theme-hover) cursor-pointer',
       )}
-      style={{ minHeight: `${lineHeight}px`, lineHeight: `${lineHeight}px` }}
+      style={lineStyle(lineHeight)}
     >
       {lineNumbers && (
         <button
@@ -299,7 +277,7 @@ const LogLine = memo(function LogLine({
       )}
       <pre
         className={cx(
-          'grow text-left whitespace-pre m-0 py-0.5 pr-2 flex items-center',
+          lineTextClasses,
           lineNumbers && 'pl-2 border-l border-l-(color:--theme-border)',
           annotation?.edge,
           command?.type === 'group' && 'font-bold',
@@ -482,11 +460,15 @@ export function LogViewer({
     followRef.current = value
     _setFollow(value)
   }, [])
-  const [fullParsedLog, setFullParsedLog] = useState<{ index: number; segments: LogSegment[] }[]>(
-    [],
-  )
+  const [ansiCache] = useState(() => new Map<string, LogSegment[]>())
+  // The lines last drawn and the log they came from, so they are built once for each log. The
+  // first render builds them, so a viewer that takes the place of its log's plain text doesn't
+  // show empty for a frame.
+  const built = useRef<ReturnType<typeof buildLines> | null>(null)
+  built.current ??= buildLines(log, ansiCache)
+  const [fullParsedLog, setFullParsedLog] = useState(built.current.parsed)
   const [processedLines, setProcessedLines] = useState<ProcessedLogLine[]>([])
-  const [rawLines, setRawLines] = useState<string[]>([])
+  const [rawLines, setRawLines] = useState(built.current.raw)
   const [showDebug, setShowDebug] = useState(false)
   const [collapsedGroups, setCollapsedGroups] = useState<Set<number>>(new Set())
   const [filter, setFilter] = useState('')
@@ -512,7 +494,6 @@ export function LogViewer({
 
   const logContainerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const ansiCache = useRef<{ [line: string]: LogSegment[] }>({})
   const prevLogLengthRef = useRef<number>(0)
   // Set by the native wheel handler when the user scrolls up (deltaY < 0).
   // The scroll handler reads and resets this flag to decide whether to
@@ -728,21 +709,18 @@ export function LogViewer({
       return
     }
 
-    const lines = log.split('\n')
-    const cleanedLines = lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines
+    let lines = built.current
+    if (lines?.log !== log) {
+      lines = buildLines(log, ansiCache)
+      built.current = lines
+      setRawLines(lines.raw)
+      setFullParsedLog(lines.parsed)
+    }
+    const { raw: cleanedLines, parsed: processed } = lines
 
     // Check if this is just new lines appended (not a full refresh)
     const isAppending = cleanedLines.length > prevLogLengthRef.current
     prevLogLengthRef.current = cleanedLines.length
-
-    setRawLines(cleanedLines)
-    const processed = cleanedLines.map((line, index) => {
-      if (ansiCache.current[line] === undefined) {
-        ansiCache.current[line] = parseAnsiSegments(line)
-      }
-      return { index, segments: ansiCache.current[line] }
-    })
-    setFullParsedLog(processed)
 
     if (enableWorkflowCommands && engine) {
       setProcessedLines(engine.processLogLines(processed, cleanedLines))
@@ -752,7 +730,7 @@ export function LogViewer({
       // After the new rows render.
       requestAnimationFrame(scrollToEnd)
     }
-  }, [log, scrollToEnd, enableWorkflowCommands, engine])
+  }, [log, scrollToEnd, enableWorkflowCommands, engine, ansiCache])
 
   // A resize, such as going fullscreen, keeps a followed log at its end.
   useEffect(() => {
@@ -857,18 +835,11 @@ export function LogViewer({
       style={fullscreen ? undefined : { height, width }}
     >
       {/* log viewer tool/top bar */}
-      <div
-        className={cx(
-          'flex select-none items-center gap-x-2 p-2',
-          inline
-            ? 'bg-[var(--theme-panel-bg)] border-b border-[var(--theme-border)]'
-            : 'theme-panel',
-        )}
-      >
+      <div className={cx(toolbarClasses, inline ? inlineToolbarClasses : 'theme-panel')}>
         {/* A narrow viewer wraps its controls onto more rows rather than running
             them off the edge, and the filter takes whatever a row leaves it. */}
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-          <div className="flex flex-auto flex-wrap gap-2">
+        <div className={toolbarRowClasses}>
+          <div className={toolbarToolsClasses}>
             {!inline && (
               <>
                 <Button
@@ -1021,7 +992,7 @@ export function LogViewer({
             label={t.filterLogs}
             value={filter}
             onValueChange={handleFilterChange}
-            className="min-w-40 flex-1 sm:w-48 sm:flex-none"
+            className={searchFieldClasses}
           />
           <Button
             variant="secondary"
@@ -1051,7 +1022,7 @@ export function LogViewer({
         role="none"
         className={cx(
           roundedBottom && 'rounded-b-lg',
-          'w-full overflow-x-auto',
+          contentClasses,
           !inline && 'h-full grow overflow-y-auto',
           !inline && 'bg-(--theme-muted-panel-bg)',
           contentClassName,
@@ -1083,7 +1054,7 @@ export function LogViewer({
         >
           {/* One layer of rows as wide as the widest, so every row's band spans it. */}
           <div
-            className={cx('min-w-max', !inline && 'absolute top-0 left-0 min-w-full')}
+            className={cx(rowsClasses, !inline && 'absolute top-0 left-0 min-w-full')}
             style={inline ? undefined : { transform: `translateY(${offset}px)` }}
           >
             {visibleLogs.map(({ item, index }) => (

@@ -1,6 +1,9 @@
-import { Slider as BaseSlider } from '@base-ui/react/slider'
-import { type CSSProperties, useState } from 'react'
+import { type ReactNode, Suspense, useCallback, useRef, useState } from 'react'
+import { Button } from '../../../components/Button'
+import { Loader } from '../../../components/Loader'
+import { LoadBoundary, onDemand } from '../../../components/onDemand'
 import { Popover } from '../../../components/Popover'
+import { useStrings } from '../../../components/Provider'
 import { cx } from '../../../cx'
 import { ChevronDownIcon } from '../../../icons'
 import { DEFAULT_EFFORT, EFFORT_LEVELS, type EffortLevel, isEffortLevel } from '../../agent/effort'
@@ -8,30 +11,9 @@ import { useChatConfig } from '../../core/config'
 import { chipClassName } from '../../ui/chip'
 
 const STOPS = EFFORT_LEVELS
-const LAST = STOPS.length - 1
 
-const percentAt = (index: number) => (index / LAST) * 100
-
-// The groove reaches past the end stops by its own radius, so their dots sit inside its round ends;
-// the fill stops under the thumb's center, measured along the stops rather than the groove.
-const GROOVE_OVERHANG = '0.25rem'
-const fillEnd = (index: number) =>
-  `calc(${GROOVE_OVERHANG} + (100% - 2 * ${GROOVE_OVERHANG}) * ${index / LAST})`
-
-// The ring takes the scale's color under it.
-function ringColor(index: number): string {
-  const at = percentAt(index)
-  return at <= 50
-    ? `color-mix(in oklch, var(--effort-fast) ${100 - at * 2}%, var(--effort-mid))`
-    : `color-mix(in oklch, var(--effort-mid) ${200 - at * 2}%, var(--effort-smart))`
-}
-
-const onlyValue = (value: number | readonly number[]) =>
-  typeof value === 'number' ? value : (value[0] ?? 0)
-
-// Steps from a key or a press on the track glide; a drag follows the pointer.
-const glide =
-  'transition-[inset-inline-start] duration-150 ease-out group-data-dragging:transition-none motion-reduce:transition-none'
+// The slider shows only in the open panel, so it loads as the chip is about to open it.
+const effortSlider = onDemand(() => import('./EffortSlider'))
 
 /** How hard the model thinks, as a toolbar chip: it opens a slider through
  *  every level, faster to smarter, the same for every model. A level it
@@ -72,6 +54,8 @@ export default function EffortPicker({
       trigger={
         <button
           type="button"
+          onPointerEnter={effortSlider.preload}
+          onFocus={effortSlider.preload}
           aria-label={t.named(shown)}
           className={className ?? chipClassName}
           disabled={disabled}
@@ -92,59 +76,97 @@ export default function EffortPicker({
         </button>
       }
     >
+      <EffortPanel heading={heading}>
+        <SliderPart
+          index={index}
+          disabled={disabled}
+          valueText={(at) => label(STOPS[at] ?? set)}
+          onMove={setMoving}
+          onCommit={(at) => {
+            setMoving(null)
+            onPick(STOPS[at] ?? set)
+          }}
+        />
+      </EffortPanel>
+    </Popover>
+  )
+}
+
+/** The open panel: the level over the slider, and what its two ends mean under it. */
+export function EffortPanel({ heading, children }: { heading: string; children: ReactNode }) {
+  const t = useChatConfig().strings.effort
+  return (
+    <>
       <p className="text-center font-semibold">{heading}</p>
-      <BaseSlider.Root
-        value={index}
-        min={0}
-        max={LAST}
-        step={1}
-        disabled={disabled}
-        onValueChange={(value) => setMoving(onlyValue(value))}
-        onValueCommitted={(value) => {
-          setMoving(null)
-          onPick(STOPS[onlyValue(value)] ?? set)
-        }}
-        className="effort-scale group mt-2 w-full"
-        style={{ '--effort-ring': ringColor(index) } as CSSProperties}
-      >
-        <BaseSlider.Control className="flex w-full cursor-pointer touch-none select-none items-center px-2.5 py-2 data-disabled:cursor-not-allowed data-disabled:opacity-50">
-          <BaseSlider.Track className="relative h-2 w-full">
-            <span
-              aria-hidden="true"
-              className="effort-scale-fill absolute inset-y-0 -inset-x-1 overflow-hidden rounded-full"
-            >
-              <span
-                className={cx('absolute inset-y-0 end-0 bg-(--theme-border)', glide)}
-                style={{ insetInlineStart: fillEnd(index) }}
-              />
-            </span>
-            {STOPS.map((stop, at) => (
-              <span
-                key={stop}
-                aria-hidden="true"
-                className={cx(
-                  'absolute top-1/2 size-1 -translate-1/2 rounded-full',
-                  at < index ? 'bg-(--theme-app-bg)/60' : 'bg-(--theme-border-strong)',
-                )}
-                style={{ insetInlineStart: `${percentAt(at)}%` }}
-              />
-            ))}
-            <BaseSlider.Thumb
-              aria-label={t.choose}
-              getAriaValueText={(_, value) => label(STOPS[value] ?? set)}
-              // The thumb holds the range input, so focus shows on it when the input has it.
-              className={cx(
-                'size-5 rounded-full border-2 border-(--effort-ring) bg-(--effort-thumb) shadow-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--theme-focus)',
-                glide,
-              )}
-            />
-          </BaseSlider.Track>
-        </BaseSlider.Control>
-      </BaseSlider.Root>
+      {children}
       <div className="mt-1 flex justify-between px-1 text-[11px] theme-muted-text">
         <span>{t.faster}</span>
         <span>{t.smarter}</span>
       </div>
-    </Popover>
+    </>
+  )
+}
+
+/** In place of the slider while it downloads; with `onRetry`, the download failed. */
+export function EffortSliderStandIn({ onRetry }: { onRetry?: (() => void) | undefined }) {
+  const t = useChatConfig().strings.effort
+  const { common } = useStrings()
+  return onRetry ? (
+    <div className="mt-2 flex items-center justify-between gap-x-2">
+      <span role="alert" className="text-xs text-(--theme-error-text)">
+        {t.sliderFailed}
+      </span>
+      <Button variant="secondary" size="sm" onClick={onRetry}>
+        {common.retry}
+      </Button>
+    </div>
+  ) : (
+    <div className="mt-2 flex h-9 items-center justify-center">
+      <Loader size={16} label={common.loading} />
+    </div>
+  )
+}
+
+// Mounted as the panel opens, so a slider loaded ahead, from a hover, draws at once and its thumb
+// takes the panel's first focus.
+function SliderPart({
+  index,
+  disabled,
+  valueText,
+  onMove,
+  onCommit,
+}: {
+  index: number
+  disabled: boolean
+  valueText: (index: number) => string
+  onMove: (index: number) => void
+  onCommit: (index: number) => void
+}) {
+  const t = useChatConfig().strings.effort
+  const { Part: Slider, attempt, retry } = effortSlider.usePart('default')
+  const box = useRef<HTMLDivElement>(null)
+  // A slider that arrives after the panel opened takes the focus the panel was holding for it.
+  const thumbRef = useCallback((input: HTMLInputElement | null) => {
+    const panel = box.current?.closest<HTMLElement>('[role="dialog"]')
+    if (input && panel && panel === document.activeElement) {
+      input.focus()
+    }
+  }, [])
+  return (
+    <div ref={box}>
+      <LoadBoundary key={attempt} failed={<EffortSliderStandIn onRetry={retry} />}>
+        <Suspense fallback={<EffortSliderStandIn />}>
+          <Slider
+            index={index}
+            disabled={disabled}
+            name={t.choose}
+            valueText={valueText}
+            onMove={onMove}
+            onCommit={onCommit}
+            thumbRef={thumbRef}
+          />
+        </Suspense>
+      </LoadBoundary>
+    </div>
   )
 }

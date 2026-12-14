@@ -26,9 +26,12 @@ vi.mock('../../components/ConfirmModal', () => ({
   ConfirmModal: () => null,
 }))
 
+const preloadShareDialog = vi.hoisted(() => vi.fn())
+
 vi.mock('./ShareDialog', () => ({
   __esModule: true,
   default: () => null,
+  preloadShareDialog: () => preloadShareDialog(),
 }))
 
 const conversationsGet = vi.fn()
@@ -274,14 +277,14 @@ describe('ChatSidebar hidden and in a drawer', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })
 
-  it('opens the full list in the drawer even when the column was a rail', () => {
+  it('opens the full list in the drawer even when the column was a rail', async () => {
     chatState.sidebar = 'collapsed'
     chatState.sidebarPresentation = 'drawer'
     chatState.drawerOpen = true
     chatState.conversations = [conversation('1', 'Alpha planning')]
     render(<ChatSidebar />)
+    expect(await screen.findByPlaceholderText('Search conversations')).toBeInTheDocument()
     expect(screen.getByRole('dialog', { name: 'Conversations' })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Search conversations')).toBeInTheDocument()
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
@@ -363,6 +366,24 @@ describe('ChatSidebar export', () => {
 })
 
 describe('ChatSidebar sharing', () => {
+  it('starts loading the share dialog only for a menu that offers Share', async () => {
+    chatState.adapter.sharing = {}
+    chatState.conversations = [
+      conversation('1', 'Mine'),
+      { ...conversation('2', 'Theirs'), isOwner: false },
+    ]
+    render(<ChatSidebar />)
+    const [mine, theirs] = screen.getAllByLabelText('More actions')
+    preloadShareDialog.mockClear()
+    fireEvent.click(theirs as HTMLElement)
+    await screen.findAllByText('Download')
+    expect(preloadShareDialog).not.toHaveBeenCalled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(mine as HTMLElement)
+    expect(await screen.findByText('Share')).toBeInTheDocument()
+    expect(preloadShareDialog).toHaveBeenCalled()
+  })
+
   it('offers sharing on the conversations the reader owns only', async () => {
     chatState.adapter.sharing = {}
     chatState.conversations = [

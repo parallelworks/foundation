@@ -24,7 +24,7 @@ vi.mock('../../ui/Markdown', () => ({
   ),
 }))
 
-vi.mock('../../../logviewer/index', () => ({
+vi.mock('../../../logviewer/LogViewer', () => ({
   LogViewer: ({ log }: { log: string }) => <div data-testid="logviewer">{log}</div>,
 }))
 
@@ -118,7 +118,7 @@ describe('AgentMessageParts dispatch', () => {
     expect(screen.queryByTestId('notice-part')).not.toBeInTheDocument()
   })
 
-  it('renders bash results through the log viewer', () => {
+  it('renders bash results through the log viewer', async () => {
     renderParts([
       {
         kind: 'tool_call',
@@ -130,7 +130,7 @@ describe('AgentMessageParts dispatch', () => {
       },
     ])
     fireEvent.click(screen.getByText('Bash'))
-    expect(screen.getByTestId('logviewer')).toHaveTextContent('file-a')
+    expect(await screen.findByTestId('logviewer')).toHaveTextContent('file-a')
   })
 
   it('always shows a diff for edit tools, expanded or not', () => {
@@ -1236,10 +1236,10 @@ describe('failed and declined calls', () => {
     expect(screen.getByText('+9 more lines')).toBeInTheDocument()
   })
 
-  it('keeps the exit code when an opened command printed something', () => {
+  it('keeps the exit code when an opened command printed something', async () => {
     renderParts([bash('ok', 'boom\nExit code: 2')])
     fireEvent.click(screen.getByRole('button', { name: /Bash/ }))
-    expect(screen.getByTestId('logviewer')).toHaveTextContent('Exit code: 2')
+    expect(await screen.findByTestId('logviewer')).toHaveTextContent('Exit code: 2')
   })
 
   it('says nobody could approve a call once, without calling the verdict a failure too', () => {
@@ -2223,7 +2223,7 @@ describe('AgentMessageParts drawn again', () => {
     )
   }
 
-  it('shows what the reader opened once a list that let go of its row draws it again', () => {
+  it('shows what the reader opened once a list that let go of its row draws it again', async () => {
     const memory = createRowMemory()
     const first = drawn(memory)
     fireEvent.click(screen.getByText('Bash'))
@@ -2232,7 +2232,7 @@ describe('AgentMessageParts drawn again', () => {
 
     drawn(memory)
 
-    expect(screen.getByTestId('logviewer')).toHaveTextContent('file-a')
+    expect(await screen.findByTestId('logviewer')).toHaveTextContent('file-a')
     expect(screen.getByRole('button', { name: /Thought/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
@@ -2243,6 +2243,6 @@ describe('AgentMessageParts drawn again', () => {
 
     drawn(createRowMemory())
 
-    expect(screen.queryByTestId('logviewer')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false')
   })
 })

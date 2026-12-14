@@ -16,10 +16,10 @@ export {
 } from './components/AttachmentUpload'
 export { default as ActivityLine } from './components/agent/ActivityLine'
 export {
-  ApprovalBlock,
   default as AgentMessageParts,
   ExpandAllProvider,
 } from './components/agent/AgentMessageParts'
+export { ApprovalBlock } from './components/agent/ApprovalBlock'
 export { default as EffortPicker } from './components/agent/EffortPicker'
 export { default as PermissionPicker } from './components/agent/PermissionPicker'
 export { MarkedText, ShownText } from './components/agent/ShownText'

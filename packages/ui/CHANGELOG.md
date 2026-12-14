@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.166.1](https://github.com/parallelworks/foundation/compare/ui-v0.166.0...ui-v0.166.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **ui:** Retry on a command's output keeps keyboard focus in the output, and touching a command on a phone no longer downloads its viewer ([#957](https://github.com/parallelworks/foundation/issues/957)) ([c21678a](https://github.com/parallelworks/foundation/commit/c21678a4f330244287f6177329ff4cf275564e8a))
+
+
+### Performance Improvements
+
+* **ui:** a command's output in a transcript loads its viewer when it opens, 69 KB less before a transcript draws, and 168 KB less for a host that shows only approvals ([#952](https://github.com/parallelworks/foundation/issues/952)) ([a3b8589](https://github.com/parallelworks/foundation/commit/a3b85896097a6387ed399a428e53f72d1f08f24e))
+* **ui:** popups and pickers load as they open: 149 KB less before a chat draws, 79 KB before a page ([#953](https://github.com/parallelworks/foundation/issues/953)) ([ab8728d](https://github.com/parallelworks/foundation/commit/ab8728de078f3e844fc305b939a6fa92814758e6))
+
+## [0.166.0](https://github.com/parallelworks/foundation/compare/ui-v0.165.2...ui-v0.166.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** the file explorer names a storage service's refusal from a host that calls it without its SDK ([#954](https://github.com/parallelworks/foundation/issues/954)) ([1ec72b4](https://github.com/parallelworks/foundation/commit/1ec72b4eef88496cf5ecb939531ec3eee543c535))
+
+
+### Performance Improvements
+
+* **ui:** a page that shows a brand logo downloads only the logos it shows, not all 25 ([#951](https://github.com/parallelworks/foundation/issues/951)) ([6c90376](https://github.com/parallelworks/foundation/commit/6c90376a6449d89aeacb25fe39ac181d73f00c6f))
+
+## [0.165.2](https://github.com/parallelworks/foundation/compare/ui-v0.165.1...ui-v0.165.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ui:** a menu row with a description shows its check beside the label instead of centered on the row ([#947](https://github.com/parallelworks/foundation/issues/947)) ([58c6c19](https://github.com/parallelworks/foundation/commit/58c6c199cb708ae7d6a1baa50f8535c565dfb4ec))
+* **ui:** Markdown's diagrams keep their layout and look when the host resolves mermaid 12 ([#946](https://github.com/parallelworks/foundation/issues/946)) ([5967f06](https://github.com/parallelworks/foundation/commit/5967f069cfafaaa693686ab6cf58c68cfce1c408))
+
+
+### Performance Improvements
+
+* **ui:** a list's date filter loads its calendar when it opens, 80 KB less on every page with a list ([#945](https://github.com/parallelworks/foundation/issues/945)) ([c2cc037](https://github.com/parallelworks/foundation/commit/c2cc037d23b3762c79082544c95ac30fd14aaba4))
+
 ## [0.165.1](https://github.com/parallelworks/foundation/compare/ui-v0.165.0...ui-v0.165.1) (2026-12-11)
 
 

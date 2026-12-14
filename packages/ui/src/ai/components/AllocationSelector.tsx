@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import useSWR from 'swr'
-import { Combobox } from '../../components/Combobox'
+import { LazyCombobox } from '../../components/LazyCombobox'
 import { ChevronDownIcon } from '../../icons'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
@@ -58,7 +58,7 @@ export default function AllocationSelector({
   const selected = allocations.find((a) => a.name === selectedAllocation)
   return (
     <div className="flex min-w-0 shrink-[3] items-center gap-2">
-      <Combobox<string>
+      <LazyCombobox<string>
         aria-label={t.choose}
         placeholder={t.search}
         items={allocations.map((a) => ({

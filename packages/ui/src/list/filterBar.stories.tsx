@@ -19,6 +19,7 @@ import {
   TagIcon,
   UserIcon,
 } from '../icons'
+import { ComboboxDownload } from '../test/lazyCombobox'
 import source from './filterBar.stories.tsx?raw'
 import { type ActiveFilter, type FilterField, type FilterOption, toDay } from './filterModel'
 import { ListFilterBar } from './ListFilterBar'
@@ -378,6 +379,36 @@ export const PeoplePickerOnPhone: StoryObj<IssuesArgs> = {
       await expect(await screen.findByRole('listbox')).toBeInTheDocument()
     }
   },
+}
+
+async function openPeoplePicker(canvasElement: HTMLElement) {
+  const chip = canvasElement.querySelector<HTMLElement>('[data-filter-chip=assignee]')
+  if (!chip) throw new Error('The assignee chip is missing')
+  await userEvent.click(within(chip).getByRole('combobox'))
+}
+
+/** A searchable value picker opened before its list's code has downloaded: the chip's value
+ *  says it is busy, and the list opens once the code arrives. */
+export const PeoplePickerLoading: StoryObj<IssuesArgs> = {
+  args: { link: '?assignee=maya,priya' },
+  render: (args) => (
+    <ComboboxDownload state="held">
+      <IssuesDemo link={args.link} />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openPeoplePicker(canvasElement),
+}
+
+/** A searchable value picker whose list failed to download: the chip stays, and a note under it
+ *  offers Retry, which loads it here. */
+export const PeoplePickerFailed: StoryObj<IssuesArgs> = {
+  args: { link: '?assignee=maya,priya' },
+  render: (args) => (
+    <ComboboxDownload state="failing">
+      <IssuesDemo link={args.link} />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openPeoplePicker(canvasElement),
 }
 
 /** A field opens its values alongside, with no chip until a value is chosen. */

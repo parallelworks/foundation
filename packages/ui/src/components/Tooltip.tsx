@@ -4,13 +4,13 @@ import {
   createContext,
   type ReactElement,
   type ReactNode,
-  type Ref,
   use,
   useCallback,
   useEffect,
   useId,
   useState,
 } from 'react'
+import { assignRef } from './assignRef'
 import { positionerClassName, tipClassName } from './floating'
 import { Kbd } from './Kbd'
 import { usePopupContainer } from './popupContainer'
@@ -152,21 +152,6 @@ function useRestAfterPopup(anchor: HTMLElement | null) {
     }
   }, [anchor])
   return resting
-}
-
-/** Sets a ref and returns how to unset it: a callback ref's own cleanup, or a call with null. */
-function assignRef<T>(ref: Ref<T> | undefined, node: T): () => void {
-  if (typeof ref === 'function') {
-    const cleanup = ref(node)
-    return typeof cleanup === 'function' ? cleanup : () => ref(null)
-  }
-  if (ref) {
-    ref.current = node
-    return () => {
-      ref.current = null
-    }
-  }
-  return () => {}
 }
 
 /** A visual hint for sighted pointer and keyboard users. The anchor still needs

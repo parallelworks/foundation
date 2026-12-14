@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useMemo, useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
+import { onDemand } from '../../../components/onDemand'
 import { parseSubagentNotice, subagentDeliveryLine } from '../../agent/transcript'
 import {
   makeAgentTurn,
@@ -27,6 +28,7 @@ import type {
 } from '../../types'
 import ActivityLine from './ActivityLine'
 import AgentMessageParts, { ExpandAllProvider } from './AgentMessageParts'
+import { CommandOutputLoader, type LogViewerModule } from './CommandOutput'
 
 const meta: Meta = {
   title: 'Chat/Agent transcript',
@@ -1273,6 +1275,58 @@ export const ExpandAll: StoryObj<{ expandAll: boolean }> = {
       <AgentMessageParts message={makeAgentTurn()} foldEveryRun onApprovalAnswer={logAnswer} />
     </ExpandAllProvider>
   ),
+}
+
+/** A command opened, its output's viewer still downloading, or failing its first download and
+ *  loading on Retry. */
+function OpenedCommand({
+  viewer,
+  retryTakes = 0,
+}: {
+  viewer: 'downloading' | 'failsOnce'
+  /** How long the download Retry starts takes, in milliseconds. */
+  retryTakes?: number
+}) {
+  const [loader] = useState(() => {
+    let tries = 0
+    return onDemand<LogViewerModule>(() =>
+      viewer === 'downloading'
+        ? new Promise(() => {})
+        : tries++ === 0
+          ? Promise.reject(new Error('offline'))
+          : new Promise((resolve) => setTimeout(resolve, retryTakes)).then(
+              () => import('../../../logviewer/LogViewer'),
+            ),
+    )
+  })
+  const [message] = useState(() =>
+    makeMessage({ content: null, parts: [makeToolCallPart({ name: 'Bash', resultLines: 8 })] }),
+  )
+  return (
+    <CommandOutputLoader value={loader}>
+      <ExpandAllProvider value>
+        <AgentMessageParts message={message} />
+      </ExpandAllProvider>
+    </CommandOutputLoader>
+  )
+}
+
+export const CommandOutputDownloading: StoryObj = {
+  name: 'Command output while its viewer downloads',
+  render: () => <OpenedCommand viewer="downloading" />,
+}
+
+export const CommandOutputFailed: StoryObj<{ retryTakes: number }> = {
+  name: 'Command output whose viewer failed to download',
+  args: { retryTakes: 1500 },
+  argTypes: {
+    retryTakes: {
+      control: { type: 'range', min: 0, max: 5000, step: 250 },
+      description:
+        'How long the download Retry starts takes (ms): focus waits on the output meanwhile',
+    },
+  },
+  render: ({ retryTakes }) => <OpenedCommand viewer="failsOnce" retryTakes={retryTakes} />,
 }
 
 export const FullAgentTurn: StoryObj = {

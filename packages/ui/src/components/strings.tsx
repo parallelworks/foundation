@@ -38,6 +38,8 @@ export interface UIStrings {
     /** A filter's choice that turns it off, showing everything. */
     all: string
     loading: string
+    /** In place of a panel or a popup whose code fails to download. */
+    panelFailed: string
     loadMore: string
     showMore: string
     showLess: string
@@ -139,6 +141,8 @@ export interface UIStrings {
     limitReached: (max: number) => string
     /** Names the button on a chosen value's chip that takes it out. */
     removeValue: (label: string) => string
+    /** In place of a picker's list, when its code fails to download. */
+    optionsFailed: string
   }
   datePicker: {
     /** The button's text while no date is chosen. */
@@ -516,6 +520,8 @@ export interface UIStrings {
     quickMore: (count: number) => string
     /** The date picker's entry that picks days on a calendar. */
     customDate: string
+    /** In place of the calendar, when it fails to download. */
+    datePickerFailed: string
     /** Two days a filter spans. */
     between: (from: string, to: string) => string
     /** A day in a chip; by default without the year while it is this year. `locale` is
@@ -645,6 +651,7 @@ const DEFAULT_STRINGS: UIStrings = {
     filter: 'Filter',
     all: 'All',
     loading: 'Loading…',
+    panelFailed: "Couldn't load this panel.",
     loadMore: 'Load more',
     showMore: 'Show more',
     showLess: 'Show less',
@@ -720,6 +727,7 @@ const DEFAULT_STRINGS: UIStrings = {
     suggested: 'Suggested',
     limitReached: (max) => `Up to ${max}`,
     removeValue: (label) => `Remove ${label}`,
+    optionsFailed: "Couldn't load the options.",
   },
   datePicker: {
     pickDate: 'Pick a date',
@@ -1033,6 +1041,7 @@ const DEFAULT_STRINGS: UIStrings = {
     },
     quickMore: (count) => `+${count} more`,
     customDate: 'Custom…',
+    datePickerFailed: "Couldn't load the date picker.",
     between: (from, to) => `${from} – ${to}`,
     formatDate: (date, locale) =>
       dayFormat(locale)[

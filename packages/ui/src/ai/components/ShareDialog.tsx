@@ -1,317 +1,92 @@
-import { useCallback, useEffect, useState, useTransition } from 'react'
-import { Checkbox } from '../../components/Checkbox'
-import { Combobox } from '../../components/Combobox'
+import { Suspense, useEffect, useState } from 'react'
 import { ConfirmModal } from '../../components/ConfirmModal'
 import { Loader } from '../../components/Loader'
+import { LoadBoundary, onDemand } from '../../components/onDemand'
 import { useStrings } from '../../components/Provider'
-import { Select } from '../../components/Select'
-import { toast } from '../../components/Toast'
-import { Tooltip } from '../../components/Tooltip'
-import { ShareIcon, TrashIcon } from '../../icons'
+import { useRetryOnOpen } from '../../components/useRetryOnOpen'
+import { ShareIcon } from '../../icons'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
-import type { ShareGroup, SharePermission, SharePermissionLevel } from '../types'
+import type { ShareDialogProps } from './ShareDialogImpl'
 
-type TeamPermission = SharePermission & { team: string }
+// The dialog and its pickers only show once someone shares, so they load when it is about to open.
+const shareDialog = onDemand(() => import('./ShareDialogImpl'))
 
-function isTeamPermission(p: SharePermission): p is TeamPermission {
-  return !!p.team && !p.entireOrganization
+export const preloadShareDialog = shareDialog.preload
+
+/** Who a conversation is shared with: the organization, and groups each with
+ *  view or collaborate access. Its code loads as it first opens. */
+export default function ShareDialog(props: ShareDialogProps) {
+  const { adapter } = useChat()
+  // Kept once opened, so it closes with its animation and opens again at once.
+  const [opened, setOpened] = useState(props.isOpen)
+  if (props.isOpen && !opened) {
+    setOpened(true)
+  }
+  if (!adapter.sharing || !opened) {
+    return null
+  }
+  return <LoadedShareDialog {...props} />
 }
 
-interface ShareDialogProps {
-  conversationId: string
+// Mounted as it first opens, so a dialog loaded ahead, from a hover, draws at once.
+function LoadedShareDialog({ conversationId, isOpen, onClose }: ShareDialogProps) {
+  const { Part: Dialog, attempt, retry: reload } = shareDialog.usePart('default')
+  // It stays mounted once opened, so a failure is tried again as Share opens it again.
+  const { onError, retry } = useRetryOnOpen(isOpen, reload)
+  return (
+    <LoadBoundary
+      key={attempt}
+      onError={onError}
+      failed={<ShareDialogStandIn isOpen={isOpen} onClose={onClose} onRetry={retry} />}
+    >
+      <Suspense fallback={<ShareDialogStandIn isOpen={isOpen} onClose={onClose} />}>
+        <Dialog conversationId={conversationId} isOpen={isOpen} onClose={onClose} />
+      </Suspense>
+    </LoadBoundary>
+  )
+}
+
+/** The dialog's frame while its code downloads, as it looks while it reads who has access; with
+ *  `onRetry`, the download failed, and it says so with Retry in place of Save. */
+export function ShareDialogStandIn({
+  isOpen,
+  onClose,
+  onRetry,
+}: {
   isOpen: boolean
   onClose: () => void
-}
-
-export default function ShareDialog({ conversationId, isOpen, onClose }: ShareDialogProps) {
+  onRetry?: (() => void) | undefined
+}) {
   const { strings } = useChatConfig()
   const { common } = useStrings()
   const t = strings.shareConversation
-  const { adapter } = useChat()
-  const sharing = adapter.sharing
-  const [permissions, setPermissions] = useState<SharePermission[]>([])
-  const [teams, setTeams] = useState<ShareGroup[]>([])
-  const [loading, setLoading] = useState(false)
-  const [saving, startSaveTransition] = useTransition()
-  const [orgViewAccess, setOrgViewAccess] = useState(false)
-  const [orgCollaborateAccess, setOrgCollaborateAccess] = useState(false)
-
-  // Track original permissions to compare for changes
-  const [originalPermissions, setOriginalPermissions] = useState<SharePermission[]>([])
-  const [originalOrgCollaborateAccess, setOriginalOrgCollaborateAccess] = useState(false)
-
-  // Load current permissions and available teams
-  useEffect(() => {
-    if (!isOpen || !sharing) {
-      return
-    }
-
-    const loadData = async () => {
-      setLoading(true)
-      try {
-        const perms = await sharing.listPermissions(conversationId)
-        setPermissions(perms)
-        setOriginalPermissions([...perms])
-
-        // Check for org-wide permissions
-        const orgPerm = perms.find((p) => p.entireOrganization)
-        if (orgPerm) {
-          setOrgViewAccess(true)
-          setOrgCollaborateAccess(orgPerm.permission === 'collaborate')
-          setOriginalOrgCollaborateAccess(orgPerm.permission === 'collaborate')
-        } else {
-          setOrgViewAccess(false)
-          setOrgCollaborateAccess(false)
-          setOriginalOrgCollaborateAccess(false)
-        }
-
-        setTeams(await sharing.listGroups())
-      } catch (error) {
-        console.error('Failed to load sharing data:', error)
-        toast.error(t.loadError)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadData()
-  }, [isOpen, conversationId, sharing, t.loadError])
-
-  const handleSave = useCallback(() => {
-    if (!sharing) {
-      return
-    }
-    startSaveTransition(async () => {
-      try {
-        // Handle organization permission changes
-        const hadOrgPerm = originalPermissions.find((p) => p.entireOrganization)
-        const wantOrgPerm = orgViewAccess
-
-        if (wantOrgPerm && !hadOrgPerm) {
-          await sharing.addPermission(conversationId, {
-            permission: orgCollaborateAccess ? 'collaborate' : 'view',
-            entireOrganization: true,
-          })
-        } else if (!wantOrgPerm && hadOrgPerm?.id) {
-          await sharing.removePermission(conversationId, hadOrgPerm.id)
-        } else if (
-          wantOrgPerm &&
-          hadOrgPerm?.id &&
-          (originalOrgCollaborateAccess !== orgCollaborateAccess ||
-            (hadOrgPerm.permission === 'collaborate') !== orgCollaborateAccess)
-        ) {
-          await sharing.updatePermission(
-            conversationId,
-            hadOrgPerm.id,
-            orgCollaborateAccess ? 'collaborate' : 'view',
-          )
-        }
-
-        // Handle team permission changes
-        const originalTeamPerms = originalPermissions.filter(isTeamPermission)
-        const currentTeamPerms = permissions.filter(isTeamPermission)
-
-        // Find groups to add
-        for (const perm of currentTeamPerms) {
-          const original = originalTeamPerms.find((p) => p.team === perm.team)
-          if (!original) {
-            await sharing.addPermission(conversationId, {
-              permission: perm.permission,
-              team: perm.team,
-              entireOrganization: false,
-            })
-          } else if (original.permission !== perm.permission && original.id) {
-            await sharing.updatePermission(conversationId, original.id, perm.permission)
-          }
-        }
-
-        // Find teams to remove
-        for (const original of originalTeamPerms) {
-          const stillExists = currentTeamPerms.find((p) => p.team === original.team)
-          if (!stillExists && original.id) {
-            await sharing.removePermission(conversationId, original.id)
-          }
-        }
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : String(error))
-        return
-      }
-
-      toast.success(t.saveSuccess)
-      onClose()
-    })
-  }, [
-    sharing,
-    conversationId,
-    permissions,
-    originalPermissions,
-    orgViewAccess,
-    orgCollaborateAccess,
-    originalOrgCollaborateAccess,
-    onClose,
-    t.saveSuccess,
-  ])
-
-  const handleAddTeam = useCallback(
-    (teamId: string) => {
-      if (permissions.some((p) => p.team === teamId)) {
-        return
-      }
-      const team = teams.find((candidate) => candidate.id === teamId)
-      if (team) {
-        setPermissions((prev) => [
-          ...prev,
-          {
-            team: teamId,
-            teamName: team.name,
-            permission: 'view',
-            entireOrganization: false,
-          },
-        ])
-      }
-    },
-    [teams, permissions],
-  )
-
-  const handleRemoveTeam = useCallback((teamId: string) => {
-    setPermissions((prev) => prev.filter((p) => p.team !== teamId))
-  }, [])
-
-  const handleTeamPermissionChange = useCallback(
-    (teamId: string, permission: SharePermissionLevel) => {
-      setPermissions((prev) => prev.map((p) => (p.team === teamId ? { ...p, permission } : p)))
-    },
-    [],
-  )
-
-  if (!sharing) {
-    return null
-  }
-
-  const teamPermissions = permissions.filter(isTeamPermission)
-  const permissionItems = [
-    { label: t.viewOnly, value: 'view' as const },
-    { label: t.canCollaborate, value: 'collaborate' as const },
-  ]
-  const availableTeams = teams.filter((team) => !permissions.some((p) => p.team === team.id))
-
   return (
     <ConfirmModal
       open={isOpen}
       onClose={onClose}
       align="center"
       title={t.title}
-      confirmLabel={common.save}
+      confirmLabel={onRetry ? common.retry : common.save}
       cancelLabel={common.cancel}
-      onConfirm={handleSave}
-      confirmDisabled={saving}
+      onConfirm={() => onRetry?.()}
+      confirmDisabled={!onRetry}
+      closeOnConfirm={false}
     >
-      <div className="space-y-4">
-        {loading ? (
-          <div className="py-4">
-            <Loader size={24} label={common.loading} />
-          </div>
-        ) : (
-          <>
-            {/* Organization-wide access */}
-            <div className="border theme-border rounded-lg p-3">
-              <h3 className="font-medium text-sm mb-2">{t.orgAccess}</h3>
-              <div className="space-y-2">
-                <label className="flex items-center gap-2">
-                  <Checkbox
-                    checked={orgViewAccess}
-                    onCheckedChange={(on) => {
-                      setOrgViewAccess(on)
-                      if (!on) {
-                        setOrgCollaborateAccess(false)
-                      }
-                    }}
-                  />
-                  <span className="text-sm">{t.orgCanView}</span>
-                </label>
-                <label className="flex items-center gap-2 ml-4">
-                  <Checkbox
-                    checked={orgCollaborateAccess}
-                    onCheckedChange={setOrgCollaborateAccess}
-                    disabled={!orgViewAccess}
-                  />
-                  <span className="text-sm">{t.allowCollaboration}</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Group access */}
-            <div className="border theme-border rounded-lg p-3">
-              <h3 className="font-medium text-sm mb-2">{t.groupAccess}</h3>
-
-              {/* Current team permissions */}
-              {teamPermissions.length > 0 ? (
-                <ul className="space-y-2 mb-3 max-h-[200px] overflow-y-auto">
-                  {teamPermissions.map((perm) => (
-                    <li
-                      key={perm.team}
-                      className="flex items-center justify-between theme-muted-panel rounded px-2 py-1.5"
-                    >
-                      <span className="text-sm theme-text">{perm.teamName || perm.team}</span>
-                      <div className="flex items-center gap-2">
-                        <div className="w-40">
-                          <Select<SharePermissionLevel>
-                            items={permissionItems}
-                            value={perm.permission}
-                            onValueChange={(level) => {
-                              if (level !== null) {
-                                handleTeamPermissionChange(perm.team, level)
-                              }
-                            }}
-                            aria-label={perm.teamName || perm.team}
-                          />
-                        </div>
-                        <Tooltip content={common.remove}>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveTeam(perm.team)}
-                            className="p-1 rounded hover:bg-(--theme-error-muted)"
-                            aria-label={`${common.remove} ${perm.teamName || perm.team}`}
-                          >
-                            <TrashIcon className="w-3 h-3 text-(--theme-error)" />
-                          </button>
-                        </Tooltip>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm theme-muted-text mb-3">{t.noGroups}</p>
-              )}
-
-              {/* Add group dropdown */}
-              {availableTeams.length > 0 && (
-                // Picking a group adds it to the list above, so the field itself stays empty.
-                <Combobox
-                  items={availableTeams.map((team) => ({ label: team.name, value: team.id }))}
-                  value={null}
-                  onValueChange={(teamId) => {
-                    if (teamId !== null) {
-                      handleAddTeam(teamId)
-                    }
-                  }}
-                  placeholder={t.addGroups}
-                  aria-label={t.addGroups}
-                />
-              )}
-            </div>
-
-            {/* Info text */}
-            <p className="text-xs theme-muted-text">{t.info}</p>
-          </>
-        )}
-      </div>
+      {onRetry ? (
+        <p role="alert" className="text-sm text-(--theme-error-text)">
+          {t.dialogFailed}
+        </p>
+      ) : (
+        <div className="py-4">
+          <Loader size={24} label={common.loading} />
+        </div>
+      )}
     </ConfirmModal>
   )
 }
 
-// Export a button component for easy integration
+/** Opens the share dialog, whose code starts loading as the pointer or focus reaches it. */
 export function ShareButton({
   conversationId,
   disabled = false,
@@ -333,6 +108,8 @@ export function ShareButton({
       <button
         type="button"
         onClick={() => setIsOpen(true)}
+        onPointerEnter={preloadShareDialog}
+        onFocus={preloadShareDialog}
         disabled={disabled}
         className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] theme-muted-text transition-colors hover:theme-muted-panel hover:theme-text disabled:opacity-50"
         title={strings.shareConversation.shareButton}

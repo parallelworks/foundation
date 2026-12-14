@@ -26,7 +26,7 @@ import {
   SidebarIcon,
   TrashIcon,
 } from '../../icons'
-import { MoreButton, rowContextMenuProps, useRowMenuActive } from '../../list/index'
+import { MoreButton, rowContextMenuProps, useRowMenuActive } from '../../list/rowMenu'
 
 const SIDEBAR_RAIL_WIDTH_PX = 48
 export const SIDEBAR_DEFAULT_WIDTH_PX = 256

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { ClusterIcon, FolderIcon, RefreshIcon, UploadIcon } from '../icons'
+import { ComboboxDownload } from '../test/lazyCombobox'
 import { type Breadcrumb, Breadcrumbs, type BreadcrumbsProps } from './Breadcrumbs'
 import { Button } from './Button'
 
@@ -299,6 +300,37 @@ export const Switcher: Story = {
     await userEvent.click(within(list).getByRole('option', { name: /Cycle 11/ }))
     await waitFor(() =>
       expect(canvas.getByRole('heading', { level: 1 })).toHaveTextContent('Cycle 11: Hardening'),
+    )
+  },
+}
+
+/** The switcher opened before its list's code has downloaded: the crumb says it is busy, and
+ *  the list opens once the code arrives. The download starts once the page is idle, or as the
+ *  pointer or focus reaches the crumb, so this rarely shows for long. */
+export const SwitcherLoading: Story = {
+  render: () => (
+    <ComboboxDownload state="held">
+      <SwitchingTrail />
+    </ComboboxDownload>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('combobox', { name: 'Switch cycle Cycle 12' }),
+    )
+  },
+}
+
+/** The switcher's list failed to download: the crumb stays, and a note under it offers Retry,
+ *  which loads it here. */
+export const SwitcherFailed: Story = {
+  render: () => (
+    <ComboboxDownload state="failing">
+      <SwitchingTrail />
+    </ComboboxDownload>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('combobox', { name: 'Switch cycle Cycle 12' }),
     )
   },
 }

@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useCallback, useRef, useState } from 'react'
 import { type OpenMenu, useContextMenu } from '../../components/ContextMenu'
 import type { MenuEntry } from '../../components/MenuEntries'
 import { useStrings } from '../../components/Provider'
@@ -9,7 +9,7 @@ import { useChatConfig } from '../core/config'
 import { conversationToMarkdown, downloadText, exportFilename } from '../core/exportConversation'
 import type { ConversationSummary } from '../types'
 import { useRowDialogs, useSessionMenu } from '../ui/sidebar'
-import ShareDialog from './ShareDialog'
+import ShareDialog, { preloadShareDialog } from './ShareDialog'
 
 export type ConversationGroupKey =
   | 'groupToday'
@@ -64,7 +64,24 @@ export function useConversationActions(): {
   const { common } = useStrings()
   const t = strings.sidebar
   const { adapter, deleteConversation, updateConversationTitle } = useChat()
-  const { openMenu, contextMenu } = useContextMenu()
+  const { openMenu: openContextMenu, contextMenu } = useContextMenu()
+  // The Share actions these menus carry, so a menu that offers Share starts loading its dialog as
+  // it opens, and the dialog then opens at once. Not every row offers it.
+  const shareActions = useRef(new WeakSet<object>())
+  const openMenu = useCallback<OpenMenu>(
+    (at, items, options) => {
+      if (items.some((entry) => 'onClick' in entry && shareActions.current.has(entry.onClick))) {
+        preloadShareDialog()
+      }
+      return openContextMenu(at, items, options)
+    },
+    [openContextMenu],
+  )
+  const shareAction = (conv: ConversationSummary) => {
+    const onClick = () => setSharing(conv.id)
+    shareActions.current.add(onClick)
+    return { onClick }
+  }
   const [sharing, setSharing] = useState<string | null>(null)
   const { requestDelete, requestRename, dialogs } = useRowDialogs<ConversationSummary>({
     strings: {
@@ -95,10 +112,7 @@ export function useConversationActions(): {
     sessionMenu({
       rename: { onClick: () => requestRename(conv) },
       // Only the owner can change who a conversation is shared with.
-      share:
-        adapter.sharing && conv.isOwner !== false
-          ? { onClick: () => setSharing(conv.id) }
-          : undefined,
+      share: adapter.sharing && conv.isOwner !== false ? shareAction(conv) : undefined,
       download: { onClick: () => void download(conv.id) },
       remove: { onClick: () => requestDelete(conv, row) },
     })

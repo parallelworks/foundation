@@ -16,6 +16,7 @@ import {
   UploadIcon,
   UserIcon,
 } from '../icons'
+import { ComboboxDownload } from '../test/lazyCombobox'
 import { PHOTO } from '../test/photo'
 import {
   applyTheme,
@@ -1589,6 +1590,36 @@ export const CreateModalFull: StoryObj = {
     const title = await screen.findByRole('textbox', { name: 'Issue title' })
     await waitFor(() => expect(title).toBeVisible())
   },
+}
+
+async function openStatusPill(canvasElement: HTMLElement) {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: 'New issue' }))
+  await userEvent.click(await screen.findByRole('combobox', { name: /^Status/ }))
+}
+
+/** A property pill opened before its list's code has downloaded: the pill says it is busy, and
+ *  the list opens once the code arrives. A host can keep this dialog closed on a page without
+ *  downloading the list at all. */
+export const CreateModalPillLoading: StoryObj = {
+  name: 'Create modal, pill loading',
+  render: () => (
+    <ComboboxDownload state="held">
+      <FullIssueDemo />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openStatusPill(canvasElement),
+}
+
+/** A property pill whose list failed to download: the pill stays, and a note under it offers
+ *  Retry, which loads it here. */
+export const CreateModalPillFailed: StoryObj = {
+  name: 'Create modal, pill failed',
+  render: () => (
+    <ComboboxDownload state="failing">
+      <FullIssueDemo />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openStatusPill(canvasElement),
 }
 
 const clusters = [

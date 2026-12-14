@@ -26,6 +26,7 @@ import { StoryViewport } from '../stories/harness'
 import {
   ConversationSidebar,
   type ConversationSidebarGroup,
+  DrawerStandIn,
   sidebarDrawerProps,
 } from './ConversationSidebar'
 import {
@@ -411,6 +412,22 @@ function InDrawerExample(args: InDrawerStoryArgs) {
 export const InDrawer: StoryObj<InDrawerStoryArgs> = {
   args: { open: true },
   render: (args) => <InDrawerExample {...args} key={String(args.open)} />,
+}
+
+/** A list's drawer opened before its code has downloaded, which only a narrow layout loads. */
+export const DrawerLoading: StoryObj = {
+  render: () => <DrawerStandIn label="Tasks" onClose={() => console.info('[close]')} />,
+}
+
+/** A list's drawer whose code failed to download: it says so, with Retry. */
+export const DrawerFailed: StoryObj = {
+  render: () => (
+    <DrawerStandIn
+      label="Tasks"
+      onClose={() => console.info('[close]')}
+      onRetry={() => console.info('[retry]')}
+    />
+  ),
 }
 
 export const Rail: StoryObj = {

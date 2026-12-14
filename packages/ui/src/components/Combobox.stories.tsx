@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { expect, screen, userEvent, within } from 'storybook/test'
 import { CloudIcon, ClusterIcon, NodeIcon } from '../icons'
 import { Autocomplete, Combobox, type ComboboxGroup, type ComboboxItem } from './Combobox'
+import { LazyCombobox, LazyComboboxStandIn } from './LazyCombobox'
 
 interface FieldArgs {
   disabled: boolean
@@ -220,6 +221,72 @@ export const GroupHeadings: StoryObj<FieldArgs> = {
     await expect(screen.queryAllByRole('option')).toHaveLength(0)
     await expect(screen.getByText('gamma')).toBeInTheDocument()
   },
+}
+
+const chipTrigger = (label: string) => (
+  <button
+    type="button"
+    className="inline-flex h-7 items-center rounded-md border border-(--theme-border) px-2 text-xs font-medium"
+  >
+    {label}
+  </button>
+)
+
+function OnDemandDemo(args: FieldArgs) {
+  const [value, setValue] = useState<string | null>('alpha/large')
+  return (
+    <LazyCombobox
+      aria-label="Model"
+      items={sessions}
+      value={value}
+      onValueChange={setValue}
+      disabled={args.disabled}
+      placeholder={args.placeholder}
+      trigger={chipTrigger(value ?? 'Model')}
+    />
+  )
+}
+
+/** A button's picker whose list loads apart from the page: the button draws at once, and the
+ *  list's code downloads once the page is idle, as the pointer or focus reaches it, or as it
+ *  opens. */
+export const OnDemand: StoryObj<FieldArgs> = {
+  render: (args) => <OnDemandDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: /^Model/ }))
+    await expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await expect(screen.getByPlaceholderText('Pick one')).toHaveFocus()
+  },
+}
+
+/** Opened before its list has downloaded: the button says it is busy until the list opens. */
+export const OnDemandLoading: StoryObj<FieldArgs> = {
+  render: (args) => (
+    <LazyComboboxStandIn
+      aria-label="Model"
+      items={sessions}
+      value="alpha/large"
+      placeholder={args.placeholder}
+      trigger={chipTrigger('alpha/large')}
+      waiting
+      failed={false}
+    />
+  ),
+}
+
+/** The list failed to download: the button stays, and a note under it offers Retry. */
+export const OnDemandFailed: StoryObj<FieldArgs> = {
+  render: (args) => (
+    <LazyComboboxStandIn
+      aria-label="Model"
+      items={sessions}
+      value="alpha/large"
+      placeholder={args.placeholder}
+      trigger={chipTrigger('alpha/large')}
+      waiting={false}
+      failed
+    />
+  ),
 }
 
 const regions = Array.from({ length: 5000 }, (_, i) => `region-${String(i).padStart(4, '0')}`)
