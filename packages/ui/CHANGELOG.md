@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.167.0](https://github.com/parallelworks/foundation/compare/ui-v0.166.1...ui-v0.167.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the file explorer's Download menu offers the host's command for a selected folder ([#958](https://github.com/parallelworks/foundation/issues/958))
+
+### Features
+
+* **ui:** the file explorer's Download menu offers the host's command for a selected folder ([#958](https://github.com/parallelworks/foundation/issues/958)) ([f61c179](https://github.com/parallelworks/foundation/commit/f61c1792b11c59252ee2f16ba5369efa2780e8cb))
+* **ui:** the permission picker offers plan, and says why when the machine rules it out ([#959](https://github.com/parallelworks/foundation/issues/959)) ([9ca8661](https://github.com/parallelworks/foundation/commit/9ca8661d2b7d34e6e57d49cd40a925ce2020172f))
+
+
+### Bug Fixes
+
+* **ui:** unsent answers disappear when switching sessions ([#960](https://github.com/parallelworks/foundation/issues/960)) ([4f28541](https://github.com/parallelworks/foundation/commit/4f2854130ee2f686e6d94b822f2fc3d5a5f8264a))
+
 ## [0.166.1](https://github.com/parallelworks/foundation/compare/ui-v0.166.0...ui-v0.166.1) (2026-12-13)
 
 
