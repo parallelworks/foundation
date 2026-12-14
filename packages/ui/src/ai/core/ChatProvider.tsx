@@ -744,7 +744,10 @@ export function ChatProvider({
     loadModels()
   }, [loadProviders, loadModels])
 
-  const resolvedConfig = useMemo(() => resolveChatConfig(config), [config])
+  const resolvedConfig = useMemo(
+    () => ({ ...resolveChatConfig(config), readerId: currentUser.id }),
+    [config, currentUser.id],
+  )
 
   const createConversation = useCallback(
     async (title?: string): Promise<string | null> => {
