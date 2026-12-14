@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.167.1](https://github.com/parallelworks/foundation/compare/ui-v0.167.0...ui-v0.167.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ui:** the logo loader's P has a square corner at its foot instead of a notch ([#962](https://github.com/parallelworks/foundation/issues/962)) ([8a35975](https://github.com/parallelworks/foundation/commit/8a359759ec9ac183a81fbb000145c645a4b24d4f))
+
 ## [0.167.0](https://github.com/parallelworks/foundation/compare/ui-v0.166.1...ui-v0.167.0) (2026-12-14)
 
 
