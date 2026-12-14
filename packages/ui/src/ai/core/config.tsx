@@ -126,6 +126,7 @@ export interface ChatUIConfig {
 }
 
 export interface ResolvedChatConfig {
+  readerId?: string
   LinkComponent: ComponentType<ChatLinkProps>
   extraLinks: NonNullable<ChatUIConfig['extraLinks']>
   slots: NonNullable<ChatUIConfig['slots']>

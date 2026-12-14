@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useMemo, useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { onDemand } from '../../../components/onDemand'
+import { TabPanel, Tabs } from '../../../components/Tabs'
 import { parseSubagentNotice, subagentDeliveryLine } from '../../agent/transcript'
 import {
   makeAgentTurn,
@@ -819,10 +820,12 @@ function AskRoundTrip({
   questions,
   multiSelect,
   previews = false,
+  withNavigation = false,
 }: {
   questions: number
   multiSelect: boolean
   previews?: boolean
+  withNavigation?: boolean
 }) {
   const ask = useMemo(
     () => makeApprovalPart({ kind: 'ask', questions, multiSelect, previews }),
@@ -841,7 +844,7 @@ function AskRoundTrip({
         : ask
     return makeMessage({ content: null, parts: [part] })
   }, [ask, answer])
-  return (
+  const transcript = (
     <AgentMessageParts
       message={message}
       onApprovalAnswer={(id, value) => {
@@ -850,6 +853,40 @@ function AskRoundTrip({
       }}
     />
   )
+  if (!withNavigation) {
+    return transcript
+  }
+  return (
+    <Tabs
+      label="Sessions"
+      items={[
+        { value: 'retry', label: 'Retry failed tests' },
+        { value: 'summary', label: 'Update tool summaries' },
+      ]}
+    >
+      <TabPanel value="retry">{transcript}</TabPanel>
+      <TabPanel value="summary">
+        <AgentMessageParts message={makeMessage({ content: null, parts: [makeTodoSnapshot()] })} />
+      </TabPanel>
+    </Tabs>
+  )
+}
+
+export const AskDraft: StoryObj = {
+  render: () => <AskRoundTrip questions={3} multiSelect={false} withNavigation />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: /Shard 4/ }))
+    await userEvent.click(canvas.getByRole('button', { name: /Hosted/ }))
+    const field = await canvas.findByPlaceholderText('Type your answer…')
+    await userEvent.type(field, 'Check the runner logs first')
+    await userEvent.click(canvas.getByRole('tab', { name: 'Update tool summaries' }))
+    await waitFor(() => expect(field).not.toBeInTheDocument())
+    await userEvent.click(canvas.getByRole('tab', { name: 'Retry failed tests' }))
+    await expect(await canvas.findByPlaceholderText('Type your answer…')).toHaveValue(
+      'Check the runner logs first',
+    )
+  },
 }
 
 // A lone question: a pick only chooses, and Send sends it; on a single-select one, the pick's card

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatConfigProvider, resolveChatConfig } from '../../core/config'
-import type { ApprovalQuestion } from '../../types'
-import { AskApproval } from './AskApproval'
+import type { ApprovalPart, ApprovalQuestion } from '../../types'
+import { AskAnswered, AskApproval } from './AskApproval'
 
 vi.mock('../../ui/Markdown', () => ({
   __esModule: true,
@@ -52,6 +52,76 @@ const card = (label: string) => within(option(label).parentElement as HTMLElemen
 
 // The question left behind stays until its exit ends, a frame after the switch.
 const switched = () => waitFor(() => expect(screen.getAllByRole('tabpanel')).toHaveLength(1))
+
+beforeEach(() => window.sessionStorage.clear())
+
+describe('pending answer drafts', () => {
+  it('returns to the same question with picks, notes and untrimmed text, without sending', async () => {
+    const onAnswer = vi.fn()
+    const part: ApprovalPart = {
+      kind: 'approval',
+      id: 'q1',
+      approvalKind: 'ask',
+      questions: [database, checks],
+    }
+    const ask = <AskApproval part={part} onAnswer={onAnswer} />
+    const { unmount } = render(ask)
+    pressN(option('Postgres'))
+    fireEvent.change(notesField(), { target: { value: 'with replicas' } })
+    fireEvent.click(tab('Checks'))
+    await switched()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lint' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+      target: { value: ' and the docs build ' },
+    })
+    unmount()
+
+    render(ask)
+    expect(tab('Checks')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Lint' })).toBeChecked()
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue(' and the docs build ')
+    expect(onAnswer).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Submit answers' }))
+    expect(onAnswer).toHaveBeenCalledWith('q1', {
+      kind: 'ask',
+      answers: [
+        { picked: ['Postgres'], notes: 'with replicas' },
+        { picked: ['Lint'], text: 'and the docs build' },
+      ],
+    })
+  })
+
+  it('keeps a draft with its approval and reader until the question is resolved', () => {
+    const part: ApprovalPart = {
+      kind: 'approval',
+      id: 'q1',
+      approvalKind: 'ask',
+      questions: [database],
+    }
+    const pending = (id: string, readerId: string) => (
+      <ChatConfigProvider value={{ ...resolveChatConfig(), readerId }}>
+        <AskApproval part={{ ...part, id }} onAnswer={vi.fn()} />
+      </ChatConfigProvider>
+    )
+    const field = () => screen.getByRole('textbox', { name: 'Your answer' })
+    const { rerender } = render(pending('q1', 'alice'))
+    fireEvent.change(field(), { target: { value: 'SQLite' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    rerender(pending('q2', 'alice'))
+    expect(field()).toHaveValue('')
+    rerender(pending('q1', 'bob'))
+    expect(field()).toHaveValue('')
+    rerender(pending('q1', 'alice'))
+    expect(field()).toHaveValue('SQLite')
+    rerender(
+      <ChatConfigProvider value={{ ...resolveChatConfig(), readerId: 'alice' }}>
+        <AskAnswered part={{ ...part, resolved: true }} />
+      </ChatConfigProvider>,
+    )
+    rerender(pending('q1', 'alice'))
+    expect(field()).toHaveValue('')
+  })
+})
 
 describe('AskApproval with several questions', () => {
   it('shows a tab per question, named by its header or its place', () => {

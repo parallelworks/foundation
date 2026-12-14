@@ -10,6 +10,7 @@ import { hiddenCount, sanitizeLabel } from '../../agent/toolfmt'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
 import type { ApprovalPart, ApprovalQuestion, ApprovalQuestionAnswer } from '../../types'
 import Markdown from '../../ui/Markdown'
+import { DRAFT_MAX_LENGTH } from '../chatDraft'
 import { SendingMark, useAnswerSending } from './answerSending'
 import { ShownText } from './ShownText'
 
@@ -23,6 +24,58 @@ interface Given {
 }
 
 const unanswered: Given = { picked: [], text: '', own: false, notes: '' }
+
+interface AskDraft {
+  given: Given[]
+  active: number
+}
+
+function useAskDraftKey(id: string) {
+  const { readerId } = useChatConfig()
+  return `aiAskDraft:${JSON.stringify([readerId, id])}`
+}
+
+function readAskDraft(key: string, questions: ApprovalQuestion[]): AskDraft {
+  try {
+    const raw = window.sessionStorage.getItem(key)
+    if (raw) {
+      const draft: AskDraft = JSON.parse(raw)
+      if (
+        Number.isInteger(draft.active) &&
+        draft.active >= 0 &&
+        draft.active < questions.length &&
+        Array.isArray(draft.given) &&
+        draft.given.length === questions.length &&
+        draft.given.every(
+          (g) =>
+            typeof g?.text === 'string' &&
+            typeof g.notes === 'string' &&
+            typeof g.own === 'boolean' &&
+            Array.isArray(g.picked) &&
+            g.picked.every((label) => typeof label === 'string'),
+        )
+      ) {
+        return draft
+      }
+    }
+  } catch {}
+  return { given: questions.map(() => unanswered), active: 0 }
+}
+
+function storeAskDraft(key: string, draft?: AskDraft) {
+  try {
+    const raw = draft?.given.some((g) => g.picked.length || g.text || g.notes)
+      ? JSON.stringify(draft)
+      : ''
+    if (raw && raw.length <= DRAFT_MAX_LENGTH) {
+      window.sessionStorage.setItem(key, raw)
+    } else {
+      window.sessionStorage.removeItem(key)
+    }
+  } catch {
+    // The form still works when the browser blocks storage.
+  }
+}
 
 type QuestionKind = 'single' | 'multi' | 'text'
 
@@ -137,12 +190,21 @@ export function AskApproval({
   part: ApprovalPart
   onAnswer?: PartRendererProps['onApprovalAnswer']
 }) {
+  const draftKey = useAskDraftKey(part.id)
   const questions = part.questions ?? []
   // An ask with no questions this card can read is answered where it was asked.
   if (!onAnswer || questions.length === 0) {
     return <AskPending part={part} questions={questions} />
   }
-  return <AskForm id={part.id} questions={questions} onAnswer={onAnswer} />
+  return (
+    <AskForm
+      key={draftKey}
+      draftKey={draftKey}
+      id={part.id}
+      questions={questions}
+      onAnswer={onAnswer}
+    />
+  )
 }
 
 function AskPending({ part, questions }: { part: ApprovalPart; questions: ApprovalQuestion[] }) {
@@ -171,10 +233,12 @@ function AskPending({ part, questions }: { part: ApprovalPart; questions: Approv
 }
 
 function AskForm({
+  draftKey,
   id,
   questions,
   onAnswer,
 }: {
+  draftKey: string
   id: string
   questions: ApprovalQuestion[]
   onAnswer: NonNullable<PartRendererProps['onApprovalAnswer']>
@@ -182,8 +246,11 @@ function AskForm({
   const { strings } = useChatConfig()
   const { common } = useStrings()
   const t = strings.agentTranscript
-  const [given, setGiven] = useState<Given[]>(() => questions.map(() => unanswered))
-  const [active, setActive] = useState(0)
+  const [draft, setDraft] = useState(() => readAskDraft(draftKey, questions))
+  const { given, active } = draft
+  const setGiven = (given: Given[]) => setDraft((prev) => ({ ...prev, given }))
+  const setActive = (active: number) => setDraft((prev) => ({ ...prev, active }))
+  useEffect(() => storeAskDraft(draftKey, draft), [draftKey, draft])
   // Notes stay open once they hold text; until then they are a button that opens them.
   const [notesOpen, setNotesOpen] = useState<boolean[]>(() => questions.map(() => false))
   const body = useRef<HTMLDivElement>(null)
@@ -665,6 +732,9 @@ function AskReply({ answer }: { answer: ApprovalQuestionAnswer }) {
 
 /** An older record has one `answer` in place of `answers`. */
 export function AskAnswered({ part }: { part: ApprovalPart }) {
+  const draftKey = useAskDraftKey(part.id)
+  // A send can fail. Only a resolved question has taken the answer.
+  useEffect(() => storeAskDraft(draftKey), [draftKey])
   const { strings } = useChatConfig()
   const t = strings.agentTranscript
   const questions = part.questions ?? []
