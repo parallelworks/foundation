@@ -172,6 +172,17 @@ export const AgentComposer: StoryObj<{
   ),
 }
 
+// Under a read-only ceiling the menu keeps plan, disabled, and says which setting rules it out.
+export const AgentComposerReadOnlyCeiling: typeof AgentComposer = {
+  ...AgentComposer,
+  args: { ...AgentComposer.args, mode: 'read-only', ceiling: 'read-only' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('combobox', { name: 'Choose what the agent may do' }),
+    )
+  },
+}
+
 type HostFilesStoryArgs = { accept: string; disabled: boolean }
 
 function HostFilesExample({ accept, disabled }: HostFilesStoryArgs) {

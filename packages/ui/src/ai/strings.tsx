@@ -285,6 +285,10 @@ export interface ChatStrings {
     autoHint: string
     bypassPermissionsHint: string
     planHint: string
+    /** Under plan when the machine's ceiling, `ceiling` its label, is below it. */
+    planAboveCeiling: (ceiling: string) => string
+    /** Under plan when the machine does not accept plan. */
+    planUnsupported: string
   }
   effort: {
     /** Names the picker, its panel and its slider for assistive technology. */
@@ -706,6 +710,9 @@ export const defaultChatStrings: ChatStrings = {
     bypassPermissionsHint:
       'Every action is taken without asking, including commands that change the system.',
     planHint: 'The workspace is left unchanged while a plan is drafted.',
+    planAboveCeiling: (ceiling) =>
+      `Unavailable: this machine's settings allow at most ${ceiling} from here.`,
+    planUnsupported: 'Unavailable: this machine does not accept plan mode.',
   },
   effort: {
     choose: 'Effort',
