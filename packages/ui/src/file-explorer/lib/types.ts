@@ -45,11 +45,12 @@ export type TStorageGroup = {
   icon?: IconType | undefined
 }
 
-/** A file the host is asked to name or download: its storage, key and name. */
+/** A file or folder the host is asked to name or download: its storage, key and name. */
 export interface ExplorerObject {
   storage: TStorage
   key: string
   name: string
+  type: 'file' | 'directory'
 }
 
 export type TStorageObject = {

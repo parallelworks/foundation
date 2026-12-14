@@ -945,27 +945,25 @@ export default function FileExplorer({
     setUploadModalOpen(true)
   }
 
-  const hasFolderSelected = (): boolean => {
-    if (checkedItems.size > 0) {
-      return Array.from(checkedItems)
-        .map((path) => treeMap[path])
-        .some((node) => node && node.type === 'directory')
-    }
-    if (selectedNode && selectedNode.type === 'directory') {
-      return true
-    }
-    return false
+  // The checked items, or else the open file or folder. A storage's root is
+  // where it opens, so it is never offered for download as a whole.
+  const getNodesToDownload = (): TreeNode[] => {
+    const nodes =
+      checkedItems.size > 0
+        ? Array.from(checkedItems)
+            .map((path) => treeMap[path])
+            .filter((node): node is TreeNode => node !== undefined)
+        : selectedNode
+          ? [selectedNode]
+          : []
+    return nodes.filter((node) => !node.root)
   }
 
-  // The checked files, or else the open file.
-  const getFilesToDownload = (): TreeNode[] => {
-    if (checkedItems.size > 0) {
-      return Array.from(checkedItems)
-        .map((path) => treeMap[path])
-        .filter((node): node is TreeNode => node?.type === 'file')
-    }
-    return selectedNode?.type === 'file' ? [selectedNode] : []
-  }
+  const hasFolderSelected = (): boolean =>
+    getNodesToDownload().some((node) => node.type === 'directory')
+
+  const getFilesToDownload = (): TreeNode[] =>
+    getNodesToDownload().filter((node) => node.type === 'file')
 
   const handleDownload = async () => {
     const filesToDownload = getFilesToDownload()
@@ -1327,13 +1325,15 @@ export default function FileExplorer({
   }
 
   const generateDownloadCommand = (): string => {
-    const filesToDownload = getFilesToDownload()
-    if (!downloadCommand || filesToDownload.length === 0) {
+    const nodesToDownload = getNodesToDownload()
+    if (!downloadCommand || nodesToDownload.length === 0) {
       return ''
     }
-    const objects = filesToDownload.flatMap((node) => {
+    const objects = nodesToDownload.flatMap((node) => {
       const storage = findStorage(node.storageId)
-      return storage ? [{ storage, key: getObjectKeyFromNode(node), name: node.name }] : []
+      return storage
+        ? [{ storage, key: getObjectKeyFromNode(node), name: node.name, type: node.type }]
+        : []
     })
     return downloadCommand.build(objects)
   }
@@ -1686,6 +1686,8 @@ export default function FileExplorer({
   }
 
   const downloadCommandText = generateDownloadCommand()
+  const nothingToDownload = getNodesToDownload().length === 0
+  const folderSelected = hasFolderSelected()
   const downloadBlockedLimit = getFilesToDownload()
     .map((node) => exceededTransferLimit(node, findStorage(node.storageId)))
     .find((limit) => limit !== undefined)
@@ -1701,8 +1703,8 @@ export default function FileExplorer({
         size: 'sm',
       })}
       disabled={
-        (checkedItems.size === 0 && selectedNode?.type !== 'file') ||
-        hasFolderSelected() ||
+        nothingToDownload ||
+        (folderSelected && !downloadCommandText) ||
         !selectedNode?.storageId ||
         downloadBlockedReason !== undefined
       }
@@ -1996,8 +1998,11 @@ export default function FileExplorer({
                         <ActionRow
                           action={{
                             label: t.chrome.downloadFromBrowser,
-                            description: t.chrome.downloadFromBrowserHint,
+                            description: folderSelected
+                              ? t.chrome.downloadFolderWithCli
+                              : t.chrome.downloadFromBrowserHint,
                             icon: <DownloadIcon />,
+                            disabled: folderSelected,
                             onClick: handleDownload,
                           }}
                         />
