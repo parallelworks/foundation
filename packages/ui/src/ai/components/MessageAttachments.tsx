@@ -7,6 +7,7 @@ import { safeUrl } from '../../safeUrl'
 import { useChatConfig } from '../core/config'
 import type { AttachmentRef } from '../types'
 import AttachmentImageViewer, { type ViewableImage } from './AttachmentImageViewer'
+import { thumbnailProps, useImageUploads } from './ImageUploadProgress'
 
 const chipClasses =
   'inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-(--theme-muted-panel-bg)'
@@ -48,6 +49,7 @@ export default function MessageAttachments({
   className?: string | undefined
 }) {
   const t = useChatConfig().strings.attachmentManager
+  const uploads = useImageUploads()
   const [viewing, setViewing] = useState<number | null>(null)
   const thumbnails = useRef(new Map<number, HTMLElement>())
   // Without a host viewer, the message's pictures open in the page's own.
@@ -106,6 +108,7 @@ export default function MessageAttachments({
               (href || onOpen) && 'transition-colors hover:theme-hover',
             )
 
+        const props = thumbnailProps(className, thumbnail ? uploads?.get(att.id) : undefined)
         if (href) {
           return (
             <a
@@ -119,7 +122,7 @@ export default function MessageAttachments({
                   open()
                 }
               }}
-              className={className}
+              {...props}
             >
               {body}
             </a>
@@ -133,7 +136,7 @@ export default function MessageAttachments({
               type="button"
               onClick={open}
               aria-label={thumbnail ? undefined : t.open(name)}
-              className={className}
+              {...props}
             >
               {body}
             </button>

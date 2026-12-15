@@ -21,6 +21,7 @@ import * as layout from './components/ChatLayout.stories'
 import * as messageList from './components/ChatMessageList.stories'
 import * as sidebar from './components/ChatSidebar.stories'
 import * as thread from './components/ChatThread.stories'
+import * as composerImages from './components/ComposerImages.stories'
 import * as sessionView from './components/SessionView.stories'
 import * as shareDialog from './components/ShareDialog.stories'
 import { useChatConfig } from './core/config'
@@ -54,6 +55,7 @@ const SUITES = {
   sessionView,
   sidebar,
   composer,
+  composerImages,
   emptyState,
   shareDialog,
   notices,

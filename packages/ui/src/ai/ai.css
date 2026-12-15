@@ -4,6 +4,23 @@
 /* A chat's reading text also carries .chat-ink, which styles nothing: hosts' stylesheets select
  * it. */
 
+/* Only a new byte count moves the edge; even a brief stall must hold its position. */
+.pw-image-upload {
+  position: relative;
+  overflow: hidden;
+}
+.pw-image-upload::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgb(0 0 0 / 42%);
+  box-shadow:
+    inset 2px 0 rgb(255 255 255 / 92%),
+    inset 3px 0 rgb(0 0 0 / 35%);
+  transform: translateX(var(--pw-image-sent));
+}
+
 /* Links */
 .markdown a {
   color: var(--theme-link, #428bca);
