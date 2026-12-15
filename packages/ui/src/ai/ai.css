@@ -138,15 +138,15 @@
   opacity: 0;
   transition: opacity 150ms ease-out;
 }
-.markdown [data-streamdown="table-wrapper"]:hover > div:first-child,
-.markdown [data-streamdown="table-wrapper"]:focus-within > div:first-child {
-  opacity: 1;
-}
 .markdown [data-streamdown="table-wrapper"] > div:last-child {
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
+}
+.markdown [data-streamdown="table-wrapper"]:hover > div:first-child,
+.markdown [data-streamdown="table-wrapper"]:focus-within > div:first-child {
+  opacity: 1;
 }
 .markdown [data-streamdown="table-wrapper"] table {
   margin: 0;
@@ -339,6 +339,7 @@
  * its edge, and a short, soft shadow that deepens while it has focus. The
  * shadow is black on every scheme; an ink-colored one would glow on dark. */
 .chat-composer {
+  --chat-accent: var(--theme-accent, var(--theme-accent, #06354f));
   box-shadow:
     0 0 0 1px color-mix(in oklab, var(--theme-app, #000) 12%, transparent),
     0 1px 2px rgb(0 0 0 / 0.04),
@@ -471,7 +472,6 @@
  * focus ring, the thinking shimmer and the tint on what the reader wrote. Everything else stays ink, so the accent always means "this is the
  * conversation's own voice or the reader's next move". */
 .chat-thread,
-.chat-composer,
 .chat-empty,
 .chat-reasoning-body {
   --chat-accent: var(--theme-accent, var(--theme-accent, #06354f));

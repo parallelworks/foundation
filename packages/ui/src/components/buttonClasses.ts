@@ -5,12 +5,7 @@ import { cx } from '../cx'
  *  `danger` confirms what can't be undone; `danger-outline` is a destructive
  *  action that isn't the view's confirmation, such as Revoke or Disable on a row. */
 export type ButtonVariant =
-  | 'primary'
-  | 'secondary'
-  | 'outline'
-  | 'ghost'
-  | 'danger'
-  | 'danger-outline'
+  'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'danger-outline'
 
 /** `md` (32px) lines up with inputs and is the default; `lg` (40px) is for a
  *  standalone page's one action, such as signing in or approving a device.

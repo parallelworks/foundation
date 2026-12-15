@@ -4,15 +4,7 @@ import { getFileExtension } from '../lib/utils'
 export { getFileExtension }
 
 export type PreviewKind =
-  | 'image'
-  | 'video'
-  | 'audio'
-  | 'pdf'
-  | 'code'
-  | 'csv'
-  | 'notebook'
-  | 'archive'
-  | 'unsupported'
+  'image' | 'video' | 'audio' | 'pdf' | 'code' | 'csv' | 'notebook' | 'archive' | 'unsupported'
 
 /** Short-lived so the link doesn't linger; an hour covers a viewing session. */
 export const PREVIEW_URL_EXPIRES_IN = 60 * 60

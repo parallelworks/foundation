@@ -22,7 +22,7 @@ jobs:
       contents: read # checkout
     services:
       postgres:
-        image: postgres:18@sha256:979bccfde35445db618c65107d27d08c6c21339d8dc3ad4c830c6633947be0e4
+        image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
         env:
           POSTGRES_DB: foundation_test
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -102,15 +102,15 @@ jobs:
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-      # Same prefix-restore scheme as the go job. The Postgres binaries the
-      # test downloads are cached with it.
+      # Same prefix-restore scheme as the go job. Cache the embedded database's
+      # binaries and supervisor with it.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: go-cache
         with:
           path: |
             ${{ steps.go-paths.outputs.build }}
             ${{ steps.go-paths.outputs.modules }}
-            ~/.embedded-postgres-go
+            ~/.cache/embedded-postgres/v2
           key: go-dev-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('dev/go.sum', 'tools/go.sum') }}
           restore-keys: go-dev-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-
       - name: Check
@@ -121,7 +121,7 @@ jobs:
           path: |
             ${{ steps.go-paths.outputs.build }}
             ${{ steps.go-paths.outputs.modules }}
-            ~/.embedded-postgres-go
+            ~/.cache/embedded-postgres/v2
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   js:

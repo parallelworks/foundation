@@ -85,7 +85,7 @@ Object.defineProperty(window, 'sessionStorage', {
   },
 })
 
-const textarea = () => screen.getByPlaceholderText('Ask anything') as HTMLTextAreaElement
+const textarea = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Ask anything' })
 
 beforeEach(() => {
   storage.clear()

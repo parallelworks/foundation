@@ -22,6 +22,9 @@
     text-align: start;
     transition: color 150ms ease-out;
   }
+  :where(.pw-frame-nav-page) > .pw-frame-nav-item {
+    padding-inline-end: 28px;
+  }
   /* Backgrounds fade by opacity on layers: Chromium runs background-color transitions on the
      compositor, and an item repainted mid-fade shows its starting color for a frame as the fade
      ends, flashing the highlight back to the item just left. */
@@ -42,18 +45,18 @@
   .pw-frame-nav-item::after {
     background: var(--theme-sidebar-active-bg, var(--theme-accent-subtle));
   }
-  .pw-frame-nav-item:hover,
   :where(.pw-frame-nav-row:hover, .pw-frame-nav-page:hover) > .pw-frame-nav-item,
-  :where(.pw-frame-nav-row:hover > .pw-frame-nav-page) > .pw-frame-nav-item {
+  :where(.pw-frame-nav-row:hover > .pw-frame-nav-page) > .pw-frame-nav-item,
+  .pw-frame-nav-item:hover {
     /* Halfway from the sidebar's text to full contrast: a translucent text gains half its missing opacity. */
     color: oklch(
       from var(--theme-sidebar-text, var(--theme-app)) calc(l + (l - 0.5) * 0.5) c h /
       calc(alpha + (1 - alpha) * 0.5)
     );
   }
-  .pw-frame-nav-item:hover::before,
   :where(.pw-frame-nav-row:hover, .pw-frame-nav-page:hover) > .pw-frame-nav-item::before,
-  :where(.pw-frame-nav-row:hover > .pw-frame-nav-page) > .pw-frame-nav-item::before {
+  :where(.pw-frame-nav-row:hover > .pw-frame-nav-page) > .pw-frame-nav-item::before,
+  .pw-frame-nav-item:hover::before {
     opacity: 1;
   }
   .pw-frame-nav-item:is([aria-current], [data-selected]) {
@@ -179,9 +182,6 @@
   /* A group with its own page: the link fills the row, and its toggle sits at the row's end. */
   .pw-frame-nav-page {
     position: relative;
-  }
-  :where(.pw-frame-nav-page) > .pw-frame-nav-item {
-    padding-inline-end: 28px;
   }
   :where(.pw-frame-nav-row) > .pw-frame-nav-page > .pw-frame-nav-item {
     padding-inline-end: 52px;

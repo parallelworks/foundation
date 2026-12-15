@@ -8,7 +8,7 @@ import '@testing-library/jest-dom/vitest'
 import { composeStories } from '@storybook/react-vite'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as imageViewer from './components/AttachmentImageViewer.stories'
 import * as attachments from './components/AttachmentManager.stories'
 import * as attachmentUpload from './components/AttachmentUpload.stories'
@@ -62,6 +62,12 @@ const SUITES = {
   conversationSidebar,
   layout,
 } as const
+
+beforeEach(() => {
+  // The smoke tests don't load images, so bypass the incompatible jsdom Blob conversion.
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:story-image')
+  return () => createObjectURL.mockRestore()
+})
 
 afterEach(cleanup)
 

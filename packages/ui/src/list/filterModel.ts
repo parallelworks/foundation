@@ -115,11 +115,7 @@ export const DATE_PRESETS = ['today', '-7d', '-30d', '-90d', 'month'] as const
 /** A relative date a filter can hold: today, this month or year so far, every date (`all`), or
  *  the last N hours or days (`-24h`, `-365d`). */
 export type DatePreset =
-  | (typeof DATE_PRESETS)[number]
-  | 'year'
-  | 'all'
-  | `-${number}h`
-  | `-${number}d`
+  (typeof DATE_PRESETS)[number] | 'year' | 'all' | `-${number}h` | `-${number}d`
 
 const DEFAULT_OPERATORS: Record<FilterKind, readonly FilterOperator[]> = {
   enum: ['is', 'isNot'],

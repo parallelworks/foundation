@@ -111,11 +111,12 @@ Object.defineProperty(window, 'localStorage', {
 const handle = () => screen.getByRole('separator')
 const container = () => handle().parentElement as HTMLElement
 
+const mousePointer = { pointerId: 1, pointerType: 'mouse' }
 const pointerDown = (clientX: number) =>
-  fireEvent(handle(), new MouseEvent('pointerdown', { bubbles: true, clientX }))
+  fireEvent.pointerDown(handle(), { ...mousePointer, clientX })
 const pointerMove = (clientX: number) =>
-  fireEvent(handle(), new MouseEvent('pointermove', { bubbles: true, clientX }))
-const pointerUp = () => fireEvent(handle(), new MouseEvent('pointerup', { bubbles: true }))
+  fireEvent.pointerMove(handle(), { ...mousePointer, clientX })
+const pointerUp = () => fireEvent.pointerUp(handle(), mousePointer)
 
 beforeEach(() => {
   storage.clear()

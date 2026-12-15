@@ -12,11 +12,7 @@ import { useRowDialogs, useSessionMenu } from '../ui/sidebar'
 import ShareDialog, { preloadShareDialog } from './ShareDialog'
 
 export type ConversationGroupKey =
-  | 'groupToday'
-  | 'groupYesterday'
-  | 'groupThisWeek'
-  | 'groupThisMonth'
-  | 'groupOlder'
+  'groupToday' | 'groupYesterday' | 'groupThisWeek' | 'groupThisMonth' | 'groupOlder'
 
 /** Conversations by how long ago they last changed, the time each row shows,
  *  newest group first, leaving out the groups with none. Each key names its

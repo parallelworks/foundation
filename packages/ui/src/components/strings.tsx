@@ -546,12 +546,7 @@ export interface UIStrings {
  *  504), `server` (any other 5xx), and `network` for a request that never
  *  reached the server. */
 export type ErrorPageKind =
-  | 'notFound'
-  | 'forbidden'
-  | 'unauthenticated'
-  | 'unavailable'
-  | 'server'
-  | 'network'
+  'notFound' | 'forbidden' | 'unauthenticated' | 'unavailable' | 'server' | 'network'
 
 const OPERATOR_WORDS: Record<FilterOperator, (count: number) => string> = {
   is: (n) => (n > 1 ? 'is any of' : 'is'),

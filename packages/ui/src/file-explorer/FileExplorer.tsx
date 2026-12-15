@@ -1930,8 +1930,7 @@ export default function FileExplorer({
                     <input
                       type="file"
                       multiple
-                      // @ts-expect-error - The `webkitdirectory` attribute is not standard but widely supported for folder uploads
-                      webkitdirectory="true"
+                      {...{ webkitdirectory: 'true' }}
                       ref={folderInputRef}
                       className="hidden"
                       onChange={(e) => {

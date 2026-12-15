@@ -300,7 +300,11 @@ const CORPUS = [...CASES, ...prefixes(MATH_REPLY), ...prefixes(PLAIN_REPLY), ...
 
 describe('hasMath', () => {
   it('reads math with the math plugin’s own syntax and settings', () => {
-    expect(math.remarkPlugin).toEqual(remarkMathPlugin)
+    const text = 'Inline $$x^2$$, not $5 or $10, then:\n\n$$\nx^2\n$$'
+    const parser = unified().use(remarkParse)
+    expect(parser().use([remarkMathPlugin]).parse(text)).toEqual(
+      parser().use([math.remarkPlugin]).parse(text),
+    )
   })
 
   it('finds math in the hand-written cases where the math plugin typesets it', () => {

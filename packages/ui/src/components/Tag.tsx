@@ -127,8 +127,7 @@ export function Tag({
 
 /** One tag of a `TagList`: a string is its own key and label. */
 export type TagItem =
-  | string
-  | { key: string; label: ReactNode; color?: string | undefined; href?: string | undefined }
+  string | { key: string; label: ReactNode; color?: string | undefined; href?: string | undefined }
 
 export interface TagListProps extends TagStyle {
   tags: readonly TagItem[]
