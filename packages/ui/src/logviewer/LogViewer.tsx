@@ -322,11 +322,7 @@ const LogLine = memo(function LogLine({
 })
 
 type TimeRangeErrorKey =
-  | 'invalidStartTime'
-  | 'invalidEndTime'
-  | 'endBeforeStart'
-  | 'endInFuture'
-  | ''
+  'invalidStartTime' | 'invalidEndTime' | 'endBeforeStart' | 'endInFuture' | ''
 
 function validateTimeRange(from: string, to: string): TimeRangeErrorKey {
   if (from === '' && to === '') {

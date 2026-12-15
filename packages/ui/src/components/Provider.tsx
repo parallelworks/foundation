@@ -38,8 +38,7 @@ export interface UINavigation {
 }
 
 export type WorkflowJsonRef =
-  | { kind: 'marketplace'; slug: string; version: string }
-  | { kind: 'workflow'; name: string }
+  { kind: 'marketplace'; slug: string; version: string } | { kind: 'workflow'; name: string }
 
 export interface RunFileResult {
   data: string | undefined

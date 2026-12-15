@@ -1077,8 +1077,7 @@ function ListPopup<Value>({
 }
 
 type Row<Value> =
-  | { kind: 'group'; group: EntryGroup<Value> }
-  | { kind: 'item'; entry: Entry<Value>; index: number }
+  { kind: 'group'; group: EntryGroup<Value> } | { kind: 'item'; entry: Entry<Value>; index: number }
 
 // Base UI navigates by leaf item, so group headings are rows of their own that items count past.
 function toRows<Value>(
