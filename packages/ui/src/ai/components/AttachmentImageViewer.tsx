@@ -71,7 +71,7 @@ export default function AttachmentImageViewer({
   onClose,
   returnFocusTo,
 }: {
-  images: ViewableImage[]
+  images: readonly ViewableImage[]
   /** The image shown, or null while the viewer is closed. */
   index: number | null
   onIndexChange: (index: number) => void

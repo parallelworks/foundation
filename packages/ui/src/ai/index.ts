@@ -58,6 +58,7 @@ export {
   ConnectToolsLink,
   ManageProvidersLink,
 } from './components/ComposerChrome'
+export { type ComposerImage, ComposerImages } from './components/ComposerImages'
 export { readDraft } from './components/chatDraft'
 export {
   type ConversationGroupKey,
@@ -65,6 +66,7 @@ export {
   useConversationActions,
 } from './components/conversationActions'
 export { default as DragOverlay } from './components/DragOverlay'
+export { ImageUploadProgress } from './components/ImageUploadProgress'
 export {
   default as ModelSelector,
   getProviderKeyFromModelId,

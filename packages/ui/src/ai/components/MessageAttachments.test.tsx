@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AttachmentRef } from '../types'
+import { ImageUploadProgress } from './ImageUploadProgress'
 import MessageAttachments from './MessageAttachments'
 
 const PREVIEW = 'data:image/png;base64,iVBORw0KGgo='
@@ -45,6 +46,39 @@ afterEach(() => {
 function viewerImage(name: string) {
   return within(screen.getByRole('dialog', { name })).getByRole('img', { name })
 }
+
+it('matches progress by ID even when links and buttons share a preview', async () => {
+  const message = (
+    <MessageAttachments
+      attachments={[image('a', { previewUrl: PREVIEW }), image('b', { previewUrl: PREVIEW })]}
+      downloadUrl={(id) => (id === 'a' ? download(id) : '')}
+    />
+  )
+  const show = (percentages: Map<string, number>) => (
+    <ImageUploadProgress percentages={percentages} label={(id) => `Sending ${id}`}>
+      {message}
+    </ImageUploadProgress>
+  )
+  const { rerender } = render(
+    show(
+      new Map([
+        ['b', 25],
+        ['a', 75],
+      ]),
+    ),
+  )
+  const link = screen.getByRole('link', { name: 'a.png' })
+  const button = screen.getByRole('button', { name: 'b.png' })
+  expect(link).toHaveStyle({ '--pw-image-sent': '75%' })
+  expect(button).toHaveStyle({ '--pw-image-sent': '25%' })
+  fireEvent.click(button)
+  await screen.findByRole('dialog', { name: 'b.png' })
+  rerender(show(new Map()))
+  expect(link).not.toHaveClass('pw-image-upload')
+  expect(button).not.toHaveClass('pw-image-upload')
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(viewerImage('b.png')).toHaveAttribute('src', PREVIEW)
+})
 
 describe('message image viewer', () => {
   it('opens on a plain click and closes on its close button, returning focus to the thumbnail', async () => {
