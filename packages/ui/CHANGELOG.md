@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.168.0](https://github.com/parallelworks/foundation/compare/ui-v0.167.1...ui-v0.168.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** per-image upload progress in the composer and messages ([#967](https://github.com/parallelworks/foundation/issues/967)) ([ba6600c](https://github.com/parallelworks/foundation/commit/ba6600c8b038410858b9d57aade3b03b0712036a))
+
 ## [0.167.1](https://github.com/parallelworks/foundation/compare/ui-v0.167.0...ui-v0.167.1) (2026-12-14)
 
 
