@@ -1005,9 +1005,16 @@ interface ConfirmArgs {
   pending?: boolean
   error?: string
   initialFocus?: 'cancel' | 'confirm' | undefined
+  typeToConfirm?: string
 }
 
-function ConfirmDemo({ destructive = false, pending, error, initialFocus }: ConfirmArgs) {
+function ConfirmDemo({
+  destructive = false,
+  pending,
+  error,
+  initialFocus,
+  typeToConfirm,
+}: ConfirmArgs) {
   const [open, setOpen] = useState(false)
   const [snapshots, setSnapshots] = useState(false)
   return (
@@ -1028,6 +1035,7 @@ function ConfirmDemo({ destructive = false, pending, error, initialFocus }: Conf
         pending={pending}
         error={error || undefined}
         initialFocus={initialFocus}
+        typeToConfirm={typeToConfirm || undefined}
       >
         {destructive && (
           <label className="flex items-center gap-2 text-sm">
@@ -1044,10 +1052,14 @@ function ConfirmDemo({ destructive = false, pending, error, initialFocus }: Conf
  *  and on Cancel when the action can't be undone. */
 export const ConfirmModalStory: StoryObj<ConfirmArgs> = {
   name: 'Confirm modal',
-  args: { pending: false, error: '', initialFocus: undefined },
+  args: { pending: false, error: '', initialFocus: undefined, typeToConfirm: '' },
   argTypes: {
     pending: { description: 'Work the host runs: the buttons wait.' },
     error: { control: 'text', description: 'Why the last confirm failed.' },
+    typeToConfirm: {
+      control: 'text',
+      description: 'What to type before the action goes ahead, such as a name; empty for none.',
+    },
     initialFocus: {
       control: 'inline-radio',
       options: [undefined, 'cancel', 'confirm', 'first-control'],
@@ -1071,6 +1083,20 @@ export const DestructiveConfirmModal: StoryObj = {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete cluster?' })
     await waitFor(() => expect(dialog).toBeVisible())
     await expect(dialog).toHaveAccessibleDescription('Its jobs stop and its disks are erased.')
+  },
+}
+
+/** An action that can't be taken back asks for its name first: the field takes focus, and the
+ *  action stays disabled until the name is typed exactly. Enter confirms. */
+export const ConfirmModalTypeName: StoryObj = {
+  name: 'Confirm modal, type the name to confirm',
+  render: () => <ConfirmDemo destructive typeToConfirm="gpu-cluster-east" />,
+  play: async ({ canvasElement }) => {
+    await openModal(canvasElement)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete cluster?' })
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: /gpu-cluster-east/ })).toHaveFocus(),
+    )
   },
 }
 

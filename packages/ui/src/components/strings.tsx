@@ -63,6 +63,9 @@ export interface UIStrings {
     copyThing: (label: string) => string
     copiedThing: (label: string) => string
     copyThingFailed: (label: string) => string
+    /** The label of the field an action that can't be taken back asks for first, `name` being
+     *  what to type, such as the name of what it destroys. */
+    typeToConfirm: (name: string) => ReactNode
     /** A count past a badge's cap, `max` already formatted, such as "99+". */
     countOverflow: (max: string) => string
     /** Read out where a value is missing, which shows as a dash. */
@@ -661,6 +664,11 @@ const DEFAULT_STRINGS: UIStrings = {
     copyThing: (label) => `Copy ${label}`,
     copiedThing: (label) => `Copied ${label}`,
     copyThingFailed: (label) => `Couldn't copy ${label}`,
+    typeToConfirm: (name) => (
+      <>
+        Type <strong>{name}</strong> to confirm:
+      </>
+    ),
     countOverflow: (max) => `${max}+`,
     noValue: 'None',
     invalidName: 'Use letters, numbers, dashes, and underscores.',

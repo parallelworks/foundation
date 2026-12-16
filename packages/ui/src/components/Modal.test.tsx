@@ -297,6 +297,40 @@ describe('ConfirmModal focus, pending and errors', () => {
     )
   })
 
+  it('asks for the name before confirming, and clears it as it reopens', async () => {
+    const onConfirm = vi.fn()
+    const dialog = (open: boolean) => (
+      <ConfirmModal
+        open={open}
+        onClose={vi.fn()}
+        destructive
+        title="Delete cluster?"
+        confirmLabel="Delete"
+        onConfirm={onConfirm}
+        typeToConfirm="gpu-cluster-east"
+      />
+    )
+    const { rerender } = render(dialog(true))
+    const field = screen.getByRole('textbox', { name: /Type gpu-cluster-east to confirm/ })
+    await waitFor(() => expect(field).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
+    fireEvent.change(field, { target: { value: 'gpu-cluster' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
+    fireEvent.change(field, { target: { value: 'gpu-cluster-east' } })
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeEnabled()
+    fireEvent.keyDown(field, { key: 'Enter' })
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce())
+
+    rerender(dialog(false))
+    rerender(dialog(true))
+    expect(screen.getByRole('textbox', { name: /Type gpu-cluster-east to confirm/ })).toHaveValue(
+      '',
+    )
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
+  })
+
   it('keeps to the buttons when the body holds no field, or only a checkbox', async () => {
     render(
       <ConfirmModal
