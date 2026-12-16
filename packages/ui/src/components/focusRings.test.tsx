@@ -58,6 +58,6 @@ describe('focus rings', () => {
         grants={GRANTS}
       />,
     )
-    expect(drawsFocusRing(screen.getByRole('button', { name: /^Admin/ }))).toBe(true)
+    expect(drawsFocusRing(screen.getByRole('button', { name: /^analytics-admins/ }))).toBe(true)
   })
 })
