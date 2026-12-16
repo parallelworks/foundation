@@ -20,6 +20,7 @@ import { escapeClosesLayer } from '../core/useKeyboardShortcuts'
 import type { ChatMessage as Message, StreamingStore } from '../types'
 import ChatActivity from './ChatActivity'
 import ChatInput, { type ChatInputHandle } from './ChatInput'
+import type { MessageActions } from './ChatMessage'
 import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
 import DragOverlay from './DragOverlay'
 import { type FindSource, TranscriptFindBar, useTranscriptFind } from './TranscriptFind'
@@ -66,6 +67,9 @@ export interface SessionViewProps {
   onNavigateBranch?: (messageId: string) => void
   /** A promise it returns holds the approval as sending its answer until it settles. */
   onApprovalAnswer?: ApprovalAnswerHandler
+  /** Buttons the host adds to a message's actions, after the view's own. A reply with no
+   *  actions of its own shows them still. Stable, as a new one draws every message again. */
+  messageActions?: MessageActions | undefined
   showAuthor?: boolean
   currentUsername?: string
   /** Shown above the transcript, such as a blocked allocation or an
@@ -145,6 +149,7 @@ export default function SessionView({
   onRetry,
   onNavigateBranch,
   onApprovalAnswer,
+  messageActions,
   showAuthor,
   currentUsername,
   banners,
@@ -359,6 +364,7 @@ export default function SessionView({
             onRegenerateMessage={onRegenerate}
             onRetryMessage={onRetry}
             {...(onApprovalAnswer ? { onApprovalAnswer } : {})}
+            messageActions={messageActions}
             {...(footer ? { footer } : {})}
             {...(label ? { label } : {})}
             {...(flush ? { flush } : {})}

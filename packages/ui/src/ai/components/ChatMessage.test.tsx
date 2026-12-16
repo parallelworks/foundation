@@ -521,6 +521,38 @@ describe('ChatMessage', () => {
 
       expect(screen.getByRole('button', { name: 'Regenerate response' })).toBeInTheDocument()
     })
+
+    it("offers the host's actions on the reader's own message, after Edit", () => {
+      const action = { label: 'Branch and edit', icon: <span />, onClick: vi.fn() }
+      render(<ChatMessage {...defaultProps} onEdit={vi.fn()} messageActions={() => [action]} />)
+
+      const edit = screen.getByRole('button', { name: 'Edit message' })
+      const branch = screen.getByRole('button', { name: 'Branch and edit' })
+      expect(edit.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("leaves the host to decide on another person's prompt, which offers no Edit", () => {
+      const theirs = createMockMessage({
+        author: { id: 'user-1', username: 'jdoe', name: 'Jane Doe' },
+      })
+      const messageActions = vi.fn(() => [
+        { label: 'Branch and edit', icon: <span />, onClick: vi.fn() },
+      ])
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={theirs}
+          showAuthor
+          currentUsername="me"
+          onEdit={vi.fn()}
+          messageActions={messageActions}
+        />,
+      )
+
+      expect(screen.queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Branch and edit' })).toBeInTheDocument()
+      expect(messageActions).toHaveBeenCalledWith(theirs)
+    })
   })
 
   describe('attachments', () => {
@@ -914,6 +946,7 @@ describe('a turn someone else started', () => {
 })
 
 describe("an agent's reply", () => {
+  const continuing = { continues: false, continued: false, parts: undefined, said: undefined }
   const reply = createMockMessage({
     id: 'turn-1',
     role: 'assistant',
@@ -941,5 +974,51 @@ describe("an agent's reply", () => {
   it('shows no actions while it streams', () => {
     render(<ChatMessage {...defaultProps} message={reply} isStreaming />)
     expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument()
+  })
+
+  it("offers the host's actions after its own, for the reply the host gave", () => {
+    const onClick = vi.fn()
+    const messageActions = vi.fn(() => [{ label: 'Branch from here', icon: <span />, onClick }])
+    render(<ChatMessage {...defaultProps} message={reply} messageActions={messageActions} />)
+
+    const copy = screen.getByRole('button', { name: /copy/i })
+    const action = screen.getByRole('button', { name: 'Branch from here' })
+    expect(copy.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(action)
+    expect(messageActions).toHaveBeenCalledWith(reply)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it("offers the host's actions under a reply that only ran tools, with nothing to copy", () => {
+    const ran = createMockMessage({
+      role: 'assistant',
+      content: null,
+      parts: [{ kind: 'tool_call', id: 'c1', name: 'Bash', args: '{}', status: 'ok' }],
+    })
+    const action = { label: 'Branch from here', icon: <span />, onClick: vi.fn() }
+    render(<ChatMessage {...defaultProps} message={ran} messageActions={() => [action]} />)
+
+    expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Branch from here' })).toBeInTheDocument()
+  })
+
+  it("holds a host's action the host has marked unavailable", () => {
+    const action = { label: 'Branch from here', icon: <span />, onClick: vi.fn(), disabled: true }
+    render(<ChatMessage {...defaultProps} message={reply} messageActions={() => [action]} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Branch from here' }))
+    expect(screen.getByRole('button', { name: 'Branch from here' })).toBeDisabled()
+    expect(action.onClick).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['while it streams', { isStreaming: true }],
+    ['while the next message continues it', { seam: { ...continuing, continued: true } }],
+  ])('asks the host nothing %s, as it shows no actions', (_, props) => {
+    const messageActions = vi.fn(() => [])
+    render(
+      <ChatMessage {...defaultProps} message={reply} messageActions={messageActions} {...props} />,
+    )
+    expect(messageActions).not.toHaveBeenCalled()
   })
 })

@@ -40,7 +40,11 @@ export {
 } from './components/ChatLayout'
 // Named ChatMessageView so it doesn't shadow the ChatMessage type from
 // './types' at the package entry point.
-export { default as ChatMessageView } from './components/ChatMessage'
+export {
+  default as ChatMessageView,
+  type MessageAction,
+  type MessageActions,
+} from './components/ChatMessage'
 export { default as ChatMessageList } from './components/ChatMessageList'
 export { default as ChatSidebar } from './components/ChatSidebar'
 export {
