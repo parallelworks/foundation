@@ -28,6 +28,8 @@ const INDENT_PER_LEVEL = 21
 const GUIDE_OFFSET = 9
 const ROW_PAD_DIRECTORY = 8
 const ROW_PAD_FILE = 28
+/** Before a folder row's name, once its indent is paid: the chevron, the icon and the gaps between them. */
+const ROW_LEADING = 46
 
 /** Row pitch, with `space-y-0.5` folded in: absolutely positioned rows cannot use
  *  sibling margins. useTreePitchAudit warns if this drifts from the DOM. */
@@ -75,7 +77,7 @@ interface TreeViewProps {
     | undefined
   /** A row's name with what a filter matched marked; the name itself when left out. */
   mark?: ((name: string) => ReactNode) | undefined
-  /** After the last row, in the scroller: what a filter says once it leaves nothing. */
+  /** Said after the last row, in the column a child row's name starts in, once a filter leaves nothing. */
   afterRows?: ReactNode
 }
 
@@ -320,7 +322,14 @@ export function TreeView({
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {slots.map((slot) => renderRow(slot.index, slot.top, slot.height))}
       </div>
-      {afterRows}
+      {afterRows && (
+        <div
+          className="py-1.5 pr-2"
+          style={{ paddingLeft: indentStyle(1, true).paddingLeft + ROW_LEADING }}
+        >
+          {afterRows}
+        </div>
+      )}
     </div>
   )
 }

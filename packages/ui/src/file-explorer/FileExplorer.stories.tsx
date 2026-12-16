@@ -613,17 +613,10 @@ function markMatches(name: string, text: string) {
   )
 }
 
-// Said in the list's text column, where a row's name would start.
+// Said where a child row's name starts; the tree pays that indent.
 function nothingNamed(text: string) {
   return (
-    <p
-      style={{
-        margin: 0,
-        padding: '4px 12px 8px 56px',
-        color: 'var(--theme-muted-text-color)',
-        fontSize: 13,
-      }}
-    >
+    <p style={{ margin: 0, color: 'var(--theme-muted-text-color)', fontSize: 13 }}>
       Nothing here is named “{text}”.
     </p>
   )
