@@ -16,6 +16,7 @@ import { AddIcon, ChevronRightIcon, KeyIcon, LockIcon, OrganizationIcon, TrashIc
 import {
   type AccessModel,
   alsoHas,
+  canGrantMore,
   firstOfEach,
   type Holding,
   isOwner,
@@ -103,7 +104,6 @@ function Section({
   id,
   open,
   onOpenChange,
-  disabled,
   lead,
   title,
   description,
@@ -117,7 +117,6 @@ function Section({
   id: string
   open: boolean
   onOpenChange: (open: boolean) => void
-  disabled?: boolean
   lead?: ReactNode
   title: ReactNode
   description?: ReactNode
@@ -131,25 +130,18 @@ function Section({
 }) {
   return (
     <Collapsible.Root
-      open={open && !disabled}
+      open={open}
       onOpenChange={onOpenChange}
-      disabled={disabled}
       className="border-b border-(--theme-border)"
       onContextMenu={onContextMenu}
     >
       <Collapsible.Trigger
         id={id}
-        className={cx(
-          'group/section flex w-full items-center gap-3 px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus)',
-          disabled ? 'cursor-default' : 'cursor-pointer hover:bg-(--theme-hover)',
-        )}
+        className="group/section flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left hover:bg-(--theme-hover) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus)"
       >
         <ChevronRightIcon
           aria-hidden="true"
-          className={cx(
-            'size-4 shrink-0 text-(--theme-muted-text-color) transition-transform group-data-panel-open/section:rotate-90 motion-reduce:transition-none',
-            disabled && 'invisible',
-          )}
+          className="size-4 shrink-0 text-(--theme-muted-text-color) transition-transform group-data-panel-open/section:rotate-90 motion-reduce:transition-none"
         />
         {lead}
         <span className="flex min-w-0 flex-1 flex-col">
@@ -461,7 +453,6 @@ export function ByRole({
         id={sectionId(roleId)}
         open={expanded.has(roleId)}
         onOpenChange={(open) => onExpandedChange(roleId, open)}
-        disabled={all.size === 0}
         notice={failure}
         title={role.name}
         description={role.description}
@@ -564,6 +555,7 @@ export function ByPrincipal({
       return null
     }
     const owner = isOwner(model, principalId)
+    const grantsMore = canGrantMore(model, principalId)
     const held = model.held.get(principalId) ?? []
     const ownInherited = model.inherited.get(principalId) ?? []
     const roleIds = new Set(
@@ -695,9 +687,9 @@ export function ByPrincipal({
                 }
               />
             ))}
-            {!actions.readOnly && (!owner || held.length > 0) && (
+            {!actions.readOnly && (grantsMore || held.length > 0) && (
               <div className="flex flex-wrap items-center gap-2 ps-11 pe-4 pt-2">
-                {!owner && (
+                {grantsMore && (
                   <Button
                     variant="secondary"
                     size="sm"
@@ -709,10 +701,9 @@ export function ByPrincipal({
                 )}
                 {held.length > 0 && (
                   <Button
-                    variant="ghost"
+                    variant="danger-outline"
                     size="sm"
                     data-remove={removeKey({ principalId, roleIds: [], all: true })}
-                    className="text-(--theme-error-text)"
                     onClick={() =>
                       actions.onAskRemove({
                         principalId,
@@ -807,15 +798,15 @@ function rowEntries(
           })),
         },
       ]
-    : isOwner(model, principal.id)
-      ? []
-      : [
+    : canGrantMore(model, principal.id)
+      ? [
           {
             label: t.grantMoreRoles,
             icon: <AddIcon />,
             onClick: () => actions.onGrantMore(principal.id),
           },
         ]
+      : []
   return [
     ...lead,
     ...(lead.length > 0 ? [menuDivider] : []),

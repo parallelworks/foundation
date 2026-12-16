@@ -1,7 +1,8 @@
-import { type ReactNode, useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 import { Button } from '../components/Button'
 import { Callout } from '../components/Callout'
 import { Combobox, type ComboboxItem } from '../components/Combobox'
+import { ConfirmModal } from '../components/ConfirmModal'
 import { StatusBadge } from '../components/StatusBadge'
 import { type AccessModel, covers, grantPlan, isOwner } from './model'
 import {
@@ -35,7 +36,6 @@ export function useGrantView({
   failure,
   onGrant,
   onCancel,
-  focusLater,
   boundary,
   singleRole = false,
   t,
@@ -56,18 +56,14 @@ export function useGrantView({
   failure: ReactNode
   onGrant: (change: AccessChange) => void
   onCancel: () => void
-  /** Sends focus somewhere once the change it goes with has rendered. */
-  focusLater: (find: () => HTMLElement | null | undefined) => void
   /** The drawer's body, above its footer, which the open list fills. */
   boundary: Element | null
   /** One role each: the form picks one, and granting it takes the role each already holds. */
   singleRole?: boolean
   t: AccessStrings
-}): { body: ReactNode; footer: ReactNode } {
+}): { body: ReactNode; footer: ReactNode; confirming: boolean } {
   const uid = useId()
   const [confirming, setConfirming] = useState(false)
-  const keepButton = useRef<HTMLButtonElement>(null)
-  const grantId = `${uid}grant`
   const { principalIds, roleIds } = selection
   const roles = roleIds
     .map((id) => model.roleById.get(id))
@@ -88,8 +84,12 @@ export function useGrantView({
       ...(model.inherited.get(everyone.id) ?? []).map((holding) => holding.role),
     ].some((held) => held.id === role.id || covers(held, role))
 
+  const heldByAll = (role: AccessRole) =>
+    principalIds.length > 0 && grantPlan(model, principalIds, [role.id]).grant.length === 0
+  // A role picked before whoever already holds it stays, so it can be seen and taken back.
+  const offered = model.grantable.filter((role) => roleIds.includes(role.id) || !heldByAll(role))
   // A handful of roles, worked out afresh as the choices change.
-  const roleItems = model.grantable.map((role): ComboboxItem<string> => {
+  const roleItems = offered.map((role): ComboboxItem<string> => {
     const chosen = roleIds
       .filter((id) => id !== role.id)
       .map((id) => model.roleById.get(id))
@@ -120,7 +120,16 @@ export function useGrantView({
       : principalIds.length === 0
         ? { text: t.pickPrincipals, ready: false }
         : roleIds.length === 0
-          ? { text: t.pickRoles, ready: false }
+          ? {
+              text:
+                offered.length === 0
+                  ? t.nothingToGrant(
+                      principalIds.map(principalName),
+                      model.grantable.map((role) => role.name),
+                    )
+                  : t.pickRoles,
+              ready: false,
+            }
           : plan.grant.length === 0
             ? { text: t.nothingToGrant(principalIds.map(principalName), roleNames), ready: false }
             : {
@@ -134,7 +143,6 @@ export function useGrantView({
               }
 
   const grant = () => {
-    setConfirming(false)
     // Holding one role each, whoever gets the new one gives up the one they had.
     const revoke = singleRole
       ? [...new Set(plan.grant.map((granted) => granted.principalId))].flatMap((principalId) =>
@@ -202,43 +210,20 @@ export function useGrantView({
         </Callout>
       )}
       {failure}
+      <ConfirmModal
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title={t.confirmEveryoneTitle(roleNames, people)}
+        description={t.everyoneWarning(resourceName)}
+        confirmLabel={t.grantToEveryone}
+        destructive={roles.some((role) => role.privileged)}
+        initialFocus="cancel"
+        onConfirm={grant}
+      />
     </div>
   )
 
-  const stopConfirming = () => {
-    setConfirming(false)
-    focusLater(() => document.getElementById(grantId))
-  }
-  const footer = confirming ? (
-    // Asked in place, as a removal is, rather than in a dialog stacked on the drawer.
-    <fieldset
-      aria-labelledby={statusId}
-      className="m-0 flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-0 p-0"
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          // Takes back the question, not the form.
-          e.stopPropagation()
-          stopConfirming()
-        }
-      }}
-    >
-      <p id={statusId} className="m-0 min-w-0 flex-1 basis-48 text-sm font-medium">
-        {t.confirmEveryoneTitle(roleNames, people)}
-      </p>
-      <div className="ms-auto flex shrink-0 gap-2">
-        <Button ref={keepButton} variant="secondary" onClick={stopConfirming} disabled={saving}>
-          {t.common.cancel}
-        </Button>
-        <Button
-          variant={roles.some((role) => role.privileged) ? 'danger' : 'primary'}
-          loading={saving}
-          onClick={grant}
-        >
-          {t.grantToEveryone}
-        </Button>
-      </div>
-    </fieldset>
-  ) : (
+  const footer = (
     <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-2">
       {/* Not live: it changes with every pick, and the Grant button it describes reads it. */}
       <p
@@ -252,7 +237,6 @@ export function useGrantView({
           {t.common.cancel}
         </Button>
         <Button
-          id={grantId}
           variant="primary"
           // Focusable while it can't be pressed, so the reason beside it is read with it.
           focusableWhenDisabled
@@ -262,8 +246,6 @@ export function useGrantView({
           onClick={() => {
             if (toEveryone) {
               setConfirming(true)
-              // Focus waits on Cancel, so a second Enter doesn't confirm by reflex.
-              focusLater(() => keepButton.current)
             } else {
               grant()
             }
@@ -274,5 +256,5 @@ export function useGrantView({
       </div>
     </div>
   )
-  return { body, footer }
+  return { body, footer, confirming }
 }
