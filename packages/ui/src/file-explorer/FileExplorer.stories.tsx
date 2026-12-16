@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { type ComponentProps, useEffect, useState } from 'react'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '../components/Button'
 import { type UILinkComponent, UIProvider } from '../components/Provider'
@@ -218,6 +218,7 @@ function ExplorerDemo({
   client = createMockClient,
   errorMessage,
   downloadCommand,
+  filter,
 }: {
   storages?: TStorage[]
   storageGroups?: TStorageGroup[]
@@ -227,6 +228,7 @@ function ExplorerDemo({
   client?: () => IFileExplorerClient
   errorMessage?: ((error: unknown) => string | undefined) | undefined
   downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string } | undefined
+  filter?: ComponentProps<typeof FileExplorer>['filter']
 }) {
   const [path, setPath] = useState(initialPath)
   return (
@@ -244,6 +246,7 @@ function ExplorerDemo({
           selectedPath={path}
           onPathChange={setPath}
           downloadCommand={downloadCommand}
+          filter={filter}
         />
       </FileExplorerProvider>
     </div>
@@ -590,6 +593,101 @@ export const PhoneFolders: StoryObj = {
     await userEvent.click(await within(canvasElement).findByRole('button', { name: 'Folders' }))
     await expect(await screen.findByRole('dialog', { name: 'Folders' })).toBeVisible()
   },
+}
+
+const keepsName = (text: string) => (node: { name: string }) =>
+  node.name.toLowerCase().includes(text.trim().toLowerCase())
+function markMatches(name: string, text: string) {
+  const at = name.toLowerCase().indexOf(text.trim().toLowerCase())
+  if (!text.trim() || at === -1) {
+    return name
+  }
+  return (
+    <>
+      {name.slice(0, at)}
+      <mark style={{ background: 'var(--theme-accent-subtle)', color: 'inherit', borderRadius: 4 }}>
+        {name.slice(at, at + text.trim().length)}
+      </mark>
+      {name.slice(at + text.trim().length)}
+    </>
+  )
+}
+
+// Said in the list's text column, where a row's name would start.
+function nothingNamed(text: string) {
+  return (
+    <p
+      style={{
+        margin: 0,
+        padding: '4px 12px 8px 56px',
+        color: 'var(--theme-muted-text-color)',
+        fontSize: 13,
+      }}
+    >
+      Nothing here is named “{text}”.
+    </p>
+  )
+}
+
+/** A host's filter over the names, typed into a field of its own: what `keep`
+ *  accepts and each listed folder on the way to a match stay, with `mark` showing
+ *  why a row is here. The pane is not narrowed, nothing is listed again, and the
+ *  folders open stay open. Clearing the field brings every row back. */
+function FilteredDemo({ initial }: { initial: string }) {
+  const [filter, setFilter] = useState(initial)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <input
+        aria-label="Filter"
+        placeholder="Filter"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        style={{
+          alignSelf: 'flex-start',
+          minWidth: 240,
+          padding: '6px 10px',
+          borderRadius: 6,
+          border: '1px solid var(--theme-border)',
+          background: 'var(--theme-input-bg)',
+          color: 'inherit',
+          font: 'inherit',
+        }}
+      />
+      <ExplorerDemo
+        initialPath="storybook/demo-bucket/results/run-002"
+        filter={{
+          keep: keepsName(filter),
+          mark: (name) => markMatches(name, filter),
+          empty: nothingNamed(filter.trim()),
+        }}
+      />
+    </div>
+  )
+}
+
+export const Filtered: StoryObj<{ filter: string }> = {
+  args: { filter: 'run' },
+  argTypes: {
+    filter: {
+      description: 'What the field opens with; a shown row’s name holds it, in any case',
+      control: 'text',
+    },
+  },
+  render: ({ filter }) => <FilteredDemo initial={filter} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByRole('treeitem', { name: /^run-002/ }, { timeout: 10000 }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('treeitem', { name: /^scripts/ })).not.toBeInTheDocument()
+  },
+}
+
+/** `empty` is said under the roots once the listed folders hold nothing `keep` accepts. */
+export const FilteredEmpty: StoryObj = {
+  render: () => (
+    <ExplorerDemo filter={{ keep: keepsName('notebook'), empty: nothingNamed('notebook') }} />
+  ),
 }
 
 /** A deep folder in a pane too narrow for its whole trail: the trail folds all

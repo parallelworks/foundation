@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isPlainClick } from '../components/AppLink'
 import { type UILinkComponent, UIProvider } from '../components/Provider'
@@ -836,6 +837,81 @@ describe('FileExplorer selection across navigation', () => {
 
     expect(screen.getByLabelText('Select one.txt')).toBeChecked()
     expect(deleteButton()).toBeEnabled()
+  })
+})
+
+describe('FileExplorer filter', () => {
+  type Filter = ComponentProps<typeof FileExplorer>['filter']
+  const named = (text: string) => (node: TreeNode) => node.name.includes(text)
+  const element = (script: Script, filter: Filter, selectedPath = FOLDER_A) => (
+    <FileExplorerProvider>
+      <FileExplorer
+        getProviderAndClient={script.getProviderAndClient}
+        storages={[storage]}
+        selectedPath={selectedPath}
+        onPathChange={() => {}}
+        filter={filter}
+      />
+    </FileExplorerProvider>
+  )
+  const treeNames = () => screen.getAllByRole('treeitem').map((row) => row.textContent)
+
+  it('keeps the matches and the folders on the way to them, and lists nothing again', async () => {
+    const script = scriptedStorage()
+    const { rerender } = render(element(script, undefined))
+    await act(async () => {})
+    await findTreeItem('sub')
+    const listed = script.calls.length
+
+    rerender(element(script, { keep: named('sub') }))
+    await act(async () => {})
+
+    expect(treeNames()).toEqual(['bucket', 'a', 'sub'])
+    expect(script.calls).toHaveLength(listed)
+  })
+
+  it('keeps a selection the filter hides, with the tab stopping at the first row meanwhile', async () => {
+    const script = scriptedStorage()
+    const file = `${FOLDER_A}/one.txt`
+    const { rerender } = render(element(script, undefined, file))
+    await act(async () => {})
+    expect(await findTreeItem('one.txt')).toHaveAttribute('aria-selected', 'true')
+
+    rerender(element(script, { keep: named('sub') }, file))
+    await act(async () => {})
+    expect(treeNames()).toEqual(['bucket', 'a', 'sub'])
+    expect(treeItem('bucket')).toHaveAttribute('tabindex', '0')
+    expect(treeItem('sub')).toHaveAttribute('tabindex', '-1')
+
+    rerender(element(script, undefined, file))
+    await act(async () => {})
+    expect(treeItem('one.txt')).toHaveAttribute('aria-selected', 'true')
+    expect(treeItem('one.txt')).toHaveAttribute('tabindex', '0')
+  })
+
+  it('says what the host wrote once nothing listed is left, and only then', async () => {
+    const script = scriptedStorage()
+    script.hold('')
+    render(element(script, { keep: named('zzz'), empty: 'Nothing matches' }))
+    await act(async () => {})
+    await waitFor(() => expect(script.callsFor('')).toHaveLength(1))
+    expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument()
+
+    await script.release('')
+    expect(await screen.findByText('Nothing matches')).toBeInTheDocument()
+    expect(treeNames()).toEqual(['bucket'])
+  })
+
+  it('marks what matched in each shown name', async () => {
+    const script = scriptedStorage()
+    const { rerender } = render(element(script, undefined))
+    await act(async () => {})
+    await findTreeItem('sub')
+
+    rerender(element(script, { keep: named('sub'), mark: (name) => <mark>{name}</mark> }))
+    await act(async () => {})
+
+    expect(within(await findTreeItem('sub')).getByText('sub').tagName).toBe('MARK')
   })
 })
 

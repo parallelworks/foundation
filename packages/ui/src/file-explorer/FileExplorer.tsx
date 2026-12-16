@@ -117,6 +117,7 @@ import {
   createTreeBuilder,
   ensureTrailingSlash,
   exceededTransferLimit,
+  filterTree,
   getDirectoryNameError,
   getDirectoryObjectPath,
   getNodeChildren,
@@ -193,6 +194,19 @@ type IFileExplorerProps = ExplorerNavigation & {
    * also owns the width, so the tree fills its container instead of carrying
    * its own resize handle. */
   treeOnly?: boolean
+  /** Narrows the tree to the folders and files `keep` accepts, and to each
+   *  folder on the way to one it does; the pane beside the tree is not narrowed.
+   *  Only listed folders are searched, so an unexpanded folder shows by its own
+   *  name alone, and the roots always stay. */
+  filter?:
+    | {
+        keep: (node: TreeNode) => boolean
+        /** A row's name with what it matched marked; the name itself when left out. */
+        mark?: ((name: string) => ReactNode) | undefined
+        /** Said under the roots once the listed folders hold nothing `keep` accepts. */
+        empty?: ReactNode | undefined
+      }
+    | undefined
   /** Changes when the host has written into the selected folder outside the
    * explorer's own upload flow, so the folder is re-listed and shows the file. */
   refreshKey?: unknown
@@ -302,6 +316,7 @@ export default function FileExplorer({
   pathHref,
   getProviderAndClient,
   treeOnly = false,
+  filter,
   initialExpandedPaths,
   onExpandedPathsChange,
   objectUris,
@@ -365,8 +380,24 @@ export default function FileExplorer({
       }),
     [buildTree, storages, listings, showUserHierarchy, typeGroups, viewer, incompleteDirs],
   )
+  // The tree alone narrows; the explorer's own reads of the map, such as the pane's, see every row.
+  const keep = filter?.keep
+  const shown = useMemo(
+    () => (keep ? filterTree(parentToChildrenMap, keep) : null),
+    [parentToChildrenMap, keep],
+  )
 
   const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set())
+  // Effects claim the first listings; before that commit, nothing is known to be still coming.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  // The filter leaves nothing below the roots and no listing is on its way.
+  const nothingLeft =
+    mounted &&
+    !!filter &&
+    shown !== null &&
+    Object.keys(shown).length === 0 &&
+    loadingPaths.size === 0
 
   // The router may strip trailing slashes on directory paths; tree keys
   // carry them for dirs. Prefer the dir form when both the raw value and
@@ -1765,7 +1796,7 @@ export default function FileExplorer({
         {/* Tree Contents Section */}
         <TreeView
           rootNodes={rootNodes}
-          parentToChildrenMap={parentToChildrenMap}
+          parentToChildrenMap={shown ?? parentToChildrenMap}
           expandedPaths={expandedPaths}
           selectedPath={normalizedSelectedPath}
           loadingPaths={loadingPaths}
@@ -1780,6 +1811,8 @@ export default function FileExplorer({
           onContextMenu={openNodeContextMenu}
           onPreviewFile={openPreview}
           paging={treePaging}
+          mark={filter?.mark}
+          afterRows={nothingLeft ? filter?.empty : undefined}
         />
       </div>
     </TreeFrame>

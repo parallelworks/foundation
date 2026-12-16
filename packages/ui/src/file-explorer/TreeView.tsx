@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppLink, isPlainClick } from '../components/AppLink'
 import { positionKeys } from '../components/keys'
 import { useStrings } from '../components/Provider'
@@ -73,6 +73,10 @@ interface TreeViewProps {
         onLoadMore: (node: TreeNode) => void
       }
     | undefined
+  /** A row's name with what a filter matched marked; the name itself when left out. */
+  mark?: ((name: string) => ReactNode) | undefined
+  /** After the last row, in the scroller: what a filter says once it leaves nothing. */
+  afterRows?: ReactNode
 }
 
 /** The sidebar tree, flattened and windowed. The flat array is the single source
@@ -91,6 +95,8 @@ export function TreeView({
   pathHref,
   onFollowLink,
   paging,
+  mark,
+  afterRows,
 }: TreeViewProps) {
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const treeLabel = useFileExplorerStrings().chrome.folders
@@ -108,6 +114,11 @@ export function TreeView({
       }),
     [rootNodes, parentToChildrenMap, expandedPaths, loadingPaths, incompletePaths, fileLimits],
   )
+  // The tab stops on the selected row; a filter can hide that one, and the tree then starts at its first row.
+  const activePath =
+    findRowIndex(rows, selectedPath) >= 0
+      ? selectedPath
+      : (rows.find((row) => row.kind === 'node')?.node.path ?? selectedPath)
 
   // Only once every loaded file is shown does asking for more mean a request.
   const revealMore = useCallback(
@@ -257,6 +268,8 @@ export function TreeView({
           <TreeRowItem
             row={row}
             isSelected={row.node.path === selectedPath}
+            isActive={row.node.path === activePath}
+            mark={mark}
             href={pathHref?.(row.node.path)}
             onFollowLink={onFollowLink}
             onToggleExpand={onToggleExpand}
@@ -273,7 +286,7 @@ export function TreeView({
   // Keep the cursor row mounted when scrolled out of the window, so arrow keys
   // always have something to focus. Keyed on the cursor, not selectedPath: a burst
   // of keypresses runs ahead of the router, and the focus effect wants the cursor.
-  const cursorIndex = findRowIndex(rows, cursorRef.current ?? selectedPath)
+  const cursorIndex = findRowIndex(rows, cursorRef.current ?? activePath)
   const cursorOutsideWindow = cursorIndex >= 0 && !items.some((item) => item.index === cursorIndex)
 
   // One keyed array, not two sibling slots: React keys are scoped per slot, so a
@@ -307,6 +320,7 @@ export function TreeView({
       <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
         {slots.map((slot) => renderRow(slot.index, slot.top, slot.height))}
       </div>
+      {afterRows}
     </div>
   )
 }
@@ -589,6 +603,9 @@ function dispatchRowKey(
 interface TreeRowItemProps {
   row: TreeRow
   isSelected: boolean
+  /** The row the tab stops at: the selected one, or the first once a filter hides it. */
+  isActive: boolean
+  mark?: ((name: string) => ReactNode) | undefined
   /** Makes the row a link to its path. */
   href?: string | undefined
   onFollowLink?: ((node: TreeNode) => void) | undefined
@@ -602,6 +619,8 @@ interface TreeRowItemProps {
 const TreeRowItem = memo(function TreeRowItem({
   row,
   isSelected,
+  isActive,
+  mark,
   href,
   onFollowLink,
   onToggleExpand,
@@ -659,8 +678,8 @@ const TreeRowItem = memo(function TreeRowItem({
   const customIcon = getNodeIcon(node)
   // A storage root shows its display name; a user node's display name is its name.
   const label = isDirectory && node.storageId && node.displayName ? node.displayName : node.name
-  // Roving: only the selected row is in the tab order, and arrows move from it.
-  const tabIndex = isSelected ? 0 : -1
+  // Roving: only the active row is in the tab order, and arrows move from it.
+  const tabIndex = isActive ? 0 : -1
   const itemProps = {
     className: cx(
       'group relative flex items-center gap-1.5 pr-2 py-1 rounded-md cursor-pointer',
@@ -682,7 +701,7 @@ const TreeRowItem = memo(function TreeRowItem({
     children: (
       <>
         <RowIcons isDirectory={isDirectory} isExpanded={isExpanded} customIcon={customIcon} />
-        <span className="text-sm truncate">{label}</span>
+        <span className="text-sm truncate">{mark ? mark(label) : label}</span>
         {node.owner && (
           <span className="shrink-0 max-w-[40%] truncate text-xs theme-muted-text">
             {node.owner}
