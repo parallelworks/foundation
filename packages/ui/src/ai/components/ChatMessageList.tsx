@@ -1159,11 +1159,54 @@ export default function ChatMessageList({
     }
   }, [hasContent, findAnchor, fitWindow])
 
+  // A touch screen's keyboard takes the bottom of the view, and the composer sticking above it
+  // would cover a field typed in among the rows, such as an answer to a question. While one has
+  // focus, the composer scrolls with the rows and the field stays in view as the keyboard opens.
+  const [typingInRows, setTypingInRows] = useState(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: hasContent re-attaches once the content is drawn; the empty state has none.
+  useEffect(() => {
+    const content = contentRef.current
+    if (!content) {
+      return
+    }
+    // The keyboard opening resizes the visual viewport, and with some browsers the page too.
+    const viewport = window.visualViewport ?? window
+    let field: HTMLElement | null = null
+    const keepInView = () => field?.scrollIntoView({ block: 'nearest' })
+    const focusIn = (e: FocusEvent) => {
+      if (
+        e.target instanceof HTMLElement &&
+        typesText(e.target) &&
+        window.matchMedia?.('(pointer: coarse)').matches
+      ) {
+        field = e.target
+        setTypingInRows(true)
+      }
+    }
+    const focusOut = () => {
+      field = null
+      setTypingInRows(false)
+    }
+    content.addEventListener('focusin', focusIn)
+    content.addEventListener('focusout', focusOut)
+    viewport.addEventListener('resize', keepInView)
+    return () => {
+      viewport.removeEventListener('resize', keepInView)
+      content.removeEventListener('focusin', focusIn)
+      content.removeEventListener('focusout', focusOut)
+    }
+  }, [hasContent])
+
   // One keyed dock in both states, so the composer is not remounted as the
   // first message comes and goes: a send it is waiting on puts its text back
   // into the box it came from.
   const dock = inputElement && (
-    <div key="composer" ref={dockRef} data-composer-dock="" className="sticky bottom-0 z-10">
+    <div
+      key="composer"
+      ref={dockRef}
+      data-composer-dock=""
+      className={cx('bottom-0 z-10', typingInRows ? 'relative' : 'sticky')}
+    >
       {/* Rides on the composer's top edge: on its own it would stick at the
           same bottom as the composer and sit underneath it. */}
       {hasContent && !pinned && (
@@ -1448,6 +1491,11 @@ export default function ChatMessageList({
       {reader}
     </div>
   )
+}
+
+// A task list's checkbox in a reply is an input too, but takes no typing.
+function typesText(el: HTMLElement): boolean {
+  return el.isContentEditable || el.matches('textarea, input:not([type="checkbox"])')
 }
 
 /** The prompt whose turn the top of the view is in, once all of it has

@@ -903,6 +903,46 @@ export const AnsweredApproval: StoryObj = {
   },
 }
 
+const asked: ChatMessage[] = [
+  ...makeLongConversation(3, 'asked').messages,
+  makeMessage({
+    role: 'user',
+    content: 'Some of my PRs are failing checks on canary, fix them one at a time.',
+  }),
+  makeAgentTurn(),
+  makeMessage({ content: '', parts: [makeApprovalPart({ kind: 'ask', questions: 2 })] }),
+]
+
+/** A question the session waits on, answered on a phone: the composer is held until it is
+ *  answered, and while an answer is typed it stops sticking above the keyboard, so the field
+ *  and what it answers stay in view. */
+export const AnsweringOnAPhone: StoryObj = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: () => (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-answering-on-a-phone"
+          messages={asked}
+          onSend={async () => true}
+          onApprovalAnswer={() => {}}
+          turn={{ running: true, onStop: () => {} }}
+          composer={{
+            disabled: true,
+            placeholder: 'Answer the question to keep going',
+            hint: 'The session is paused until you answer',
+            activity: <span className="text-xs theme-muted-text">Tasks 2 of 4 done</span>,
+          }}
+          flush
+          foldEveryRun
+          pinPrompt
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  ),
+}
+
 type PagedHistoryArgs = {
   paged: boolean
   turns: number

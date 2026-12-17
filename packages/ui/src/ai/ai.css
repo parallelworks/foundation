@@ -524,6 +524,12 @@
   color: var(--chat-accent);
 }
 
+/* A field among the rows scrolls into view clear of the prompt pinned over the top of them, and
+   with the box and focus ring around it in view below. */
+[data-transcript] :is(input, textarea) {
+  scroll-margin-block: 3.5rem 1.25rem;
+}
+
 /* A thought hangs off a line of the accent rather than a gray rule. */
 .chat-reasoning-body {
   border-left: 1px solid color-mix(in oklab, var(--theme-accent, #06354f) 35%, transparent);
