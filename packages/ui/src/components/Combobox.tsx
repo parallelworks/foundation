@@ -1058,12 +1058,12 @@ function ListPopup<Value>({
               <div
                 aria-hidden="true"
                 data-testid="combobox-details"
-                className="hidden w-1/2 shrink-0 overflow-y-auto overscroll-contain border-l border-(--theme-border) bg-(--theme-panel-bg) @min-[30rem]/picker:block"
+                className="hidden w-1/2 shrink-0 overflow-y-auto overscroll-contain border-l border-(--theme-border) @min-[30rem]/picker:block"
               >
                 {details}
                 {/* Fades what runs on below the edge, so a cut line reads as more to scroll to;
                     the padding above it lets the last line clear it at the end. */}
-                <div className="pointer-events-none sticky bottom-0 -mt-6 h-6 bg-linear-to-t from-(--theme-panel-bg) to-transparent" />
+                <div className="pointer-events-none sticky bottom-0 -mt-6 h-6 bg-linear-to-t from-(--theme-app-bg) to-transparent" />
               </div>
             </div>
           ) : (

@@ -225,10 +225,12 @@ function RemoveButton({
       <Loader inline size="1em" label={label} />
     </span>
   ) : (
+    // Its tooltip sets `data-popup-open`, which would bring the hover fill back.
     <IconButton
       icon={<TrashIcon />}
       label={label}
       data-remove={removeKey(removal)}
+      className="hover:not-disabled:not-aria-disabled:bg-transparent data-popup-open:bg-transparent hover:not-disabled:not-aria-disabled:not-[[aria-pressed]]:translate-y-0 hover:not-disabled:not-aria-disabled:not-[[aria-pressed]]:shadow-none"
       onClick={() => onAsk(removal)}
     />
   )
@@ -441,7 +443,7 @@ export function ByRole({
           ? t.holders(people, groups)
           : undefined
     const everyoneTag = everyone && (
-      <StatusBadge variant="info" size="md">
+      <StatusBadge size="md">
         <OrganizationIcon aria-hidden="true" className="size-3" />
         {t.everyone}
       </StatusBadge>

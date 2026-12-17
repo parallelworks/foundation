@@ -235,17 +235,18 @@ export const ByRole: Story = {
 }
 
 /** One by one: the owner first, then everyone, then people and groups. A redundant role says
- *  what already covers it, and roles from everyone show beside a group's own. Each person and
- *  group takes its name's color, the same wherever it shows; everyone keeps its own tone. */
+ *  what already covers it, and roles from everyone show beside a group's own. Groups and
+ *  everyone share one plain icon box; only a person's face takes its name's color. */
 export const ByPrincipal: Story = {
   render,
   play: async () => {
     const dialog = await drawer()
-    await waitFor(() =>
-      expect(dialog.querySelectorAll('[class*="--theme-category-"]').length).toBeGreaterThan(3),
-    )
-    await expect(dialog.querySelector('[class*="--theme-info-muted"]')).not.toBeNull()
     await expand(/^bio-admins/)
+    await expect(
+      dialog.querySelector(
+        '.rounded-md:is([class*="--theme-category-"], [class*="--theme-info-muted"])',
+      ),
+    ).toBeNull()
     const redundant = await screen.findByText('Redundant, included in Sudo')
     await waitFor(() => expect(redundant).toBeVisible())
   },
