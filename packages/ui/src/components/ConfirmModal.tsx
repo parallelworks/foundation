@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from './Button'
 import { ErrorText } from './Field'
 import { focusOnRemoval, planRemoval, type RemovalPlan, removalTarget } from './focusAfterRemoval'
+import { Input } from './Input'
 import { Modal, type ModalProps, type ModalSize } from './Modal'
 import { useStrings } from './Provider'
 
@@ -36,6 +37,10 @@ export interface ConfirmModalProps {
   // biome-ignore lint/suspicious/noConfusingVoidType: accepts sync and async handlers
   onConfirm: () => void | Promise<unknown>
   confirmDisabled?: boolean | undefined
+  /** An action that can't be taken back asks for this text first, such as the name of what it
+   *  destroys: a field under the body takes focus as the dialog opens, Enter confirms, and the
+   *  confirm button stays disabled until what's typed matches it exactly. */
+  typeToConfirm?: string | undefined
   /** An action that can't be undone: the confirm button reads as dangerous, and
    *  the dialog is an alertdialog that waits for an answer. */
   destructive?: boolean | undefined
@@ -78,6 +83,7 @@ export function ConfirmModal({
   confirmLabel,
   onConfirm,
   confirmDisabled = false,
+  typeToConfirm,
   destructive = false,
   align = 'top',
   cancelLabel,
@@ -95,12 +101,15 @@ export function ConfirmModal({
   // press moves focus into the dialog before any effect here runs.
   const [opened, setOpened] = useState(false)
   const [removal, setRemoval] = useState<RemovalPlan | null>(null)
+  const [typed, setTyped] = useState('')
   if (open !== opened) {
     setOpened(open)
     if (open) {
       setRemoval(removes ? planRemoval(removes) : null)
+      setTyped('')
     }
   }
+  const unmatched = typeToConfirm !== undefined && typed !== typeToConfirm
   // Cancel, Escape or the backdrop, after which the row stays and so does focus.
   const dismissed = useRef(false)
   const letGo = useRef<(() => void) | null>(null)
@@ -144,7 +153,7 @@ export function ConfirmModal({
   }
 
   const runConfirm = async () => {
-    if (fired.current || pendingProp) {
+    if (fired.current || pendingProp || unmatched) {
       return
     }
     fired.current = true
@@ -162,19 +171,35 @@ export function ConfirmModal({
     }
   }
 
+  const field =
+    typeToConfirm === undefined ? undefined : (
+      <Input
+        key="field"
+        label={common.typeToConfirm(typeToConfirm)}
+        placeholder={typeToConfirm}
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !unmatched) {
+            event.preventDefault()
+            void runConfirm()
+          }
+        }}
+        autoComplete="off"
+        spellCheck={false}
+      />
+    )
+  const parts = [
+    children,
+    field,
+    error ? <ErrorText key="error">{error}</ErrorText> : undefined,
+  ].filter((part) => part !== undefined && part !== null && part !== false)
   const body =
-    children !== undefined && children !== null && children !== false ? (
-      error ? (
-        <div className="flex flex-col gap-3">
-          {children}
-          <ErrorText>{error}</ErrorText>
-        </div>
-      ) : (
-        children
-      )
-    ) : error ? (
-      <ErrorText>{error}</ErrorText>
-    ) : undefined
+    parts.length === 0 ? undefined : parts.length === 1 ? (
+      parts[0]
+    ) : (
+      <div className="flex flex-col gap-3">{parts}</div>
+    )
 
   return (
     <Modal
@@ -208,7 +233,7 @@ export function ConfirmModal({
             variant={destructive ? 'danger' : 'primary'}
             size="sm"
             onClick={runConfirm}
-            disabled={confirmDisabled}
+            disabled={confirmDisabled || unmatched}
             loading={pending}
           >
             {confirmLabel}
