@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.170.1](https://github.com/parallelworks/foundation/compare/ui-v0.170.0...ui-v0.170.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ui:** a reply still being written shows a stray copy button and gap below the history loaded above it ([#981](https://github.com/parallelworks/foundation/issues/981)) ([88d729a](https://github.com/parallelworks/foundation/commit/88d729ab09595e79ea798d8472e22c9c73bdacaa))
+* **ui:** a segment lights at once, so moving a pointer back and forth between two doesn't flicker ([#982](https://github.com/parallelworks/foundation/issues/982)) ([47a8750](https://github.com/parallelworks/foundation/commit/47a8750333581e4d1d514c8cc2e1cee7fc490361))
+* **ui:** combobox searches reset when options refresh ([#978](https://github.com/parallelworks/foundation/issues/978)) ([f90374a](https://github.com/parallelworks/foundation/commit/f90374ae9328983d56eda06c7b46183eaf650c79))
+* **ui:** who can see it in the access panel looks like tabs instead of a choice ([#983](https://github.com/parallelworks/foundation/issues/983)) ([17a71eb](https://github.com/parallelworks/foundation/commit/17a71ebc1ce7f2d868b7426c4508524de6f7d9c5))
+
 ## [0.170.0](https://github.com/parallelworks/foundation/compare/ui-v0.169.0...ui-v0.170.0) (2026-12-18)
 
 
