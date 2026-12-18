@@ -15,6 +15,7 @@ export {
   wordEmphasisRanges,
 } from './diff'
 export { DEFAULT_EFFORT, EFFORT_LEVELS, type EffortLevel, isEffortLevel } from './effort'
+export { languageForPath } from './fileLanguage'
 export {
   clampPermissionMode,
   DEFAULT_PERMISSION_MODE,
