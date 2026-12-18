@@ -153,6 +153,74 @@ describe('ChatMessageList drawing a reply split where a page starts', () => {
   })
 })
 
+describe('ChatMessageList drawing a reply still being written that continues the last message', () => {
+  // The end of the reply whose start the host loaded above it, still being written.
+  const writing: Message = {
+    ...replyEnd,
+    id: 'streaming',
+    parts: [
+      read('r4', 'hero.ts'),
+      read('r5', 'image.ts'),
+      { kind: 'text', text: 'The form waits' },
+    ],
+  }
+  const fromStore = (reply: Message) => ({
+    streamingStore: { subscribe: () => () => {}, getSnapshot: () => reply },
+  })
+  const replyRow = () => document.querySelector('[data-reply]') as HTMLElement
+
+  it.each([
+    ['streamingStore', fromStore(writing)],
+    ['streamingMessage', { streamingMessage: writing }],
+  ])('folds a run of calls across the two once, given the reply as its %s', (_, given) => {
+    renderList([prompt, replyStart], { foldEveryRun: true, isStreaming: true, ...given })
+
+    const runs = screen.getAllByTestId('tool-rollup')
+    expect(runs).toHaveLength(1)
+    expect(runs[0]).toHaveTextContent('Read 5 files')
+    expect(within(replyRow()).getByTestId('tool-rollup')).toBe(runs[0])
+    expect(row('a1')).toHaveTextContent('Reading the form code.')
+  })
+
+  it('leaves no room or actions between the message and the reply', () => {
+    renderList([prompt, replyStart], {
+      foldEveryRun: true,
+      isStreaming: true,
+      ...fromStore(writing),
+    })
+
+    expect(row('a1').firstElementChild).toHaveClass('pb-0')
+    expect(within(row('a1')).queryByRole('button', { name: 'Copy message' })).toBeNull()
+    expect(replyRow().firstElementChild).toHaveClass('pt-0')
+  })
+
+  it('draws the run as it was when the reply starts with something else', () => {
+    const answering: Message = { ...writing, parts: [{ kind: 'text', text: 'The form waits' }] }
+    renderList([prompt, replyStart], {
+      foldEveryRun: true,
+      isStreaming: true,
+      ...fromStore(answering),
+    })
+
+    expect(screen.getAllByTestId('tool-rollup')).toHaveLength(1)
+    expect(screen.getByTestId('tool-rollup')).toHaveTextContent('Read 3 files')
+    expect(row('a1')).toHaveTextContent('Reading the form code.')
+    expect(replyRow()).toHaveTextContent(/Read 3 files.*The form waits/)
+  })
+
+  it('leaves the last message as it is under a reply that does not continue it', () => {
+    renderList([prompt, replyStart], {
+      foldEveryRun: true,
+      isStreaming: true,
+      ...fromStore({ ...writing, continues: undefined }),
+    })
+
+    expect(screen.getAllByTestId('tool-rollup')).toHaveLength(2)
+    expect(within(row('a1')).getByTestId('tool-rollup')).toHaveTextContent('Read 3 files')
+    expect(within(row('a1')).getByRole('button', { name: 'Copy message' })).toBeInTheDocument()
+  })
+})
+
 describe('ChatMessageList copying a reply whose start it was not given', () => {
   const later: Message[] = [
     replyEnd,
