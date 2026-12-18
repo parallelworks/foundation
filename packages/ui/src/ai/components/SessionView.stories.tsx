@@ -1311,7 +1311,8 @@ function RunningReplyHistoryExample({ calls, pageItems, delayMs }: RunningReplyH
 /** A turn still running whose reply is longer than the page a host opens a session on: the
  *  reply being written is all the list holds at first. Scrolled near its top, the list asks for
  *  the page above and says it is loading, in view for a reader already at the top, and the reply
- *  stays where it was as the page arrives. */
+ *  stays where it was as the page arrives. The page reads on into the reply with no room or
+ *  actions between them, its last run of calls folded with the reply's first. */
 export const RunningReplyHistory: StoryObj<RunningReplyHistoryArgs> = {
   args: { calls: 600, pageItems: 200, delayMs: 1500 },
   argTypes: {

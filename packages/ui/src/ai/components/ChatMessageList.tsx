@@ -480,6 +480,14 @@ export default function ChatMessageList({
     () => store.getSnapshot() !== null,
   )
   const replying = streamingStore ? storeReplies : !!streamingMessage
+  // Whether that reply goes on from the last message: it decides where the two meet, not its words.
+  const storeReplyContinues = useSyncExternalStore(
+    store.subscribe,
+    () => !!store.getSnapshot()?.continues,
+    () => !!store.getSnapshot()?.continues,
+  )
+  const replyContinues =
+    replying && (streamingStore ? storeReplyContinues : !!streamingMessage?.continues)
   const streamingPartsMessage = useMemo<Message>(
     () => ({ id: 'streaming-parts', role: 'assistant', parts: streamingParts }),
     [streamingParts],
@@ -612,7 +620,12 @@ export default function ChatMessageList({
   // The first message the list last asked for the messages before: null for none, as above a
   // reply drawn alone, and undefined until it asks.
   const askedRef = useRef<string | null | undefined>(undefined)
-  const seams = useReplySeams(messages, !!foldEveryRun, loadReply)
+  const { seams, writing: writingSeam } = useReplySeams(
+    messages,
+    !!foldEveryRun,
+    loadReply,
+    replyContinues,
+  )
   const loadingRow = loadingStart && start === 0
   const asksForEarlier = !!onReachStart
   // What a search read of the messages depends on what the reader opened in them.
@@ -1425,6 +1438,7 @@ export default function ChatMessageList({
                       flush={flush}
                       foldEveryRun={foldEveryRun}
                       isStreaming={isStreaming}
+                      seam={writingSeam}
                       attachmentDownloadUrl={attachmentDownloadUrl}
                       onOpenAttachment={onOpenAttachment}
                       onApprovalAnswer={onApprovalAnswer}
@@ -1437,6 +1451,7 @@ export default function ChatMessageList({
                         flush={flush}
                         foldEveryRun={foldEveryRun}
                         isStreaming={isStreaming}
+                        seam={writingSeam}
                         attachmentDownloadUrl={attachmentDownloadUrl}
                         onOpenAttachment={onOpenAttachment}
                         onApprovalAnswer={onApprovalAnswer}
@@ -1570,22 +1585,44 @@ function promptLine(text: string | null | undefined): string {
   return rest.some((line) => line.trim()) ? `${head}…` : head
 }
 
+// Stands in for the reply still being written after the messages it continues: a call that joins
+// any run, so the run that ends them is drawn in the reply's row. It is never drawn itself.
+const NEXT_STEP: Message = {
+  id: '\u0000next-step',
+  role: 'assistant',
+  parts: [
+    { kind: 'tool_call', id: '\u0000next-step', name: '\u0000next-step', args: '{}', status: 'ok' },
+  ],
+}
+
+interface DrawnSeams {
+  seams: ReadonlyMap<string, ReplySeam>
+  /** Where the reply still being written stands, when it continues the last message. */
+  writing: ReplySeam | undefined
+}
+
+const NO_DRAWN_SEAMS: DrawnSeams = { seams: NO_SEAMS, writing: undefined }
+
 /** Where each message stands in a reply that continues across messages, for those that do:
  *  kept from one render to the next while the reply's messages stay the same objects, so their
- *  rows stay memoized as the rest of the conversation changes. */
+ *  rows stay memoized as the rest of the conversation changes. With `continuedByReply`, the reply
+ *  still being written continues the last message: the run of calls that ends it goes to the
+ *  reply's row, which folds it with the reply's own first calls or draws it as it was. */
 function useReplySeams(
   messages: Message[],
   foldEveryRun: boolean,
   loadReply: LoadReply | undefined,
-): ReadonlyMap<string, ReplySeam> {
+  continuedByReply: boolean,
+): DrawnSeams {
   const { slots } = useChatConfig()
   const toolRenderers = slots.toolRenderers
   const toolPresentation = slots.toolPresentation
-  const kept = useRef<{ messages: Message[]; seams: ReplySeam[] }[]>([])
+  const kept = useRef<{ messages: Message[]; seams: ReplySeam[]; written: boolean }[]>([])
   return useMemo(() => {
-    if (!messages.some((m) => m.continues)) {
+    const written = continuedByReply && messages.at(-1)?.role === 'assistant'
+    if (!written && !messages.some((m) => m.continues)) {
       kept.current = []
-      return NO_SEAMS
+      return NO_DRAWN_SEAMS
     }
     const hostDrawn = (name: string) => !!toolRenderers?.[name]
     const joinsRollup = (part: ToolCallPart, message: Message) => {
@@ -1595,6 +1632,7 @@ function useReplySeams(
     const previous = kept.current
     kept.current = []
     const seams = new Map<string, ReplySeam>()
+    let writing: ReplySeam | undefined
     for (let start = 0; start < messages.length; ) {
       let end = start + 1
       while (messages[end]?.continues) {
@@ -1603,24 +1641,49 @@ function useReplySeams(
       const reply = messages.slice(start, end)
       // The reply began before the first message given.
       const cut = start === 0 && !!messages[0]?.continues
-      if (reply.length > 1 || cut) {
+      // The reply still being written goes on from this one.
+      const goesOn = written && end === messages.length
+      if (reply.length > 1 || cut || goesOn) {
         const same = previous.find(
-          (p) => p.messages.length === reply.length && p.messages.every((m, i) => m === reply[i]),
+          (p) =>
+            p.written === goesOn &&
+            p.messages.length === reply.length &&
+            p.messages.every((m, i) => m === reply[i]),
         )
         const drawn =
-          same?.seams ?? replySeams(reply, cut, hostDrawn, joinsRollup, foldEveryRun, loadReply)
-        kept.current.push({ messages: reply, seams: drawn })
+          same?.seams ??
+          replySeams(
+            goesOn ? [...reply, NEXT_STEP] : reply,
+            cut,
+            hostDrawn,
+            joinsRollup,
+            foldEveryRun,
+            loadReply,
+          )
+        kept.current.push({ messages: reply, seams: drawn, written: goesOn })
         reply.forEach((m, i) => {
           const seam = drawn[i]
           if (seam) {
             seams.set(m.id, seam)
           }
         })
+        const next = goesOn ? drawn[reply.length] : undefined
+        if (next) {
+          // The reply draws what leads into its row ahead of its own calls, and says nothing to
+          // copy while it is written.
+          const lead = next.parts?.lead ?? []
+          writing = {
+            continues: true,
+            continued: false,
+            parts: lead.length > 0 ? { lead, cut: 0 } : undefined,
+            said: undefined,
+          }
+        }
       }
       start = end
     }
-    return seams
-  }, [messages, foldEveryRun, toolRenderers, toolPresentation, loadReply])
+    return { seams, writing }
+  }, [messages, foldEveryRun, toolRenderers, toolPresentation, loadReply, continuedByReply])
 }
 
 function replySeams(
