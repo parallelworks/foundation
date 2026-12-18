@@ -106,8 +106,7 @@ export interface AccessEditorProps {
   peopleCount?: number | undefined
   /** People and groups the reader granted to lately, listed first in the picker. */
   recentPrincipalIds?: readonly string[] | undefined
-  /** How the list starts out: role by role, or person and group one by one. Person by person
-   *  where each holds one role, role by role otherwise. */
+  /** How the list starts out: person and group one by one, the default, or role by role. */
   defaultArrangement?: AccessArrangement | undefined
   /** A switch above the list between open to everyone who can see what the resource is in
    *  and only those listed. It saves as a grant does, with Undo in a toast. */
@@ -199,7 +198,7 @@ function useAccessEditor(
     peopleCount,
     recentPrincipalIds,
     singleRole = false,
-    defaultArrangement = singleRole ? 'principal' : 'role',
+    defaultArrangement = 'principal',
     visibility,
     rules,
     errorMessage,
@@ -454,7 +453,6 @@ function useAccessEditor(
     failure: failure?.inGrant ? failureNode : undefined,
     onGrant: grant,
     onCancel: toList,
-    focusLater,
     // Inline, the body is only as tall as what it holds, so the list floats over the page instead.
     boundary: inline ? null : bodyElement,
     singleRole,
@@ -590,8 +588,8 @@ function useAccessEditor(
                 value={arrangement}
                 onValueChange={setArrangement}
                 options={[
-                  { value: 'role', label: t.byRole },
                   { value: 'principal', label: t.byPrincipal },
+                  { value: 'role', label: t.byRole },
                 ]}
               />
             </div>
@@ -745,6 +743,8 @@ function useAccessEditor(
       const target = e.target as HTMLElement
       if (
         granting &&
+        // Its events reach here through the React tree, and Escape there only answers no.
+        !grantView.confirming &&
         e.key === 'Escape' &&
         !e.defaultPrevented &&
         target.getAttribute('aria-expanded') !== 'true'
@@ -902,7 +902,7 @@ export function filterAccess(
           ].map((principal) => [principal.id, principal]),
         ).values(),
       ]
-      if (role.grantable === false && holders.length === 0) {
+      if (holders.length === 0) {
         continue
       }
       const rows =
