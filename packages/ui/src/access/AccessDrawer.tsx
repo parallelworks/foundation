@@ -14,6 +14,7 @@ import { useOpenMenu } from '../components/ContextMenu'
 import { Drawer } from '../components/Drawer'
 import { dialogFooterClassName } from '../components/dismiss'
 import { EmptyState } from '../components/EmptyState'
+import { Field } from '../components/Field'
 import { IconButton } from '../components/IconButton'
 import { Loader } from '../components/Loader'
 import { SearchInput } from '../components/SearchInput'
@@ -488,30 +489,19 @@ function useAccessEditor(
   const visibilityRow = visibility && (
     <div className="flex flex-col gap-3 border-b border-(--theme-border) px-4 py-3">
       <div className="flex items-center gap-2">
-        {/* Side by side where both labels fit; a list where they would be cut off. */}
-        <div className="hidden @min-[30rem]/access:block">
-          <SegmentedControl
-            label={t.visibility}
+        <Field label={t.visibility} layout="inline" compact className="min-w-0">
+          <Select<'open' | 'restricted'>
+            items={visibilityOptions}
             value={visibilityValue}
             disabled={!editable || visibilitySaving}
+            width="content"
             onValueChange={(next) => {
-              void saveVisibility(next === 'restricted')
+              if (next !== null && next !== visibilityValue) {
+                void saveVisibility(next === 'restricted')
+              }
             }}
-            options={visibilityOptions}
           />
-        </div>
-        <Select<'open' | 'restricted'>
-          aria-label={t.visibility}
-          items={visibilityOptions}
-          value={visibilityValue}
-          disabled={!editable || visibilitySaving}
-          onValueChange={(next) => {
-            if (next !== null && next !== visibilityValue) {
-              void saveVisibility(next === 'restricted')
-            }
-          }}
-          className="min-w-0 flex-1 @min-[30rem]/access:hidden"
-        />
+        </Field>
         {visibilitySaving && <Loader inline size="1em" label={t.common.loading} />}
       </div>
       {visibilityFailure && (

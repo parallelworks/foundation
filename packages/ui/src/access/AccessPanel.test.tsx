@@ -14,6 +14,10 @@ import {
 import { AccessPanel, type AccessPanelProps } from './AccessDrawer'
 import type { AccessChange } from './types'
 
+// A select's own choice, not the hidden labels that size it.
+const shown = (select: HTMLElement, text: string) =>
+  within(select).queryByText(text, { ignore: '[aria-hidden="true"]' })
+
 function Panel({
   onChange,
   onVisibility,
@@ -94,25 +98,22 @@ describe('AccessPanel', () => {
       .mockRejectedValueOnce(new Error('Offline'))
       .mockResolvedValue(undefined)
     render(<Panel onVisibility={onVisibility} />)
-    const switcher = screen.getByRole('group', { name: 'Who can see it' })
-    fireEvent.click(within(switcher).getByRole('button', { name: 'Only people with access' }))
+    const switcher = screen.getByRole('combobox', { name: 'Who can see it' })
+    expect(screen.queryByRole('group', { name: 'Who can see it' })).toBeNull()
+    fireEvent.click(switcher)
+    const restricted = await screen.findByRole('option', { name: 'Only people with access' })
+    // Base UI commits a mouse click only when the press started on the option.
+    fireEvent.pointerDown(restricted)
+    fireEvent.click(restricted)
     expect(
       await screen.findByText('Couldn’t change to Only people with access'),
     ).toBeInTheDocument()
     // The switch shows what is in effect, not the choice that failed.
-    expect(
-      within(switcher).getByRole('button', { name: 'Everyone in the workspace' }),
-    ).toHaveAttribute('aria-pressed', 'true')
-    expect(
-      within(switcher).getByRole('button', { name: 'Only people with access' }),
-    ).toHaveAttribute('aria-pressed', 'false')
+    expect(shown(switcher, 'Everyone in the workspace')).toBeInTheDocument()
+    expect(shown(switcher, 'Only people with access')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(onVisibility).toHaveBeenCalledTimes(2))
-    await waitFor(() =>
-      expect(
-        within(switcher).getByRole('button', { name: 'Only people with access' }),
-      ).toHaveAttribute('aria-pressed', 'true'),
-    )
+    await waitFor(() => expect(shown(switcher, 'Only people with access')).toBeInTheDocument())
   })
 
   it('shows a fixed rule ahead of the grants, locked, with who it covers', () => {
