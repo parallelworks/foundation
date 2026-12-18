@@ -51,6 +51,98 @@ describe('Combobox', () => {
     expect(screen.getByRole('combobox', { name: 'Size' })).toHaveValue('Medium')
   })
 
+  it.each(['', 'Me'])(
+    'preserves the search %j when the host recreates its items',
+    async (query) => {
+      const items = () => sizes.map((item) => ({ ...item, icon: <span /> }))
+      const { rerender } = render(<Single initial="medium" items={items()} />)
+      await open()
+      const input = screen.getByRole('combobox')
+      fireEvent.change(input, { target: { value: query } })
+      rerender(<Single initial="medium" items={items()} />)
+      fireEvent.keyDown(input, { key: 'Backspace', repeat: true })
+      expect(input).toHaveValue(query)
+    },
+  )
+
+  it('keeps a required selection cleared for searching across host rerenders', async () => {
+    const picker = () => (
+      <Combobox
+        aria-label="Size"
+        items={sizes.map((item) => ({ ...item }))}
+        value="medium"
+        onValueChange={() => {}}
+      />
+    )
+    const { rerender } = render(picker())
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: '' } })
+    rerender(picker())
+    fireEvent.keyDown(input, { key: 'Backspace', repeat: true })
+    expect(input).toHaveValue('')
+  })
+
+  it('still reflects a changed selection and a changed label during a search', async () => {
+    const picker = (value: string, label = 'Medium') => (
+      <Combobox aria-label="Size" items={[{ value: 'medium', label }, sizes[0]!]} value={value} />
+    )
+    const { rerender } = render(picker('medium'))
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(picker('small'))
+    expect(input).toHaveValue('Small')
+    fireEvent.change(input, { target: { value: 'Sm' } })
+    rerender(picker('medium', 'Updated medium'))
+    expect(input).toHaveValue('Updated medium')
+    fireEvent.change(input, { target: { value: 'Updated' } })
+    rerender(picker('medium', 'Renamed medium'))
+    expect(input).toHaveValue('Renamed medium')
+  })
+
+  it('preserves a search when its host opens the list', async () => {
+    const picker = () => (
+      <Combobox aria-label="Size" items={sizes.map((item) => ({ ...item }))} value="medium" open />
+    )
+    const { rerender } = render(picker())
+    await screen.findByRole('listbox')
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(picker())
+    expect(input).toHaveValue('Me')
+  })
+
+  it('restores the selected label when its host closes the list', async () => {
+    function Picker({ closed = false }: { closed?: boolean }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <Combobox
+          aria-label="Size"
+          items={sizes}
+          value="medium"
+          open={open && !closed}
+          onOpenChange={setOpen}
+        />
+      )
+    }
+    const { rerender } = render(<Picker />)
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(<Picker closed />)
+    await waitFor(() => expect(input).toHaveValue('Medium'))
+  })
+
+  it('can pick a new item after editing the search', async () => {
+    render(<Single initial="medium" />)
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Sm' } })
+    fireEvent.click(screen.getByRole('option', { name: 'Small' }))
+    expect(input).toHaveValue('Small')
+  })
+
   it('selects the value of the clicked item', async () => {
     const onValueChange = vi.fn()
     render(<Single onValueChange={onValueChange} />)

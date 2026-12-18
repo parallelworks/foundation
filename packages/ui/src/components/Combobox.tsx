@@ -20,6 +20,7 @@ import {
 } from 'react'
 import { cx } from '../cx'
 import { AddIcon, CheckIcon, ChevronDownIcon, RemoveIcon } from '../icons'
+import { useByValue } from './byValue'
 import {
   type ComboboxItem,
   type ComboboxItems,
@@ -320,6 +321,11 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     value === undefined ? undefined : value === null ? null : entryOf(value)
 
   const selected = props.multiple ? undefined : toSingle(props.value)
+  const selection = useByValue([props.multiple ? undefined : props.value, selected?.label])
+  const previousSelection = useRef(selection)
+  useEffect(() => {
+    previousSelection.current = selection
+  }, [selection])
 
   // Multiple values, held here while uncontrolled so typed and pasted ones can join them;
   // whether the field is full; and the row that adds the typed text when nothing listed or
@@ -654,7 +660,18 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     itemToStringLabel: entryLabel,
     // A host that searches for itself gets the items as it gave them.
     filter: onQueryChange ? null : filter,
-    onInputValueChange: (next: string) => {
+    onInputValueChange: (next: string, details: BaseCombobox.Root.ChangeEventDetails) => {
+      // An items refresh must not restore a still-selected label over an active search.
+      if (
+        !props.multiple &&
+        details.reason === 'none' &&
+        inputValue !== null &&
+        (open !== undefined ? open && !heldClosed : ownOpen) &&
+        previousSelection.current === selection
+      ) {
+        details.cancel()
+        return
+      }
       setInputValue(next)
       onQueryChange?.(next)
     },

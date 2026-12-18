@@ -49,6 +49,42 @@ export const Single: StoryObj<FieldArgs> = {
   },
 }
 
+function RefreshingItemsDemo(args: FieldArgs) {
+  const [query, setQuery] = useState('')
+  const [value, setValue] = useState('medium')
+  return (
+    <div className="space-y-3">
+      <Combobox
+        aria-label="Instance size"
+        items={sizes.map((item) => ({ ...item, icon: <CloudIcon /> }))}
+        value={value}
+        onValueChange={(next) => {
+          if (next) setValue(next)
+        }}
+        onQueryChange={setQuery}
+        disabled={args.disabled}
+        aria-invalid={args.invalid}
+        placeholder={args.placeholder}
+      />
+      <p>Search: {query || '(empty)'}</p>
+    </div>
+  )
+}
+
+export const RefreshingItems: StoryObj<FieldArgs> = {
+  render: (args) => <RefreshingItemsDemo {...args} />,
+  play: async ({ canvasElement, args }) => {
+    if (args.disabled) return
+    const input = within(canvasElement).getByRole('combobox', { name: 'Instance size' })
+    await userEvent.click(input)
+    await userEvent.keyboard('{End}{Backspace}{Backspace}')
+    await expect(input).toHaveValue('Medi')
+    await userEvent.clear(input)
+    await userEvent.keyboard('{Backspace}{Backspace}')
+    await expect(input).toHaveValue('')
+  },
+}
+
 const clusters: ComboboxGroup<{ id: string }>[] = ['alpha', 'beta'].map((name) => ({
   label: name,
   items: [
