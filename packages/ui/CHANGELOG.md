@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.169.0](https://github.com/parallelworks/foundation/compare/ui-v0.168.0...ui-v0.169.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** a confirm dialog can ask for a name before it confirms ([#974](https://github.com/parallelworks/foundation/issues/974)) ([bd2c3ec](https://github.com/parallelworks/foundation/commit/bd2c3ec924b179c315410ee9c29c1013777cc92a))
+
 ## [0.168.0](https://github.com/parallelworks/foundation/compare/ui-v0.167.1...ui-v0.168.0) (2026-12-15)
 
 
