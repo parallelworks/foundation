@@ -393,7 +393,10 @@ describe('ChatMessageList scrolled through a long conversation', () => {
 
     rerender(turns(1, 30), { whole: true, loadingStart: true })
 
-    expect(rowOf('u1').getBoundingClientRect().top).toBe(0)
+    // The view stays at the top, the loading row in view over the first message, rather than
+    // going to the end.
+    expect(log.scrollTop).toBe(0)
+    expect(rowOf('u1').getBoundingClientRect().top).toBe(ROW)
   })
 
   it('takes the foot of what it draws for the latest only once that is the end', () => {

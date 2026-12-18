@@ -44,6 +44,9 @@ function heightOf(el: Element): number {
     return LOADING
   }
   const id = el.querySelector<HTMLElement>('[data-testid="chat-message"]')?.dataset['id'] ?? ''
+  if (id === 'streaming') {
+    return 4 * VIEW
+  }
   return id.includes('tall') ? TALL : ROW
 }
 
@@ -183,6 +186,39 @@ function renderList(messages: Message[], props: ListProps = {}) {
 }
 
 describe('ChatMessageList asking for earlier messages', () => {
+  it.each(['streamingStore', 'streamingMessage'])(
+    'asks above a reply given as its %s alone, and keeps the reader in place as the page arrives',
+    (mode) => {
+      const reply: Message = { id: 'streaming', role: 'assistant', content: 'Still working.' }
+      const stream =
+        mode === 'streamingStore'
+          ? { streamingStore: { subscribe: () => () => {}, getSnapshot: () => reply } }
+          : { streamingMessage: reply }
+      const onReachStart = vi.fn()
+      const props = { ...stream, isStreaming: true, onReachStart }
+      const { log, rerender } = renderList([], props)
+      expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
+      expect(onReachStart).not.toHaveBeenCalled()
+      scrollWithin(log, 0)
+      scrollWithin(log, 0)
+      expect(onReachStart).toHaveBeenCalledTimes(1)
+
+      rerender([], { ...props, loadingStart: true })
+      expect(log.scrollTop).toBe(0)
+      expect(screen.getByRole('status', { name: 'Loading earlier messages' })).toHaveTextContent(
+        'Loading earlier messages',
+      )
+      scrollWithin(log, 100)
+      const top = rowTop(reply.id)
+      rerender(turns(1, 2), { ...stream, isStreaming: true })
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(rowTop(reply.id)).toBe(top)
+      scrollWithin(log, 0)
+      expect(drawnIds()[0]).toBe('u1')
+      expect(log.scrollTop).toBe(0)
+    },
+  )
+
   it('asks once the window reaches the first message it was given and the reader nears it', () => {
     const onReachStart = vi.fn()
     const { log } = renderList(turns(1, 20), { onReachStart })
@@ -287,6 +323,20 @@ describe('ChatMessageList loading earlier messages', () => {
 
     rerender(conversation, { loadingStart: false })
     expect(rowTop('a5')).toBe(top)
+  })
+
+  it('shows the loading row to a reader already at the top, rather than keeping it out of view', () => {
+    const conversation = turns(5, 6)
+    const { log, rerender } = renderList(conversation)
+    scrollWithin(log, 0)
+
+    rerender(conversation, { loadingStart: true })
+
+    expect(log.scrollTop).toBe(0)
+    expect(rowTop('u5')).toBe(LOADING)
+    expect(screen.getByRole('status', { name: 'Loading earlier messages' })).toHaveTextContent(
+      'Loading earlier messages',
+    )
   })
 
   it.each([

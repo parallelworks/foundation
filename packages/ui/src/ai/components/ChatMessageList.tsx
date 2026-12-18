@@ -41,6 +41,9 @@ const READER_GROWTH_MS = 600
 
 const GLIDE_MS = 300
 
+// How near the end, in pixels, the reader still counts as at it.
+const BOTTOM_SLACK = 24
+
 const NO_MESSAGES: Message[] = []
 
 const NO_SEAMS: ReadonlyMap<string, ReplySeam> = new Map()
@@ -266,7 +269,7 @@ interface KeepPlaceProps {
   start: number
   end: number
   loadingRow: boolean
-  keep: () => void
+  keep: (loaderArrives: boolean) => void
 }
 
 /** Notes the place to keep as the window moves just before React changes the rows, not when the
@@ -276,7 +279,7 @@ class KeepPlace extends Component<KeepPlaceProps> {
   override getSnapshotBeforeUpdate(prev: KeepPlaceProps) {
     const { start, end, loadingRow, keep } = this.props
     if (prev.start !== start || prev.end !== end || prev.loadingRow !== loadingRow) {
-      keep()
+      keep(loadingRow && prev.start === start && prev.end === end)
     }
     return null
   }
@@ -370,12 +373,13 @@ interface ChatMessageListProps {
    *  `storedHolds` tells: the others are not drawn to be read. */
   readsStored?: string | undefined
   /** Asks for the messages before the first one given, once the reader is within two screens
-   *  of it, or as the list opens when what it was given is shorter than that. It asks once for
-   *  each first message, and not while `loadingStart` is set. Unset once the conversation's
-   *  first message is among those given. */
+   *  of it, or as the list opens when what it was given is shorter than that. With none given,
+   *  as while the only reply loaded is still being written, it asks as the reader nears the top
+   *  of that reply. It asks once for each first message, and not while `loadingStart` is set.
+   *  Unset once the conversation's first message is among those given. */
   onReachStart?: (() => void) | undefined
-  /** The messages before the first one given are loading: a row of a fixed height stands for
-   *  them above it. */
+  /** The messages before the first one given are loading: a row of a fixed height above it says
+   *  so, in view for a reader already at the top. */
   loadingStart?: boolean | undefined
   /** The text of the prompt that opened the turn the first message given is in, when that
    *  prompt is not among them: the pin shows it over the messages before the first prompt. */
@@ -602,8 +606,9 @@ export default function ChatMessageList({
     startRef.current = { onReachStart, loadingStart }
     movingRef.current = false
   })
-  // The first message the list last asked for the messages before.
-  const askedRef = useRef<string | null>(null)
+  // The first message the list last asked for the messages before: null for none, as above a
+  // reply drawn alone, and undefined until it asks.
+  const askedRef = useRef<string | null | undefined>(undefined)
   const seams = useReplySeams(messages, !!foldEveryRun, loadReply)
   const loadingRow = loadingStart && start === 0
   const asksForEarlier = !!onReachStart
@@ -622,21 +627,28 @@ export default function ChatMessageList({
   const glideRef = useRef<AbortController | null>(null)
 
   // Notes the first row in view and where it is, for the rows drawn or let go of next to keep.
-  const keepPlace = useCallback(() => {
+  // A reader already at the top as the loading row arrives is shown it instead.
+  const keepPlace = useCallback((loaderArrives = false) => {
     const el = containerRef.current
     const content = contentRef.current
     if (!el || !content) {
       return null
     }
     const rows = [...content.querySelectorAll<HTMLElement>(':scope > [data-row]')]
+    // With no message drawn, as while the only reply loaded is still being written, the reply
+    // stands for the place.
+    const marks =
+      rows.length > 0 ? rows : [...content.querySelectorAll<HTMLElement>(':scope > [data-reply]')]
     const box = el.getBoundingClientRect()
     // While the reply being written fills the view no row is in it, and the
     // last row, just above, stands for the place to keep.
-    const shown = rows.find((row) => row.getBoundingClientRect().bottom > box.top) ?? rows.at(-1)
+    const shown = marks.find((row) => row.getBoundingClientRect().bottom > box.top) ?? marks.at(-1)
     // Not laid out, the list has no row in view.
     keptRef.current =
-      shown && el.clientHeight > 0 ? { row: shown, top: shown.getBoundingClientRect().top } : null
-    return { el, content, rows, box }
+      shown && el.clientHeight > 0 && !(loaderArrives && el.scrollTop < 1)
+        ? { row: shown, top: shown.getBoundingClientRect().top }
+        : null
+    return { el, content, rows, box, shown }
   }, [])
 
   // Draws the turns beyond either edge of the window once the reader is
@@ -651,17 +663,21 @@ export default function ChatMessageList({
     if (!place || movingRef.current) {
       return
     }
-    const { el, content, rows, box } = place
+    const { el, content, rows, box, shown } = place
     const { messages: all, indexOf: at, start: first, end: last, whole: every } = windowRef.current
     const view = el.clientHeight
     const { onReachStart: reachStart, loadingStart: loading } = startRef.current
     const firstId = all[0]?.id ?? null
+    // A list following the end that is not there yet, as before its first move to it, reads a
+    // place the reader never sees.
+    const placed = !isNearBottomRef.current || el.scrollHeight - el.scrollTop - view < BOTTOM_SLACK
     if (
       reachStart &&
       !loading &&
       first === 0 &&
       view > 0 &&
-      rows.length > 0 &&
+      shown &&
+      placed &&
       el.scrollTop <= view * DRAW_SCREENS &&
       askedRef.current !== firstId
     ) {
@@ -778,7 +794,7 @@ export default function ChatMessageList({
     const scrolledDown = scrollTop >= lastScrollTopRef.current
     lastScrollTopRef.current = scrollTop
     const { messages: all, end: last } = windowRef.current
-    if (scrollHeight - scrollTop - clientHeight < 24) {
+    if (scrollHeight - scrollTop - clientHeight < BOTTOM_SLACK) {
       // The foot of a window that doesn't reach the end is not the latest.
       if (scrolledDown && last === all.length) {
         isNearBottomRef.current = true
@@ -1095,8 +1111,11 @@ export default function ChatMessageList({
   // Reset hadMessages when conversation switches (messages go to 0 then back)
   useEffect(() => {
     if (messageCount === 0) {
+      // Not as the list opens: a reply drawn alone has already been followed to its end.
+      if (hadMessagesRef.current) {
+        lastScrollTopRef.current = 0
+      }
       hadMessagesRef.current = false
-      lastScrollTopRef.current = 0
       setFrom(null)
       setTo(null)
       setFill(undefined)
@@ -1324,9 +1343,10 @@ export default function ChatMessageList({
             <div
               role="status"
               aria-label={strings.thread.loadingEarlier}
-              className="flex h-12 items-center justify-center"
+              className="flex h-12 items-center justify-center gap-2 text-xs text-(--theme-muted-text-color)"
             >
-              <Loader decorative size={16} color="var(--theme-muted-text-color)" />
+              <Loader decorative size={14} color="var(--theme-muted-text-color)" />
+              <span>{strings.thread.loadingEarlier}</span>
             </div>
           )}
           <KeepPlace start={start} end={end} loadingRow={loadingRow} keep={keepPlace} />
@@ -1392,7 +1412,7 @@ export default function ChatMessageList({
                 </div>
               )}
               {attached && replying && (
-                <div key="streaming" className="animate-chat-enter">
+                <div key="streaming" data-reply="" className="animate-chat-enter">
                   {streamingStore ? (
                     <StoredReply
                       store={streamingStore}
