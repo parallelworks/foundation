@@ -532,10 +532,11 @@ the page, toward black on a light scheme and toward white on a dark one, and it
 sets the typography plugin's body, heading, bold and code colors to match.
 
 `base.css` holds the page defaults: the stacking scale under
-[Host chrome](#host-chrome), the body's font and colors, and the default border
-color. Components draw some borders without naming a color, such as a table's
-row dividers, so without `base.css` those borders take the text color instead
-of `--theme-border`.
+[Host chrome](#host-chrome), the body's font and colors, the default border
+color, and the pointer cursor on every button that is not disabled. Components
+draw some borders without naming a color, such as a table's row dividers, so
+without `base.css` those borders take the text color instead of
+`--theme-border`. A `cursor-*` class on a button still wins over the default.
 
 The package publishes only `dist`, built one JavaScript module per source
 module under the same folders as its subpaths (`dist/components`, `dist/list`,
