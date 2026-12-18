@@ -104,6 +104,24 @@ describe('ChatMessageList drawing a reply in slices', () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('Note 0.\n\nNote 299.')
   })
 
+  it("asks a host's actions about the reply it gave, and offers them under its last slice alone", () => {
+    const asked = new Set<string>()
+    const parts = [note(0), ...reads(1, 299), note(299)]
+    renderList([prompt, { id: 'a1', role: 'assistant', parts }], {
+      messageActions: (message) => {
+        asked.add(message.id)
+        return [{ label: 'Branch from here', icon: <span />, onClick: () => {} }]
+      },
+    })
+
+    expect(
+      within(sliceOf(299 - SLICE_PARTS)).queryByRole('button', { name: 'Branch from here' }),
+    ).toBeNull()
+    expect(within(sliceOf(299)).getByRole('button', { name: 'Branch from here' })).toBeVisible()
+    expect(asked.has('a1')).toBe(true)
+    expect([...asked].filter((id) => id !== 'a1' && id !== 'u1')).toEqual([])
+  })
+
   it("copies a reply whose start isn't given through the host, by the reply's own id", async () => {
     Object.assign(navigator, { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
     const loadReply = vi.fn(async () => 'The whole reply.')

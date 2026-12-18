@@ -13,6 +13,7 @@ import { formatDateTime, formatDuration, formatTimeLeft, toDateTime } from '../.
 import { EditIcon, RetryIcon } from '../../icons'
 import { useChatModelName } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
+import { replyOf } from '../core/replySlices'
 import { useRemembered } from '../core/rowMemory'
 import { replyText } from '../core/useKeyboardShortcuts'
 import type { AttachmentRef, ChatUser, ChatMessage as Message } from '../types'
@@ -38,6 +39,19 @@ export interface ReplySeam {
   said: string | (() => Promise<string>) | undefined
 }
 
+/** A button a host adds to a message's actions, drawn as the view draws its own. */
+export interface MessageAction {
+  /** Names the button, and tells it apart from the message's other actions. */
+  label: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean | undefined
+}
+
+/** The host's actions for a message, given it as the host gave it: a reply drawn in slices passes
+ *  whole. Asked about every message whose actions show, another person's prompt included. */
+export type MessageActions = (message: Message) => readonly MessageAction[]
+
 interface ChatMessageProps {
   message: Message
   allMessages: Message[]
@@ -59,6 +73,7 @@ interface ChatMessageProps {
   onRetry?: ((messageId: string) => void) | undefined
   onOpenReasoning?: ((reasoning: string, duration: number | null) => void) | undefined
   onApprovalAnswer?: ApprovalAnswerHandler | undefined
+  messageActions?: MessageActions | undefined
   /** Drops the row's horizontal padding, for hosts that constrain the column themselves. */
   flush?: boolean | undefined
   /** Draws the transcript as a terminal does: every run of tool calls folds
@@ -134,6 +149,7 @@ function ChatMessage({
   onRetry,
   onOpenReasoning,
   onApprovalAnswer,
+  messageActions,
   flush,
   foldEveryRun,
   status,
@@ -291,9 +307,24 @@ function ChatMessage({
   const replyRoom = seam
     ? cx(seam.continues ? 'pt-0' : 'pt-3', seam.continued ? 'pb-0' : 'pb-3')
     : 'py-3'
+  const hostActions = () =>
+    (messageActions?.(replyOf(message)) ?? []).map((action) => (
+      <IconButton
+        key={action.label}
+        label={action.label}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        size="md"
+        className={actionClasses}
+        icon={action.icon}
+      />
+    ))
   const hasParts = !!message.parts?.length
   if (hasParts && !message.content) {
     const said = seam?.said ?? replyText(message)
+    const actionable = !isUser && !isStreaming && !seam?.continued
+    const host = actionable ? hostActions() : []
+    const offers = actionable && (said || onRegenerate || meta || host.length > 0)
     return (
       <div className={cx('group w-full', replyRoom, !flush && 'sm:px-4')}>
         <AgentMessageParts
@@ -310,7 +341,7 @@ function ChatMessage({
           </Callout>
         )}
         {isStreaming && !isUser && <div aria-hidden className="mt-2 h-7" />}
-        {!isUser && !isStreaming && !seam?.continued && (said || onRegenerate || meta) && (
+        {offers && (
           <div className="chat-actions -ml-1.5 mt-2 flex items-center gap-0.5">
             {said && (
               <CopyButton
@@ -330,6 +361,7 @@ function ChatMessage({
                 icon={<RetryIcon />}
               />
             )}
+            {host}
             {onNavigateBranch && (
               <BranchNavigator
                 messages={allMessages}
@@ -607,6 +639,8 @@ function ChatMessage({
                     icon={<RetryIcon />}
                   />
                 )}
+
+                {hostActions()}
 
                 {/* Branch Navigator (assistant messages only) */}
                 {!isUser && onNavigateBranch && (

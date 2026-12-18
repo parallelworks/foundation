@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { BranchIcon } from '../../icons'
 import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
 import {
   type HistoryItem,
@@ -21,6 +22,7 @@ import {
 import type { ChatMessage } from '../types'
 import { NoticeCard } from '../ui/Notice'
 import type { RecalledMessage } from './ChatInput'
+import type { MessageAction } from './ChatMessage'
 import SessionView, { type SessionViewHandle } from './SessionView'
 
 const meta: Meta = {
@@ -1388,6 +1390,78 @@ export const EarlierPrompt: StoryObj<EarlierPromptArgs> = {
   play: async ({ canvasElement }) => {
     await within(canvasElement).findByText(/Shard 8 passed/)
     canvasElement.querySelector('[role="log"]')?.scrollTo({ top: 60 })
+  },
+}
+
+const withActions: ChatMessage[] = [
+  makeMessage({
+    id: 'actions-prompt-1',
+    role: 'user',
+    content: 'Restart the build agents one at a time, and stop if one fails.',
+  }),
+  makeMessage({
+    id: 'actions-ran',
+    role: 'assistant',
+    content: null,
+    parts: [
+      makeToolCallPart({ command: 'systemctl restart build-agent@1', resultLines: 2 }),
+      makeToolCallPart({ command: 'systemctl restart build-agent@2', status: 'error' }),
+    ],
+  }),
+  makeMessage({ id: 'actions-prompt-2', role: 'user', content: 'Why did the second one fail?' }),
+  makeAgentTurn(),
+]
+
+type MessageActionsArgs = { busy: boolean }
+
+function MessageActionsExample({ busy }: MessageActionsArgs) {
+  const [picked, setPicked] = useState<ChatMessage | null>(null)
+  const messageActions = useCallback(
+    (message: ChatMessage): MessageAction[] => [
+      {
+        label: message.role === 'user' ? 'Branch and edit this message' : 'Branch from this reply',
+        icon: <BranchIcon />,
+        disabled: busy,
+        onClick: () => setPicked(message),
+      },
+    ],
+    [busy],
+  )
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-message-actions"
+          messages={withActions}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          workingIndicator={false}
+          messageActions={messageActions}
+          composer={{
+            notices: picked && (
+              <NoticeCard onDismiss={() => setPicked(null)}>
+                Branched from the {picked.role === 'user' ? 'prompt' : 'reply'} {picked.id}.
+              </NoticeCard>
+            ),
+          }}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A host's own buttons beside the view's: under every reply, even one that only ran tools and
+ *  has nothing to copy, and on hover beside a prompt's Copy. `busy` holds them while one runs. */
+export const MessageActions: StoryObj<MessageActionsArgs> = {
+  args: { busy: false },
+  argTypes: { busy: { control: 'boolean', description: "The host's action is running" } },
+  render: (args) => <MessageActionsExample {...args} />,
+  play: async ({ canvasElement }) => {
+    const replies = await within(canvasElement).findAllByRole('button', {
+      name: 'Branch from this reply',
+    })
+    await expect(replies).toHaveLength(2)
   },
 }
 

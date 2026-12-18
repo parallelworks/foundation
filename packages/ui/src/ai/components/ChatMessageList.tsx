@@ -32,7 +32,7 @@ import { type LoadReply, replyText } from '../core/useKeyboardShortcuts'
 import type { ChatMessage as Message, StreamingStore, ToolCallPart } from '../types'
 import Markdown from '../ui/Markdown'
 import AgentMessageParts, { splitReply } from './agent/AgentMessageParts'
-import ChatMessage, { type ReplySeam } from './ChatMessage'
+import ChatMessage, { type MessageActions, type ReplySeam } from './ChatMessage'
 import { Reasoning, ReasoningBody } from './Reasoning'
 
 // How long after a click or key press inside the thread its growth counts as
@@ -339,6 +339,8 @@ interface ChatMessageListProps {
   onRetryMessage?: ((messageId: string) => void) | undefined
   onOpenReasoning?: (reasoning: string, duration: number | null) => void
   onApprovalAnswer?: ApprovalAnswerHandler
+  /** Buttons the host adds to each message's actions. */
+  messageActions?: MessageActions | undefined
   inputElement?: ReactNode
   /** Whether a turn is in flight, when the host tracks that itself rather
    *  than streaming through the provider. */
@@ -422,6 +424,7 @@ export default function ChatMessageList({
   onRetryMessage,
   onOpenReasoning,
   onApprovalAnswer,
+  messageActions,
   inputElement,
   isStreaming: isStreamingProp,
   flush,
@@ -1305,6 +1308,7 @@ export default function ChatMessageList({
     onRetryMessage,
     onOpenReasoning,
     onApprovalAnswer,
+    messageActions,
   }
 
   const reader = textIndex && (
@@ -1909,6 +1913,7 @@ type MessageRowsProps = Pick<ChatMessageListProps, 'messages' | 'allMessages'> &
       | 'onRetryMessage'
       | 'onOpenReasoning'
       | 'onApprovalAnswer'
+      | 'messageActions'
     >
   > & {
     /** Every message of the conversation, of which `messages` are those drawn. */
@@ -1950,6 +1955,7 @@ const MessageRows = memo(function MessageRows({
   onRetryMessage,
   onOpenReasoning,
   onApprovalAnswer,
+  messageActions,
 }: MessageRowsProps) {
   // Rows enter with a short animation only when they are new to the
   // conversation; one loaded or switched to appears at once, and so do the
@@ -2014,6 +2020,7 @@ const MessageRows = memo(function MessageRows({
           onRetry={onRetryMessage}
           onOpenReasoning={onOpenReasoning}
           onApprovalAnswer={onApprovalAnswer}
+          messageActions={messageActions}
           seam={seams.get(message.id)}
         />
       </div>
