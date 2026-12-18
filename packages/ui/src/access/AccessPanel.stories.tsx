@@ -162,14 +162,24 @@ export const Inline: Story = {
   },
 }
 
+const chooseVisibility = async (canvasElement: HTMLElement, choice: string) => {
+  const field = within(canvasElement).getByRole('combobox', { name: 'Who can see it' })
+  await userEvent.click(field)
+  await userEvent.click(await screen.findByRole('option', { name: choice }))
+  return field
+}
+
 /** Switching who can see it saves at once, with Undo in a toast. */
 export const Visibility: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const open = canvas.getByRole('button', { name: 'Everyone in the workspace' })
-    fireEvent.click(open)
-    await waitFor(() => expect(open).toHaveAttribute('aria-pressed', 'true'))
+    const field = await chooseVisibility(canvasElement, 'Everyone in the workspace')
+    // Its own choice, not the hidden labels that size it.
+    await waitFor(() =>
+      expect(
+        within(field).getByText('Everyone in the workspace', { ignore: '[aria-hidden="true"]' }),
+      ).toBeVisible(),
+    )
   },
 }
 
@@ -179,9 +189,7 @@ export const VisibilityFailed: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // A click as a mouse makes it: a scripted one also focuses the segment as a keyboard
-    // would, and its ring would read as the choice.
-    fireEvent.click(canvas.getByRole('button', { name: 'Everyone in the workspace' }))
+    await chooseVisibility(canvasElement, 'Everyone in the workspace')
     await expect(
       await canvas.findByText('Couldn’t change to Everyone in the workspace'),
     ).toBeVisible()
@@ -287,9 +295,7 @@ export const SaveFailed: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // A click as a mouse makes it: a scripted one also focuses the segment as a keyboard
-    // would, and its ring would read as the choice.
-    fireEvent.click(canvas.getByRole('button', { name: 'Everyone in the workspace' }))
+    await chooseVisibility(canvasElement, 'Everyone in the workspace')
     await expect(
       await canvas.findByText(
         'The server didn’t answer in time. Try again in a moment. Nothing changed.',
@@ -341,6 +347,6 @@ export const InDrawer: Story = {
   },
   play: async () => {
     const dialog = await screen.findByRole('dialog')
-    await expect(within(dialog).getByRole('group', { name: 'Who can see it' })).toBeVisible()
+    await expect(within(dialog).getByRole('combobox', { name: 'Who can see it' })).toBeVisible()
   },
 }
