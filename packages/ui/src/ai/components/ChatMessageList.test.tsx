@@ -1040,3 +1040,69 @@ describe('ChatMessageList while a reply streams', () => {
     expect(messageRenders).toEqual(['q'])
   })
 })
+
+describe('ChatMessageList with a field among the rows on a touch screen', () => {
+  const coarse = { matches: true }
+
+  beforeEach(() => {
+    mockChat.isStreaming = false
+    vi.stubGlobal('matchMedia', () => coarse)
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  afterEach(() => {
+    mockChat.isStreaming = true
+    coarse.matches = true
+    vi.unstubAllGlobals()
+  })
+
+  const renderWithField = () => {
+    const messages = [createMockMessage({ id: 'ask', role: 'assistant' })]
+    const { container, getByRole } = render(
+      <ChatMessageList
+        messages={messages}
+        allMessages={messages}
+        footer={<input aria-label="Your answer" />}
+        inputElement={<textarea aria-label="Message" />}
+      />,
+    )
+    return {
+      dock: container.querySelector('[data-composer-dock]') as HTMLElement,
+      field: getByRole('textbox', { name: 'Your answer' }),
+      composer: getByRole('textbox', { name: 'Message' }),
+    }
+  }
+
+  it('lets the composer scroll with the rows while the field has focus', () => {
+    const { dock, field } = renderWithField()
+    expect(dock).toHaveClass('sticky')
+
+    act(() => field.focus())
+    expect(dock).not.toHaveClass('sticky')
+
+    act(() => field.blur())
+    expect(dock).toHaveClass('sticky')
+  })
+
+  it('keeps the field in view as the keyboard resizes the view', () => {
+    const { field } = renderWithField()
+    act(() => field.focus())
+
+    fireEvent(window, new Event('resize'))
+
+    expect(field.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  })
+
+  it('keeps the composer stuck while its own box has focus', () => {
+    const { dock, composer } = renderWithField()
+    act(() => composer.focus())
+    expect(dock).toHaveClass('sticky')
+  })
+
+  it('keeps the composer stuck with a mouse, which brings no keyboard', () => {
+    coarse.matches = false
+    const { dock, field } = renderWithField()
+    act(() => field.focus())
+    expect(dock).toHaveClass('sticky')
+  })
+})
