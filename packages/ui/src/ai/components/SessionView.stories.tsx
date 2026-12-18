@@ -1188,6 +1188,104 @@ export const LoadingEarlier: StoryObj<LoadingEarlierArgs> = {
   },
 }
 
+type RunningReplyHistoryArgs = { calls: number; pageItems: number; delayMs: number }
+
+/** One turn of `calls` calls narrated as it went, as the items a server pages it by. */
+function narratedTurn(calls: number): HistoryItem[] {
+  const items: HistoryItem[] = [
+    { kind: 'prompt', text: 'Find every listener that outlives a drain.' },
+  ]
+  for (let i = 1; i <= calls; i++) {
+    if (i % 4 === 1) {
+      items.push({ kind: 'part', part: { kind: 'text', text: `Checked ${i - 1} files so far.` } })
+    }
+    const part = makeToolCallPart({
+      name: ['ReadFile', 'GrepSearch', 'Bash'][i % 3],
+      resultLines: 2,
+    })
+    items.push({ kind: 'part', part: { ...part, id: `call-${items.length}` } })
+  }
+  return items
+}
+
+/** The items [from, to) of the page `page` counted from the end of `length` items, 0 the last. */
+function pageFromEnd(length: number, size: number, page: number): [number, number] {
+  return [Math.max(0, length - (page + 1) * size), length - page * size]
+}
+
+/** A host whose session is in a turn still running, opened from its end and loaded a page at a
+ *  time after a short delay. Its reply is longer than a page, so at first the reply being written
+ *  is all the host gives the list. */
+function RunningReplyHistoryExample({ calls, pageItems, delayMs }: RunningReplyHistoryArgs) {
+  const items = useMemo(() => narratedTurn(calls), [calls])
+  const pages = Math.ceil(items.length / pageItems)
+  // A page's messages keep their identity from one load to the next, as a host's cache keeps them.
+  const pageMessages = useMemo(() => {
+    const kept = new Map<number, ChatMessage[]>()
+    return (page: number) => {
+      const messages =
+        kept.get(page) ?? historyMessages(items, ...pageFromEnd(items.length, pageItems, page))
+      kept.set(page, messages)
+      return messages
+    }
+  }, [items, pageItems])
+  // The pages loaded above the one the reply being written ends on.
+  const [above, setAbove] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const reply = pageMessages(0).at(-1) ?? null
+  const messages = useMemo(
+    () => [
+      ...Array.from({ length: above }, (_, i) => pageMessages(above - i)).flat(),
+      ...pageMessages(0).slice(0, -1),
+    ],
+    [above, pageMessages],
+  )
+  const loadAbove = useCallback(async () => {
+    setLoading(true)
+    await wait(delayMs)
+    setAbove((n) => n + 1)
+    setLoading(false)
+  }, [delayMs])
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-running-reply-history"
+          messages={messages}
+          streamingMessage={reply}
+          turn={{ running: true, onStop: () => {} }}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          workingIndicator={false}
+          onReachStart={above < pages - 1 ? () => void loadAbove() : undefined}
+          loadingStart={loading}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A turn still running whose reply is longer than the page a host opens a session on: the
+ *  reply being written is all the list holds at first. Scrolled near its top, the list asks for
+ *  the page above and says it is loading, in view for a reader already at the top, and the reply
+ *  stays where it was as the page arrives. */
+export const RunningReplyHistory: StoryObj<RunningReplyHistoryArgs> = {
+  args: { calls: 600, pageItems: 200, delayMs: 1500 },
+  argTypes: {
+    calls: { control: { type: 'range', min: 50, max: 1000, step: 10 } },
+    pageItems: {
+      control: { type: 'range', min: 20, max: 400, step: 20 },
+      description: 'Prompts and parts on each page',
+    },
+    delayMs: {
+      control: { type: 'range', min: 0, max: 5000, step: 100 },
+      description: 'How long the host takes to load a page',
+    },
+  },
+  render: (args) => <RunningReplyHistoryExample key={JSON.stringify(args)} {...args} />,
+}
+
 // One reply of 24 calls, split by its host where a page starts after its tenth.
 const splitHistory = makeAgentHistory(1, 24)
 
