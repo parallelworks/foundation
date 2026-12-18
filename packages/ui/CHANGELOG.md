@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.170.0](https://github.com/parallelworks/foundation/compare/ui-v0.169.0...ui-v0.170.0) (2026-12-18)
+
+
+### Features
+
+* **ui:** FileExplorer takes a filter that narrows the tree to the rows it keeps and the folders on the way to them ([#973](https://github.com/parallelworks/foundation/issues/973)) ([7192902](https://github.com/parallelworks/foundation/commit/7192902cd102ec9aea732ccbcde6a16f38e1b3f5))
+* **ui:** hosts add their own buttons to a message's actions ([#972](https://github.com/parallelworks/foundation/issues/972)) ([0c2eef5](https://github.com/parallelworks/foundation/commit/0c2eef5877219345c806802310564275e7a09590))
+
+
+### Bug Fixes
+
+* **ui:** an answer typed into a question on a short phone screen is hidden under the composer ([#976](https://github.com/parallelworks/foundation/issues/976)) ([d69a653](https://github.com/parallelworks/foundation/commit/d69a653d928e0d6538f3fdf3e3ef50c781d7d8f0))
+* **ui:** buttons show the arrow cursor instead of a pointer on hover ([#971](https://github.com/parallelworks/foundation/issues/971)) ([e3924fb](https://github.com/parallelworks/foundation/commit/e3924fbe0fd531526e854fbb4dfe56d28d4f664b))
+* **ui:** granting access to everyone looks like the button didn't work, and the access drawer lists roles that don't apply ([#975](https://github.com/parallelworks/foundation/issues/975)) ([7a147b9](https://github.com/parallelworks/foundation/commit/7a147b9a88fd7763d13d743591ccb730030736b3))
+* **ui:** scrolling to the top of a reply still being written never loads the messages before it ([#980](https://github.com/parallelworks/foundation/issues/980)) ([8a669f2](https://github.com/parallelworks/foundation/commit/8a669f28a71cae589fefd1cd10e280e8e100a7f4))
+
 ## [0.169.0](https://github.com/parallelworks/foundation/compare/ui-v0.168.0...ui-v0.169.0) (2026-12-17)
 
 
