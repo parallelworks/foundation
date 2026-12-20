@@ -271,9 +271,6 @@ importers:
       '@daypicker/react':
         specifier: ^10.0.3
         version: 10.0.3(@types/react@19.3.4)(react@19.3.1)
-      '@streamdown/code':
-        specifier: ^2.0.1
-        version: 2.0.1(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.15.0
         version: 3.15.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1424,12 +1421,6 @@ packages:
         optional: true
       react-docgen-typescript:
         optional: true
-
-  '@streamdown/code@2.0.1':
-    resolution: {integrity: sha512-7CVujSN7++vwC7ipvWYpMf8WFZjaNtDHd6RGnC0yNsbRQ11nOkfpr+fZOhJmI+kxWk+K9F5Bcjm4b5jLEbsnDQ==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      react: ^18.0.0 || ^19.0.0
 
   '@streamdown/math@1.1.0':
     resolution: {integrity: sha512-ya0G2v1mQLYZZs2PruiDmcaeGk37wHMwO1jH9v93xAbJiUyEu3a8YUXD2nNi/pWTMLpXAUFQwjpDQgiigp3RnA==}
@@ -4322,11 +4313,6 @@ snapshots:
       '@types/react': 19.3.4
       '@types/react-dom': 19.3.0(@types/react@19.3.4)
       react-docgen: 8.0.5(supports-color@7.2.0)
-
-  '@streamdown/code@2.0.1(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
-      shiki: 4.6.1
 
   '@streamdown/math@1.1.0(react@19.3.1)(supports-color@7.2.0)':
     dependencies:
