@@ -1,4 +1,3 @@
-import { code } from '@streamdown/code'
 import {
   type AnchorHTMLAttributes,
   type ComponentType,
@@ -43,8 +42,11 @@ import {
 import { readIsDark } from './useCssIsDark'
 
 // Math is no plugin here: each block takes it on its own, once KaTeX has
-// loaded (see markdownMath).
-const basePlugins: PluginConfig = { code }
+// loaded (see markdownMath). Nor is code: every fenced block draws as a
+// CodeBlock, which highlights with its own highlighter (see codeHighlight), so
+// the renderer's code plugin was never asked to highlight anything, yet it
+// brought shiki and its regex engine into the renderer's chunk.
+const basePlugins: PluginConfig = {}
 
 // @streamdown/mermaid statically imports mermaid (megabytes), so it loads on
 // demand, only once some markdown holds a mermaid fence, and the plugin set

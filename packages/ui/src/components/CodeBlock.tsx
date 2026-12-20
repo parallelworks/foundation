@@ -80,18 +80,25 @@ interface Waiting {
   source: string
   language: string
   color: () => void
+  /** The tokenizer reading the block and how much of its code it has read, once begun. */
+  read?: { tokenizer: InstanceType<Highlighting['CodeTokenizer']>; at: number }
 }
 
-// Whole blocks drawn plain until their colors are worked out. Those in view are colored as soon
-// as their grammar is ready, as every block was; the rest follow a few at a time, nearest first,
-// so opening a long transcript doesn't hold the page up coloring code nobody sees yet.
+// Whole blocks drawn plain until their colors are worked out, nearest the view first, a slice of
+// time at a time. Blocks in view are colored as the commit that draws them ends, for a slice, and
+// what that leaves follows in turns of their own, so neither a page of code nor the first block in
+// a language, whose grammar compiles as it is first read, holds the page up for longer than that.
 const waiting = new Set<Waiting>()
 const awaitingGrammar = new Set<string>()
 let checkQueued = false
-let laterTimer: ReturnType<typeof setTimeout> | undefined
+let turnQueued = false
 
-// How long a turn at coloring blocks out of view runs before the page gets the thread back.
+// How long a turn at coloring runs before the page gets the thread back.
 const COLOR_SLICE_MS = 4
+// Each step reads at least this much more of a block's code, to the end of a line, and at least a
+// sixty-fourth of it, so most blocks are read in one step and a long one in a bounded number.
+const COLOR_STEP = 1024
+const STEPS_PER_BLOCK = 64
 
 /** How far the block is from the viewport, or Infinity for one that isn't shown. */
 function distanceFromView(el: Element | null): number {
@@ -105,60 +112,111 @@ function distanceFromView(el: Element | null): number {
   return box.top >= innerHeight ? box.top - innerHeight : box.bottom <= 0 ? -box.bottom : 0
 }
 
-function colorBlock(h: Highlighting, entry: Waiting) {
-  h.highlight(entry.source, entry.language)
-  waiting.delete(entry)
-  entry.color()
-}
-
-/** Colors the blocks in view whose grammar is ready, and loads the grammars others wait for. */
-function colorInView() {
-  checkQueued = false
-  const h = highlighting
-  if (!h) {
-    loadHighlighting().then(colorInView, () => {})
-    return
-  }
-  for (const entry of [...waiting]) {
-    if (!h.isReady(entry.language)) {
-      if (!awaitingGrammar.has(entry.language)) {
-        awaitingGrammar.add(entry.language)
-        const loaded = () => {
-          awaitingGrammar.delete(entry.language)
-          colorInView()
-        }
-        h.load(entry.language).then(loaded, () => awaitingGrammar.delete(entry.language))
+/** Loads the grammars waiting blocks need. One that loads colors nothing in the turn that made it. */
+function loadGrammars(h: Highlighting) {
+  for (const entry of waiting) {
+    if (!h.isReady(entry.language) && !awaitingGrammar.has(entry.language)) {
+      awaitingGrammar.add(entry.language)
+      const loaded = () => {
+        awaitingGrammar.delete(entry.language)
+        colorLater()
       }
-    } else if (distanceFromView(entry.box.current) === 0) {
-      colorBlock(h, entry)
+      h.load(entry.language).then(loaded, () => awaitingGrammar.delete(entry.language))
     }
   }
-  colorLater()
+}
+
+/** Loads the grammars waiting blocks need, and colors the blocks in view whose grammar is ready
+ *  for a slice. */
+function colorInView(h: Highlighting) {
+  loadGrammars(h)
+  colorSome(h, true)
+}
+
+/** Once for every block a commit draws, after them all. */
+function afterCommit() {
+  checkQueued = false
+  if (highlighting) {
+    colorInView(highlighting)
+  } else {
+    loadHighlighting().then(colorInView, () => {})
+  }
+}
+
+type PostTask = (callback: () => void) => Promise<unknown>
+
+// A task of its own, which a run of them is never held back between as nested timeouts are, each
+// at least 4ms after the one before once they nest five deep.
+function nextTurn(callback: () => void) {
+  const scheduler = (globalThis as { scheduler?: { postTask?: PostTask } }).scheduler
+  if (scheduler?.postTask) {
+    scheduler.postTask(callback)
+    return
+  }
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    port1.close()
+    callback()
+  }
+  port2.postMessage(null)
 }
 
 function colorLater() {
-  if (laterTimer === undefined && waiting.size > 0) {
-    laterTimer = setTimeout(colorSome, 0)
+  if (!turnQueued && waiting.size > 0) {
+    turnQueued = true
+    nextTurn(() => {
+      turnQueued = false
+      if (highlighting) {
+        colorSome(highlighting, false)
+      }
+    })
   }
 }
 
-/** Colors the waiting blocks nearest the view for a slice of time. */
-function colorSome() {
-  laterTimer = undefined
-  const h = highlighting
-  if (!h) {
-    return
+/** Reads the next lines of a block until the slice is up; true once the block is colored. The
+ *  grammar carries on from one step to the next, so the block reads as it does read whole. */
+function colorLines(h: Highlighting, entry: Waiting, start: number): boolean {
+  // Another block of the same code may have been colored since this one began.
+  if (h.cachedHighlight(entry.source, entry.language)) {
+    waiting.delete(entry)
+    entry.color()
+    return true
   }
-  const ready = [...waiting]
+  entry.read ??= { tokenizer: new h.CodeTokenizer(), at: 0 }
+  const read = entry.read
+  // Code with no grammar has no state to carry from one step to the next, so it is read whole.
+  const step = h.hasGrammar(entry.language)
+    ? Math.max(COLOR_STEP, Math.ceil(entry.source.length / STEPS_PER_BLOCK))
+    : Number.POSITIVE_INFINITY
+  do {
+    const end = entry.source.indexOf('\n', read.at + step - 1)
+    if (end < 0) {
+      h.highlight(entry.source, entry.language, read.tokenizer)
+      waiting.delete(entry)
+      entry.color()
+      return true
+    }
+    read.at = end + 1
+    read.tokenizer.tokenize(entry.source.slice(0, read.at), entry.language)
+  } while (performance.now() - start < COLOR_SLICE_MS)
+  return false
+}
+
+/** Colors the waiting blocks whose grammar is ready, nearest the view first, or those in view
+ *  alone, for a slice of time, and leaves the rest to later turns. */
+function colorSome(h: Highlighting, inViewOnly: boolean) {
+  const nearest = [...waiting]
     .filter((entry) => h.isReady(entry.language))
     .map((entry) => ({ entry, distance: distanceFromView(entry.box.current) }))
+    .filter(({ distance }) => !inViewOnly || distance === 0)
     .sort((a, b) => a.distance - b.distance)
+  // After measuring, which may lay the page out: a slice spent on that would color nothing.
   const start = performance.now()
-  for (const { entry } of ready) {
-    colorBlock(h, entry)
+  for (const { entry } of nearest) {
     if (performance.now() - start >= COLOR_SLICE_MS) {
       break
     }
+    colorLines(h, entry, start)
   }
   if ([...waiting].some((entry) => h.isReady(entry.language))) {
     colorLater()
@@ -167,10 +225,9 @@ function colorSome() {
 
 function waitForColor(entry: Waiting): () => void {
   waiting.add(entry)
-  // Once for every block a commit draws, after them all.
   if (!checkQueued) {
     checkQueued = true
-    queueMicrotask(colorInView)
+    queueMicrotask(afterCommit)
   }
   return () => {
     waiting.delete(entry)

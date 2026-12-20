@@ -15,9 +15,10 @@ export interface MarkdownProps {
   compact?: boolean
 }
 
-// Streamdown pulls in the whole shiki stack (~150KB compressed), so it only
+// Streamdown and its parsers are large (~150KB compressed), so the renderer only
 // loads when markdown actually renders instead of riding the layout chunk onto
-// every page. KaTeX (~80KB more) loads later still, once markdown has math.
+// every page. The highlighter loads later still, with the first code block (see
+// CodeBlock), and KaTeX (~80KB more) once markdown has math.
 type Impl = typeof import('./MarkdownImpl')
 let loaded: Impl | undefined
 let loading: Promise<Impl> | undefined
