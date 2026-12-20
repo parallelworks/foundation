@@ -963,11 +963,11 @@ const engine = { ...createWorkflowEngine(), editing: workflowPackage }
 
 Without `editing`, the graph lays its jobs out by their needs alone.
 
-A loader (`engine={() => import(...)}`) runs as the provider mounts, so the first form or graph rarely
-waits for it. A host whose pages mostly draw neither can hold that back with `preloadWorkflowEngine`,
-false on those pages and true once it wants the engine, such as when the page settles or the reader
-heads to one that draws them. A form or graph drawn meanwhile loads the engine itself and suspends
-until it arrives:
+A loader (`engine={() => import(...)}`) runs as the provider mounts, so the first form, graph or
+log with workflow commands rarely waits for it. A host whose pages mostly draw none of them can hold
+that back with `preloadWorkflowEngine`, false on those pages and true once it wants the engine, such
+as when the page settles or the reader heads to one that draws them. A form, graph or log viewer
+with workflow commands drawn meanwhile loads the engine itself and suspends until it arrives:
 
 ```tsx
 <UIProvider engine={loadEngine} preloadWorkflowEngine={!onPageWithoutForms || settled}>
