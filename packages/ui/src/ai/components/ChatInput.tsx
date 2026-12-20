@@ -232,34 +232,14 @@ function streamControls(chat: ReturnType<typeof useChat>, turn: ChatInputProps['
   }
 }
 
-/** Whether `next` is `previous` with text put in at one place and nothing taken out. */
-export function onlyInserted(previous: string, next: string): boolean {
-  if (next.length < previous.length) {
-    return false
-  }
-  let head = 0
-  while (head < previous.length && previous.charCodeAt(head) === next.charCodeAt(head)) {
-    head++
-  }
-  let tail = 0
-  while (
-    tail < previous.length - head &&
-    previous.charCodeAt(previous.length - 1 - tail) === next.charCodeAt(next.length - 1 - tail)
-  ) {
-    tail++
-  }
-  return head + tail === previous.length
-}
-
 /** Sizes the box to its text, given the text it was last sized to, or null to measure it afresh. */
 export function fitToContent(el: HTMLTextAreaElement, fittedText: string | null) {
-  // A box at its one row can only grow, and so can one whose text only gained some: then one
-  // read sizes it, and a key that adds no line writes nothing. An emptied box shows its
-  // placeholder, which may wrap, so text put into one is measured afresh.
-  if (
-    el.style.height === '' ||
-    (fittedText !== null && fittedText !== '' && onlyInserted(fittedText, el.value))
-  ) {
+  // A box at its one row can only grow, and so can one whose text only gained some at its end:
+  // then one read sizes it, and a key that adds no line writes nothing. Text put in before the
+  // end can take a line away: a space inside a word too long for its line lets the word's start
+  // back onto the line above. An emptied box shows its placeholder, which may wrap, so text put
+  // into one is measured afresh.
+  if (el.style.height === '' || (fittedText && el.value.startsWith(fittedText))) {
     const height = el.scrollHeight
     if (height > el.clientHeight) {
       el.style.height = `${height}px`

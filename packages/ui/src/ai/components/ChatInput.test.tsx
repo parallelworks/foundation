@@ -6,7 +6,7 @@ import { ChatConfigProvider, resolveChatConfig } from '../core/config'
 import type { PasteUploadResult } from '../core/pasteCards'
 import { storyEmojiShortcodes } from '../stories/harness'
 import type { Attachment } from './AttachmentUpload'
-import ChatInput, { type ChatInputHandle, onlyInserted, type RecalledMessage } from './ChatInput'
+import ChatInput, { type ChatInputHandle, type RecalledMessage } from './ChatInput'
 import { DRAFT_MAX_LENGTH, DRAFT_TTL_MS, readDraft, sweepDrafts } from './chatDraft'
 import {
   appendHistory,
@@ -783,28 +783,32 @@ describe('ChatInput large pastes', () => {
   })
 })
 
-describe('onlyInserted', () => {
-  it('holds for text put in at one place, and not once any is taken out', () => {
-    expect(onlyInserted('', 'a')).toBe(true)
-    expect(onlyInserted('ac', 'abc')).toBe(true)
-    expect(onlyInserted('abc', 'abc')).toBe(true)
-    expect(onlyInserted('abc', 'xabc')).toBe(true)
-    expect(onlyInserted('abc', 'abcx')).toBe(true)
-    expect(onlyInserted('aaa', 'aaaa')).toBe(true)
-    expect(onlyInserted('abc', 'ab')).toBe(false)
-    expect(onlyInserted('abc', 'axc')).toBe(false)
-    expect(onlyInserted('abc', 'axyz')).toBe(false)
-    expect(onlyInserted(':smile:', '😄')).toBe(false)
-  })
-})
-
-/** Lays the box out as a browser would: a row is 26px, its padding 18px, a line wraps at 40
- *  characters, and an empty box shows its placeholder. Counts what the fitting reads. */
+/** Lays the box out as a browser would: a row is 26px, its padding 18px, and a line holds
+ *  `font.lineLength` characters. Words wrap at spaces, and a word too long for its line starts
+ *  a line of its own and breaks across as many as it needs. An empty box shows its placeholder.
+ *  Counts what the fitting reads. */
 function layOut(box: HTMLTextAreaElement, placeholderLines = 1) {
   const holder = box.parentElement as HTMLElement
   const oneRow = 44
-  const lines = (text: string) =>
-    text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)
+  const font = { lineLength: 40 }
+  const wrapped = (paragraph: string) => {
+    const width = font.lineLength
+    let lines = 1
+    let used = 0
+    for (const [i, word] of paragraph.split(' ').entries()) {
+      const start = i === 0 ? used : used + 1
+      if (start + word.length <= width) {
+        used = start + word.length
+      } else if (word !== '') {
+        const rows = Math.ceil(word.length / width)
+        lines += start > 0 ? rows : rows - 1
+        used = word.length - (rows - 1) * width
+      }
+      // A space past a full line hangs off its end.
+    }
+    return lines
+  }
+  const lines = (text: string) => text.split('\n').reduce((n, line) => n + wrapped(line), 0)
   const natural = () => (box.value === '' ? placeholderLines : lines(box.value)) * 26 + 18
   const clientHeight = () =>
     box.style.height === '' || box.style.height === 'auto'
@@ -828,6 +832,7 @@ function layOut(box: HTMLTextAreaElement, placeholderLines = 1) {
   })
   return {
     reads,
+    font,
     shown: clientHeight,
     // What measuring the box afresh from `auto` sizes it to.
     fresh: () => Math.max(natural(), oneRow),
@@ -882,6 +887,12 @@ describe('ChatInput height', () => {
       `${'y'.repeat(120)}x`,
       `${'y'.repeat(60)}`,
       'z',
+      `see ${'x'.repeat(45)}`,
+      // A space or a new line inside a word too long for its line lets the word's start back
+      // onto the line above, so text put in before the end can take a line away.
+      `see ${'x'.repeat(20)} ${'x'.repeat(25)}`,
+      `see ${'x'.repeat(45)}`,
+      `see ${'x'.repeat(20)}\n${'x'.repeat(25)}`,
     ]
     for (const value of edits) {
       fireEvent.change(box, { target: { value } })
