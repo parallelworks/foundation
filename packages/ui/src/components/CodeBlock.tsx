@@ -145,14 +145,20 @@ function afterCommit() {
 
 type PostTask = (callback: () => void) => Promise<unknown>
 
-// A task of its own, which a run of them is never held back between as nested timeouts are.
+// A task of its own, which a run of them is never held back between as nested timeouts are, each
+// at least 4ms after the one before once they nest five deep.
 function nextTurn(callback: () => void) {
   const scheduler = (globalThis as { scheduler?: { postTask?: PostTask } }).scheduler
   if (scheduler?.postTask) {
     scheduler.postTask(callback)
-  } else {
-    setTimeout(callback, 0)
+    return
   }
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    port1.close()
+    callback()
+  }
+  port2.postMessage(null)
 }
 
 function colorLater() {
@@ -170,9 +176,18 @@ function colorLater() {
 /** Reads the next lines of a block until the slice is up; true once the block is colored. The
  *  grammar carries on from one step to the next, so the block reads as it does read whole. */
 function colorLines(h: Highlighting, entry: Waiting, start: number): boolean {
+  // Another block of the same code may have been colored since this one began.
+  if (h.cachedHighlight(entry.source, entry.language)) {
+    waiting.delete(entry)
+    entry.color()
+    return true
+  }
   entry.read ??= { tokenizer: new h.CodeTokenizer(), at: 0 }
   const read = entry.read
-  const step = Math.max(COLOR_STEP, Math.ceil(entry.source.length / STEPS_PER_BLOCK))
+  // Code with no grammar has no state to carry from one step to the next, so it is read whole.
+  const step = h.hasGrammar(entry.language)
+    ? Math.max(COLOR_STEP, Math.ceil(entry.source.length / STEPS_PER_BLOCK))
+    : Number.POSITIVE_INFINITY
   do {
     const end = entry.source.indexOf('\n', read.at + step - 1)
     if (end < 0) {
@@ -190,12 +205,13 @@ function colorLines(h: Highlighting, entry: Waiting, start: number): boolean {
 /** Colors the waiting blocks whose grammar is ready, nearest the view first, or those in view
  *  alone, for a slice of time, and leaves the rest to later turns. */
 function colorSome(h: Highlighting, inViewOnly: boolean) {
-  const start = performance.now()
   const nearest = [...waiting]
     .filter((entry) => h.isReady(entry.language))
     .map((entry) => ({ entry, distance: distanceFromView(entry.box.current) }))
     .filter(({ distance }) => !inViewOnly || distance === 0)
     .sort((a, b) => a.distance - b.distance)
+  // After measuring, which may lay the page out: a slice spent on that would color nothing.
+  const start = performance.now()
   for (const { entry } of nearest) {
     if (performance.now() - start >= COLOR_SLICE_MS) {
       break

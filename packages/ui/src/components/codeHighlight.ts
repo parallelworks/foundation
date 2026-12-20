@@ -47,6 +47,11 @@ function grammarFor(language: string): BundledLanguage | null {
 const loading = new Map<string, Promise<void>>()
 const loaded = new Map<string, Highlighter>()
 
+/** Whether `language` names a grammar, where any other reads as plain text. */
+export function hasGrammar(language: string): boolean {
+  return grammarFor(language) !== null
+}
+
 /** Whether `language`'s code can be highlighted now, without waiting. */
 export function isReady(language: string): boolean {
   const id = grammarFor(language)
