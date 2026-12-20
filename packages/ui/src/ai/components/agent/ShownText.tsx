@@ -122,6 +122,11 @@ function tinted(
 // arguments around it, with no hidden character to mark.
 export const runOrder = '[unicode-bidi:bidi-override]'
 
+// A mark's name is placed absolutely, by its nearest positioned ancestor. A box that clips or scrolls
+// marked text is that ancestor, so the name is clipped and scrolled with its marks instead of
+// widening or lengthening the thread around them.
+export const holdsMarks = 'relative'
+
 /** Model-controlled text in the order it runs, with each hidden character marked where it is and
  *  named for anyone who points at it or hears it. `runOrder` is for text drawn with its bidi
  *  overridden, so its right-to-left words still read as written. `marked` also tints the marks text

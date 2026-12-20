@@ -12,7 +12,7 @@ import Markdown from '../../ui/Markdown'
 import { chatProseClasses } from '../../ui/prose'
 import { AskAnswered, AskApproval } from './AskApproval'
 import { SendingMark, useAnswerSending } from './answerSending'
-import { runOrder, ShownText } from './ShownText'
+import { holdsMarks, runOrder, ShownText } from './ShownText'
 
 /** Whether the ISO time has passed, turning true when it does. */
 function useExpired(expiresAt: string | undefined): boolean {
@@ -91,6 +91,7 @@ function ConfirmApproval({
           className={cx(
             'overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap',
             runOrder,
+            holdsMarks,
           )}
         >
           <ShownText text={part.command} multiline strict runOrder />

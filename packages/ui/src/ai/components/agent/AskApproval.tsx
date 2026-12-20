@@ -12,7 +12,7 @@ import type { ApprovalPart, ApprovalQuestion, ApprovalQuestionAnswer } from '../
 import Markdown from '../../ui/Markdown'
 import { DRAFT_MAX_LENGTH } from '../chatDraft'
 import { SendingMark, useAnswerSending } from './answerSending'
-import { ShownText } from './ShownText'
+import { holdsMarks, ShownText } from './ShownText'
 
 /** What the reader has given one question so far. */
 interface Given {
@@ -649,6 +649,7 @@ function PreviewPane({
       inert={!shown}
       className={cx(
         'col-start-1 row-start-1 max-h-[40vh] overflow-auto rounded-md border theme-border px-3 py-1.5 text-xs',
+        holdsMarks,
         !shown && 'invisible',
       )}
     >

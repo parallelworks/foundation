@@ -59,7 +59,7 @@ import MessageAttachments from '../MessageAttachments'
 import { Reasoning, ReasoningBody } from '../Reasoning'
 import { ApprovalBlock } from './ApprovalBlock'
 import { CommandOutput, preloadCommandOutput } from './CommandOutput'
-import { MarkedText, runOrder, ShownText } from './ShownText'
+import { holdsMarks, MarkedText, runOrder, ShownText } from './ShownText'
 
 const COLLAPSED_RESULT_LINES = 12
 
@@ -520,7 +520,7 @@ const ToolCallBody = memo(function ToolCallBody({
                 {presentation.label}
               </span>
             ) : (
-              <span className="font-mono text-[13px] leading-5 min-w-0 truncate">
+              <span className={cx('font-mono text-[13px] leading-5 min-w-0 truncate', holdsMarks)}>
                 <span className="font-semibold">
                   <MarkedText text={header.label} />
                 </span>
@@ -537,7 +537,12 @@ const ToolCallBody = memo(function ToolCallBody({
         panelClassName="ml-5 mt-1 space-y-1.5"
       >
         {!isDiff && fullToolArgs(header.arg, part.args) && (
-          <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre
+            className={cx(
+              'overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap',
+              holdsMarks,
+            )}
+          >
             {presentation && (
               <span className="font-semibold">
                 <MarkedText text={header.label} />{' '}
@@ -620,7 +625,7 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
         </span>
         <span>{decisionLabel(decision, strings.agentTranscript)}</span>
         {decision.note && (
-          <span className="min-w-0 max-w-full truncate">
+          <span className={cx('min-w-0 max-w-full truncate', holdsMarks)}>
             (<ShownText text={decision.note} strict />)
           </span>
         )}
@@ -637,7 +642,7 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
           <span aria-hidden="true">⎿</span>
           <span
             dir="ltr"
-            className={cx('min-w-0 truncate font-mono', runOrder)}
+            className={cx('min-w-0 truncate font-mono', runOrder, holdsMarks)}
             data-testid="decision-action"
           >
             <ShownText text={decision.action} strict runOrder />
@@ -1411,6 +1416,7 @@ function RunningCallRow({
         <span
           className={cx(
             'min-w-0 line-clamp-10 whitespace-pre-wrap break-words',
+            holdsMarks,
             !presentation && 'font-mono',
           )}
         >
