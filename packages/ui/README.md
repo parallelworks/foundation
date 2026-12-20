@@ -963,6 +963,16 @@ const engine = { ...createWorkflowEngine(), editing: workflowPackage }
 
 Without `editing`, the graph lays its jobs out by their needs alone.
 
+A loader (`engine={() => import(...)}`) runs as the provider mounts, so the first form or graph rarely
+waits for it. A host whose pages mostly draw neither can hold that back with `preloadWorkflowEngine`,
+false on those pages and true once it wants the engine, such as when the page settles or the reader
+heads to one that draws them. A form or graph drawn meanwhile loads the engine itself and suspends
+until it arrives:
+
+```tsx
+<UIProvider engine={loadEngine} preloadWorkflowEngine={!onPageWithoutForms || settled}>
+```
+
 The graph draws thousands of jobs, and subworkflows opened inline several levels deep. Layout is
 near linear in jobs and needs; hovering a job re-renders only the nodes and connectors whose
 highlight changes, and panning, zooming and a running run's clock re-render none. The view fits
