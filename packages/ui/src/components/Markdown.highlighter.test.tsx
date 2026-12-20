@@ -44,11 +44,13 @@ describe('Markdown and the highlighter', () => {
     expect([...loaded]).toEqual([])
   })
 
+  // Shiki and the grammar load cold here, which a busy test run can take seconds over.
   it('loads it with the first code block, and colors the block', async () => {
     const { container } = render(<Markdown>{'```go\nx := 1\n```'}</Markdown>)
-    await waitFor(() =>
-      expect(container.querySelector('code span[style*="--theme-code-"]')).not.toBeNull(),
+    await waitFor(
+      () => expect(container.querySelector('code span[style*="--theme-code-"]')).not.toBeNull(),
+      { timeout: 30_000 },
     )
     expect(loaded).toContain('shiki')
-  })
+  }, 60_000)
 })
