@@ -1263,8 +1263,10 @@ export default function ChatMessageList({
   // the list follows on its own, and an anchoring adjustment (WebKit makes
   // one when markdown replaces its loading text) would read as the reader
   // scrolling up.
+  // Positioned, so text for screen readers placed absolutely in the rows scrolls
+  // with them instead of overflowing the page, which a scroll into view moves.
   const threadClasses = cx(
-    'chat-thread flex-1 overflow-y-auto theme-scrollbar flex flex-col bg-(--theme-panel-bg)',
+    'chat-thread relative flex-1 overflow-y-auto theme-scrollbar flex flex-col bg-(--theme-panel-bg)',
     pinned && '[overflow-anchor:none]',
   )
 
