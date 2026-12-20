@@ -964,6 +964,71 @@ describe('ChatInput height', () => {
       globalThis.ResizeObserver = original
     }
   })
+
+  describe('when a font arrives, which rewraps its text at the same width', () => {
+    /** A document's font set whose loads the test starts and finishes. */
+    function fontSet(loadingAtMount: boolean) {
+      let finish = () => {}
+      const fonts = Object.assign(new EventTarget(), {
+        status: 'loaded',
+        ready: Promise.resolve(),
+        startLoading() {
+          fonts.status = 'loading'
+          fonts.ready = new Promise<void>((resolve) => {
+            finish = resolve
+          })
+        },
+        async finishLoading() {
+          fonts.status = 'loaded'
+          finish()
+          await fonts.ready
+        },
+      })
+      if (loadingAtMount) {
+        fonts.startLoading()
+      }
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+      return fonts
+    }
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fonts')
+    })
+
+    /** Types a line measured in a wider fallback font, before the box's own arrives. */
+    function typeInFallbackFont() {
+      const box = textarea()
+      const layout = layOut(box)
+      layout.font.lineLength = 30
+      fireEvent.change(box, { target: { value: `${'word '.repeat(14)}end` } })
+      expect(box.style.height).toBe('96px')
+      layout.font.lineLength = 40
+      return layout
+    }
+
+    it('fits its text again once a font loading as it mounted is in', async () => {
+      const fonts = fontSet(true)
+      render(<ChatInput onSend={vi.fn()} />)
+      const layout = typeInFallbackFont()
+
+      await act(() => fonts.finishLoading())
+
+      expect(textarea().style.height).toBe('70px')
+      expect(layout.shown()).toBe(layout.fresh())
+    })
+
+    it('fits its text again once a font that starts loading later is in', async () => {
+      const fonts = fontSet(false)
+      render(<ChatInput onSend={vi.fn()} />)
+      const layout = typeInFallbackFont()
+
+      fonts.startLoading()
+      fonts.dispatchEvent(new Event('loading'))
+      await act(() => fonts.finishLoading())
+
+      expect(textarea().style.height).toBe('70px')
+      expect(layout.shown()).toBe(layout.fresh())
+    })
+  })
 })
 
 describe('ChatInput tools', () => {

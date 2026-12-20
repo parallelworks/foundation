@@ -459,6 +459,33 @@ export default function ChatInput({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  // A font that arrives after the box was measured, such as one a restored draft or the first
+  // shell command waited on, rewraps the text at the same width. WebKit fires no loadingdone,
+  // so a load is followed from its loading event to the set's ready promise.
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    const fonts = el?.ownerDocument.fonts
+    if (!el || !fonts) {
+      return
+    }
+    let live = true
+    let awaited: Promise<FontFaceSet> | undefined
+    const refitOnceLoaded = () => {
+      const ready = fonts.ready
+      if (ready !== awaited) {
+        awaited = ready
+        void ready.then(() => live && fitToContent(el, null))
+      }
+    }
+    if (fonts.status === 'loading') {
+      refitOnceLoaded()
+    }
+    fonts.addEventListener('loading', refitOnceLoaded)
+    return () => {
+      live = false
+      fonts.removeEventListener('loading', refitOnceLoaded)
+    }
+  }, [])
 
   // Restore the draft when switching conversations; the initial mount is
   // covered by the useState initializer.
