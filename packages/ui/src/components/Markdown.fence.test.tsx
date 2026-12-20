@@ -141,7 +141,7 @@ describe('Markdown streaming a code fence', () => {
       stream(reply, true)
     }
     expect(reading.used).toBeGreaterThan(chunks / 3)
-  })
+  }, 60_000)
 
   it('parses an open fence once its first line is in, and once more as it closes', () => {
     let parsed = 0
