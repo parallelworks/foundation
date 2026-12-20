@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.171.0](https://github.com/parallelworks/foundation/compare/ui-v0.170.1...ui-v0.171.0) (2026-12-20)
+
+
+### Features
+
+* **ui:** a host can hold the workflow engine's preload back until it wants it ([#986](https://github.com/parallelworks/foundation/issues/986)) ([559a5c4](https://github.com/parallelworks/foundation/commit/559a5c48a1a4211c27f982fbcc3cd5e3529eff1d))
+
+
+### Performance Improvements
+
+* **ui:** a reply streaming a long code block costs a phone about 30% less main thread a chunk ([#985](https://github.com/parallelworks/foundation/issues/985)) ([262eacb](https://github.com/parallelworks/foundation/commit/262eacbc705a1dd01164cacf235dd6c85c19120b))
+* **ui:** Markdown loads 60 KB less until it draws code, and coloring a long code block holds a phone a third less ([#988](https://github.com/parallelworks/foundation/issues/988)) ([5071985](https://github.com/parallelworks/foundation/commit/5071985a4be033e3647232b0f816b52363938f6a))
+* **ui:** typing in the composer measures only its box, 6–15% less main-thread time a key ([#987](https://github.com/parallelworks/foundation/issues/987)) ([fd50444](https://github.com/parallelworks/foundation/commit/fd504443026ae2df2d6234388fb41562f0ef1c23))
+
 ## [0.170.1](https://github.com/parallelworks/foundation/compare/ui-v0.170.0...ui-v0.170.1) (2026-12-18)
 
 
