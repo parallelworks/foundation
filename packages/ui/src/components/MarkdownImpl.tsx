@@ -31,6 +31,7 @@ import { rehypeHttpsImagesOnly } from './httpsImages'
 import type { MarkdownProps } from './Markdown'
 import { CachedBlock, processorFor, wholeDocument } from './markdownCache'
 import { rehypeCodeBreaks } from './markdownCodeBreaks'
+import { openFence } from './markdownFence'
 import {
   hasMath,
   loadedKatex,
@@ -106,6 +107,9 @@ const CodeContext = createContext<CodeControls & { diagrams: boolean }>({
   diagrams: false,
 })
 
+/** The code of a fence still streaming in, read from the text rather than parsed with it. */
+const OpenFenceCode = createContext<string | null>(null)
+
 // The renderer's own reading of `controls`: on unless turned off, as a whole,
 // for code, or per button.
 function codeControls(controls: ControlsConfig | undefined): CodeControls {
@@ -180,6 +184,7 @@ function textOf(children: unknown): string {
 // has loaded, a diagram's fence shows as its code.
 function MarkdownCode(props: CodeProps) {
   const { copy, download, diagrams } = useContext(CodeContext)
+  const open = useContext(OpenFenceCode)
   const incomplete = useIsCodeFenceIncomplete()
   const language = props.className?.match(LANGUAGE)?.[1] ?? ''
   if (!('data-block' in props) || (diagrams && language === 'mermaid')) {
@@ -191,7 +196,7 @@ function MarkdownCode(props: CodeProps) {
   return (
     <CodeBlock
       className="my-3.5"
-      code={textOf(props.children)}
+      code={open ?? textOf(props.children)}
       language={language}
       copy={copy}
       filename={download === null ? undefined : `${download}.${extensionFor(language)}`}
@@ -236,22 +241,35 @@ export function withoutUnfinishedTable(text: string): string {
 
 const NO_PLUGINS: PluggableList = []
 
+// A host's own `code` or `pre` reads a fence's code from what is parsed, so it gets the fence
+// parsed whole.
+function drawsFences(components: BlockProps['components']): boolean {
+  return components?.code === MarkdownCode && components.pre === defaultComponents.pre
+}
+
 /** A block of streamed markdown: the renderer's own, its math as text until KaTeX has loaded. A
- *  block KaTeX has nothing in keeps its plugins, so it never draws again for KaTeX. */
+ *  block KaTeX has nothing in keeps its plugins, so it never draws again for KaTeX. A fence still
+ *  open is parsed as its first line alone, which draws the same elements, and its code is handed
+ *  to them as it grows, so a chunk of code parses nothing. */
 const MathBlock = memo(function MathBlock(props: BlockProps) {
-  const { content, remarkPlugins = NO_PLUGINS, rehypePlugins = NO_PLUGINS } = props
+  const { content, isIncomplete, remarkPlugins = NO_PLUGINS, rehypePlugins = NO_PLUGINS } = props
+  const fence = isIncomplete && drawsFences(props.components) ? openFence(content) : null
+  const parsed = fence ? fence.head : content
   const katex = loadedKatex()
   const plain =
-    !katex && hasMath(content, processorFor(withMathSyntax(remarkPlugins), rehypePlugins))
+    !katex && hasMath(parsed, processorFor(withMathSyntax(remarkPlugins), rehypePlugins))
   useKatex(plain)
   return (
-    <Block
-      {...props}
-      remarkPlugins={plain ? remarkPlugins : withMathSyntax(remarkPlugins)}
-      rehypePlugins={
-        katex && mightHaveMath(content) ? withKatex(rehypePlugins, katex) : rehypePlugins
-      }
-    />
+    <OpenFenceCode value={fence ? fence.code : null}>
+      <Block
+        {...props}
+        content={parsed}
+        remarkPlugins={plain ? remarkPlugins : withMathSyntax(remarkPlugins)}
+        rehypePlugins={
+          katex && mightHaveMath(parsed) ? withKatex(rehypePlugins, katex) : rehypePlugins
+        }
+      />
+    </OpenFenceCode>
   )
 })
 
