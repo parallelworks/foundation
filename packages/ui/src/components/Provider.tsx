@@ -436,6 +436,12 @@ export interface UIProviderProps {
   /** The engine, or a loader that resolves to it. A loader is called once, the first one
    *  passed, so it may be written inline. */
   engine?: WorkflowEngineSource | undefined
+  /** Whether a loader runs ahead of the first form, graph or log with workflow commands, as soon
+   *  as the provider mounts (the default). A host can pass false on pages that draw none of them,
+   *  so the engine stays off their first load, and true once it wants the engine, such as when
+   *  the page settles or the reader heads elsewhere. Any of them drawn meanwhile loads it on its
+   *  own. */
+  preloadWorkflowEngine?: boolean | undefined
   /** The nonce the page's Content Security Policy allows inline scripts by,
    *  for a host that renders on the server: a few components emit a script
    *  that places them before hydration. The components render no inline
@@ -462,6 +468,7 @@ export function UIProvider({
   data,
   slots,
   engine: engineProp,
+  preloadWorkflowEngine = true,
   nonce,
   locale,
   avatarColoring = 'name',
@@ -475,10 +482,10 @@ export function UIProvider({
   // Loading after mount keeps the engine off the first paint, and means the
   // first form or graph rarely has to suspend for it.
   useEffect(() => {
-    if (typeof engine === 'function') {
+    if (preloadWorkflowEngine && typeof engine === 'function') {
       loadEngine(engine)
     }
-  }, [engine])
+  }, [engine, preloadWorkflowEngine])
   const mergedData = useMerged(() => ({ ...DEFAULTS.data, ...data }), data)
   const stableSlots = useByValue(slots ?? DEFAULTS.slots)
   // Each call reads the host's navigation as it is now, so the object consumers hold never changes.
