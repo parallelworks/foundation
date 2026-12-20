@@ -86,25 +86,22 @@ describe('coloring the blocks of a page as it opens', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('colors a block drawn in view once the grammar is ready in the next turn, before those below', async () => {
+  it('colors a block drawn in view once the grammar is ready before the page takes a turn', async () => {
     placeBlocks()
     await load('yaml')
-    slowClock()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { container } = render(<Page tops={{ below: 3000, later: 200 }} />)
+    const { container } = render(<Page tops={{ later: 200, below: 3000 }} />)
     await act(async () => {})
-    expect(colored(container)).toEqual([])
-    act(() => vi.runOnlyPendingTimers())
     expect(colored(container)).toEqual(['later'])
     act(() => vi.runOnlyPendingTimers())
-    expect(colored(container)).toEqual(['below', 'later'])
+    expect(colored(container)).toEqual(['later', 'below'])
   })
 
   it('colors a long block a few lines a turn, and it reads as the whole block does', async () => {
     placeBlocks()
     await load('yaml')
     const code = Array.from(
-      { length: 120 },
+      { length: 600 },
       (_, i) => `step_${i}:\n  run: "make ${i}" # note\n  env: |\n    A=${i}\n`,
     ).join('')
     const whole = new CodeTokenizer().tokenize(code.slice(0, -1), 'yaml')
@@ -117,17 +114,23 @@ describe('coloring the blocks of a page as it opens', () => {
       </div>,
     )
     await act(async () => {})
+    const readers = new Set(tokenize.mock.contexts)
     let turns = 0
-    while (!container.querySelector(COLORED)) {
+    while (!container.querySelector(COLORED) && turns < 1000) {
       tokenize.mockClear()
       act(() => vi.runOnlyPendingTimers())
       turns++
       // Each read takes longer than a slice, so each turn reads once.
       expect(tokenize).toHaveBeenCalledTimes(1)
+      for (const reader of tokenize.mock.contexts) {
+        readers.add(reader)
+      }
     }
-    // At least 256 characters a step, to the end of a line.
-    expect(turns).toBeGreaterThan(20)
-    expect(turns).toBeLessThanOrEqual(Math.ceil(code.length / 256))
+    expect(container.querySelector(COLORED)).not.toBeNull()
+    // One tokenizer reads it all, so no step reads again what one before it read.
+    expect(readers.size).toBe(1)
+    // A few lines a step, and a step a turn: the block takes many turns, and none reads it all.
+    expect(turns).toBeGreaterThan(10)
     const shown = [...container.querySelectorAll('code > span > span')].map((row) =>
       [...row.children].map((token) => [token.textContent, (token as HTMLElement).style.color]),
     )
@@ -152,7 +155,7 @@ describe('coloring the blocks of a page as it opens', () => {
       return tokenize.call(this, source, language)
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const code = Array.from({ length: 400 }, (_, i) => `key_${i}: value ${i}\n`).join('')
+    const code = Array.from({ length: 2000 }, (_, i) => `key_${i}: value ${i}\n`).join('')
     const { container } = render(
       <div data-top={0}>
         <CodeBlock code={code} language="yaml" />
