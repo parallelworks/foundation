@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.171.1](https://github.com/parallelworks/foundation/compare/ui-v0.171.0...ui-v0.171.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ui:** scrolling something near the end of a session into view slides the panel around it up over a blank band ([#990](https://github.com/parallelworks/foundation/issues/990)) ([81edc11](https://github.com/parallelworks/foundation/commit/81edc11550bfe52f1921b90155dd1491e715c7f6))
+
 ## [0.171.0](https://github.com/parallelworks/foundation/compare/ui-v0.170.1...ui-v0.171.0) (2026-12-20)
 
 
