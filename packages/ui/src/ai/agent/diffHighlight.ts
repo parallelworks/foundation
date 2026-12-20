@@ -1,7 +1,7 @@
 // Syntax tokens for diff rows via shiki — the same engine, theme, and
-// per-language lazy-highlighter pattern @streamdown/code uses for markdown
-// code blocks, so the two stay visually consistent and the consumer bundle
-// dedupes to one shiki. Everything loads lazily on the first diff render.
+// per-language lazy-highlighter pattern CodeBlock uses (see codeHighlight), so
+// the two stay visually consistent and the consumer bundle dedupes to one
+// shiki. Everything loads lazily on the first diff render.
 // Colors are the theme's code tokens, so diffs follow the host's theme.
 import { CODE_THEME } from '../../components/codeTheme'
 
