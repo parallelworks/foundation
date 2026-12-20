@@ -232,7 +232,20 @@ function streamControls(chat: ReturnType<typeof useChat>, turn: ChatInputProps['
   }
 }
 
-function fitToContent(el: HTMLTextAreaElement) {
+/** Sizes the box to its text, given the text it was last sized to, or null to measure it afresh. */
+export function fitToContent(el: HTMLTextAreaElement, fittedText: string | null) {
+  // A box at its one row can only grow, and so can one whose text only gained some at its end:
+  // then one read sizes it, and a key that adds no line writes nothing. Text put in before the
+  // end can take a line away: a space inside a word too long for its line lets the word's start
+  // back onto the line above. An emptied box shows its placeholder, which may wrap, so text put
+  // into one is measured afresh.
+  if (el.style.height === '' || (fittedText && el.value.startsWith(fittedText))) {
+    const height = el.scrollHeight
+    if (height > el.clientHeight) {
+      el.style.height = `${height}px`
+    }
+    return
+  }
   // What holds the box keeps its height while the box is measured. Docked in a
   // transcript at its end, a composer that shrinks for the measurement shortens
   // the transcript, and the browser scrolls it up to fit.
@@ -241,7 +254,8 @@ function fitToContent(el: HTMLTextAreaElement) {
     holder.style.minHeight = `${holder.offsetHeight}px`
   }
   el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
+  const height = el.scrollHeight
+  el.style.height = height > el.clientHeight ? `${height}px` : ''
   if (holder) {
     holder.style.minHeight = ''
   }
@@ -415,11 +429,16 @@ export default function ChatInput({
   }, [disabled])
 
   // The box grows with its text. Measured before paint so a new line never
-  // flashes a scrollbar.
+  // flashes a scrollbar. A shell command shows in another font, so a change of
+  // mode measures afresh.
+  const fitted = useRef<{ text: string; shell: boolean } | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: input is needed to trigger resize
   useLayoutEffect(() => {
-    if (textareaRef.current) {
-      fitToContent(textareaRef.current)
+    const el = textareaRef.current
+    if (el) {
+      const last = fitted.current
+      fitToContent(el, last?.shell === shellMode ? last.text : null)
+      fitted.current = { text: el.value, shell: shellMode }
     }
   }, [input])
   // A change of width rewraps the text, so the height is measured again: a box
@@ -434,11 +453,38 @@ export default function ChatInput({
     const observer = new ResizeObserver(() => {
       if (el.clientWidth !== width) {
         width = el.clientWidth
-        fitToContent(el)
+        fitToContent(el, null)
       }
     })
     observer.observe(el)
     return () => observer.disconnect()
+  }, [])
+  // A font that arrives after the box was measured, such as one a restored draft or the first
+  // shell command waited on, rewraps the text at the same width. WebKit fires no loadingdone,
+  // so a load is followed from its loading event to the set's ready promise.
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    const fonts = el?.ownerDocument.fonts
+    if (!el || !fonts) {
+      return
+    }
+    let live = true
+    let awaited: Promise<FontFaceSet> | undefined
+    const refitOnceLoaded = () => {
+      const ready = fonts.ready
+      if (ready !== awaited) {
+        awaited = ready
+        void ready.then(() => live && fitToContent(el, null))
+      }
+    }
+    if (fonts.status === 'loading') {
+      refitOnceLoaded()
+    }
+    fonts.addEventListener('loading', refitOnceLoaded)
+    return () => {
+      live = false
+      fonts.removeEventListener('loading', refitOnceLoaded)
+    }
   }, [])
 
   // Restore the draft when switching conversations; the initial mount is

@@ -783,11 +783,70 @@ describe('ChatInput large pastes', () => {
   })
 })
 
+/** Lays the box out as a browser would: a row is 26px, its padding 18px, and a line holds
+ *  `font.lineLength` characters. Words wrap at spaces, and a word too long for its line starts
+ *  a line of its own and breaks across as many as it needs. An empty box shows its placeholder.
+ *  Counts what the fitting reads. */
+function layOut(box: HTMLTextAreaElement, placeholderLines = 1) {
+  const holder = box.parentElement as HTMLElement
+  const oneRow = 44
+  const font = { lineLength: 40 }
+  const wrapped = (paragraph: string) => {
+    const width = font.lineLength
+    let lines = 1
+    let used = 0
+    for (const [i, word] of paragraph.split(' ').entries()) {
+      const start = i === 0 ? used : used + 1
+      if (start + word.length <= width) {
+        used = start + word.length
+      } else if (word !== '') {
+        const rows = Math.ceil(word.length / width)
+        lines += start > 0 ? rows : rows - 1
+        used = word.length - (rows - 1) * width
+      }
+      // A space past a full line hangs off its end.
+    }
+    return lines
+  }
+  const lines = (text: string) => text.split('\n').reduce((n, line) => n + wrapped(line), 0)
+  const natural = () => (box.value === '' ? placeholderLines : lines(box.value)) * 26 + 18
+  const clientHeight = () =>
+    box.style.height === '' || box.style.height === 'auto'
+      ? oneRow
+      : Number.parseFloat(box.style.height)
+  const reads = { scroll: 0, holder: 0 }
+  Object.defineProperty(box, 'clientHeight', { configurable: true, get: clientHeight })
+  Object.defineProperty(box, 'scrollHeight', {
+    configurable: true,
+    get: () => {
+      reads.scroll++
+      return Math.max(natural(), clientHeight())
+    },
+  })
+  Object.defineProperty(holder, 'offsetHeight', {
+    configurable: true,
+    get: () => {
+      reads.holder++
+      return clientHeight()
+    },
+  })
+  return {
+    reads,
+    font,
+    shown: clientHeight,
+    // What measuring the box afresh from `auto` sizes it to.
+    fresh: () => Math.max(natural(), oneRow),
+  }
+}
+
 describe('ChatInput height', () => {
   it('keeps the height around the box while it is measured, so a transcript it is docked in stays put', () => {
     render(<ChatInput onSend={vi.fn()} />)
     const box = textarea()
     const holder = box.parentElement as HTMLElement
+    layOut(box)
+    fireEvent.change(box, { target: { value: 'one\ntwo\nthree' } })
+    expect(box.style.height).toBe('96px')
     Object.defineProperty(holder, 'offsetHeight', { configurable: true, value: 96 })
     const measured: string[] = []
     Object.defineProperty(box, 'scrollHeight', {
@@ -798,11 +857,79 @@ describe('ChatInput height', () => {
       },
     })
 
-    fireEvent.change(box, { target: { value: 'a line' } })
+    fireEvent.change(box, { target: { value: 'one\ntwo' } })
 
     expect(measured).toEqual(['96px'])
     expect(holder.style.minHeight).toBe('')
     expect(box.style.height).toBe('70px')
+  })
+
+  it('sizes the box as measuring it afresh would, whatever the edit', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box, 2)
+    const long = 'the quick brown fox jumps over the lazy dog, '.repeat(3)
+    const edits = [
+      't',
+      'th',
+      long.slice(0, 39),
+      long.slice(0, 41),
+      long,
+      `${long}\n`,
+      `${long}\n\n`,
+      `${long}\nmore`,
+      long,
+      long.slice(0, 50),
+      `a\n${long.slice(0, 50)}`,
+      'replaced in one go',
+      '',
+      'x',
+      `${'y'.repeat(120)}x`,
+      `${'y'.repeat(60)}`,
+      'z',
+      `see ${'x'.repeat(45)}`,
+      // A space or a new line inside a word too long for its line lets the word's start back
+      // onto the line above, so text put in before the end can take a line away.
+      `see ${'x'.repeat(20)} ${'x'.repeat(25)}`,
+      `see ${'x'.repeat(45)}`,
+      `see ${'x'.repeat(20)}\n${'x'.repeat(25)}`,
+    ]
+    for (const value of edits) {
+      fireEvent.change(box, { target: { value } })
+      expect(layout.shown(), JSON.stringify(value)).toBe(layout.fresh())
+    }
+  })
+
+  it('reads the box once a key while text is only added, and writes nothing until it takes a line', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box)
+    fireEvent.change(box, { target: { value: 'x'.repeat(41) } })
+    expect(box.style.height).toBe('70px')
+    let typed = box.value
+    for (const key of 'hello there') {
+      layout.reads.scroll = 0
+      typed += key
+      fireEvent.change(box, { target: { value: typed } })
+      expect(layout.reads).toEqual({ scroll: 1, holder: 0 })
+      expect(box.style.height).toBe('70px')
+    }
+    typed += 'y'.repeat(30)
+    fireEvent.change(box, { target: { value: typed } })
+    expect(box.style.height).toBe('96px')
+    expect(layout.reads.holder).toBe(0)
+  })
+
+  it('reads a box at its one row once a key, even as text is taken out', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box)
+    for (const value of ['a', 'ab', 'abc', 'ab', 'a', '']) {
+      layout.reads.scroll = 0
+      fireEvent.change(box, { target: { value } })
+      expect(layout.reads).toEqual({ scroll: 1, holder: 0 })
+      expect(box.style.height).toBe('')
+    }
   })
 
   it('fits its text again when its width changes', () => {
@@ -836,6 +963,71 @@ describe('ChatInput height', () => {
     } finally {
       globalThis.ResizeObserver = original
     }
+  })
+
+  describe('when a font arrives, which rewraps its text at the same width', () => {
+    /** A document's font set whose loads the test starts and finishes. */
+    function fontSet(loadingAtMount: boolean) {
+      let finish = () => {}
+      const fonts = Object.assign(new EventTarget(), {
+        status: 'loaded',
+        ready: Promise.resolve(),
+        startLoading() {
+          fonts.status = 'loading'
+          fonts.ready = new Promise<void>((resolve) => {
+            finish = resolve
+          })
+        },
+        async finishLoading() {
+          fonts.status = 'loaded'
+          finish()
+          await fonts.ready
+        },
+      })
+      if (loadingAtMount) {
+        fonts.startLoading()
+      }
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts })
+      return fonts
+    }
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fonts')
+    })
+
+    /** Types a line measured in a wider fallback font, before the box's own arrives. */
+    function typeInFallbackFont() {
+      const box = textarea()
+      const layout = layOut(box)
+      layout.font.lineLength = 30
+      fireEvent.change(box, { target: { value: `${'word '.repeat(14)}end` } })
+      expect(box.style.height).toBe('96px')
+      layout.font.lineLength = 40
+      return layout
+    }
+
+    it('fits its text again once a font loading as it mounted is in', async () => {
+      const fonts = fontSet(true)
+      render(<ChatInput onSend={vi.fn()} />)
+      const layout = typeInFallbackFont()
+
+      await act(() => fonts.finishLoading())
+
+      expect(textarea().style.height).toBe('70px')
+      expect(layout.shown()).toBe(layout.fresh())
+    })
+
+    it('fits its text again once a font that starts loading later is in', async () => {
+      const fonts = fontSet(false)
+      render(<ChatInput onSend={vi.fn()} />)
+      const layout = typeInFallbackFont()
+
+      fonts.startLoading()
+      fonts.dispatchEvent(new Event('loading'))
+      await act(() => fonts.finishLoading())
+
+      expect(textarea().style.height).toBe('70px')
+      expect(layout.shown()).toBe(layout.fresh())
+    })
   })
 })
 
