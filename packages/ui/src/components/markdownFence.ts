@@ -36,7 +36,10 @@ export function openFence(block: string): OpenFence | null {
   if (new RegExp(`^[ \\t]{0,3}${mark}{${fence.length},}`, 'm').test(body)) {
     return null
   }
-  const lines = indent === '' ? body : body.replace(new RegExp(`^ {1,${indent.length}}`, 'gm'), '')
+  // Only a line feed starts a line here: with the `m` flag, `^` would also match after U+2028 and
+  // U+2029, which the parser reads as text.
+  const lines =
+    indent === '' ? body : body.replace(new RegExp(`(^|\\n) {1,${indent.length}}`, 'g'), '$1')
   // The parser drops an empty first line, and the renderer ends the code with a line break.
   const code = lines.startsWith('\n') ? lines.slice(1) : lines
   return { head: line.slice(0, -1), code: code === '' || code.endsWith('\n') ? code : `${code}\n` }

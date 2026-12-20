@@ -89,6 +89,15 @@ describe('openFence', () => {
     )
   })
 
+  // Line and paragraph separators are text to the parser, not line breaks.
+  it.each([
+    ['2028', 0x2028],
+    ['2029', 0x2029],
+  ])('takes no indentation off after U+%s', (_, point) => {
+    const block = `  \`\`\`go\n  x${String.fromCharCode(point)}  y\n`
+    expect(openFence(block)?.code).toBe(parsedCode(block)[0])
+  })
+
   it('drops an empty first line as the parser does, and ends the code with a line break', () => {
     expect(openFence('```go\n\n\nx')?.code).toBe('\nx\n')
     expect(openFence('```go\n')).toEqual({ head: '```go', code: '' })
