@@ -6,7 +6,7 @@ import { ChatConfigProvider, resolveChatConfig } from '../core/config'
 import type { PasteUploadResult } from '../core/pasteCards'
 import { storyEmojiShortcodes } from '../stories/harness'
 import type { Attachment } from './AttachmentUpload'
-import ChatInput, { type ChatInputHandle, type RecalledMessage } from './ChatInput'
+import ChatInput, { type ChatInputHandle, onlyInserted, type RecalledMessage } from './ChatInput'
 import { DRAFT_MAX_LENGTH, DRAFT_TTL_MS, readDraft, sweepDrafts } from './chatDraft'
 import {
   appendHistory,
@@ -783,11 +783,65 @@ describe('ChatInput large pastes', () => {
   })
 })
 
+describe('onlyInserted', () => {
+  it('holds for text put in at one place, and not once any is taken out', () => {
+    expect(onlyInserted('', 'a')).toBe(true)
+    expect(onlyInserted('ac', 'abc')).toBe(true)
+    expect(onlyInserted('abc', 'abc')).toBe(true)
+    expect(onlyInserted('abc', 'xabc')).toBe(true)
+    expect(onlyInserted('abc', 'abcx')).toBe(true)
+    expect(onlyInserted('aaa', 'aaaa')).toBe(true)
+    expect(onlyInserted('abc', 'ab')).toBe(false)
+    expect(onlyInserted('abc', 'axc')).toBe(false)
+    expect(onlyInserted('abc', 'axyz')).toBe(false)
+    expect(onlyInserted(':smile:', '😄')).toBe(false)
+  })
+})
+
+/** Lays the box out as a browser would: a row is 26px, its padding 18px, a line wraps at 40
+ *  characters, and an empty box shows its placeholder. Counts what the fitting reads. */
+function layOut(box: HTMLTextAreaElement, placeholderLines = 1) {
+  const holder = box.parentElement as HTMLElement
+  const oneRow = 44
+  const lines = (text: string) =>
+    text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 40)), 0)
+  const natural = () => (box.value === '' ? placeholderLines : lines(box.value)) * 26 + 18
+  const clientHeight = () =>
+    box.style.height === '' || box.style.height === 'auto'
+      ? oneRow
+      : Number.parseFloat(box.style.height)
+  const reads = { scroll: 0, holder: 0 }
+  Object.defineProperty(box, 'clientHeight', { configurable: true, get: clientHeight })
+  Object.defineProperty(box, 'scrollHeight', {
+    configurable: true,
+    get: () => {
+      reads.scroll++
+      return Math.max(natural(), clientHeight())
+    },
+  })
+  Object.defineProperty(holder, 'offsetHeight', {
+    configurable: true,
+    get: () => {
+      reads.holder++
+      return clientHeight()
+    },
+  })
+  return {
+    reads,
+    shown: clientHeight,
+    // What measuring the box afresh from `auto` sizes it to.
+    fresh: () => Math.max(natural(), oneRow),
+  }
+}
+
 describe('ChatInput height', () => {
   it('keeps the height around the box while it is measured, so a transcript it is docked in stays put', () => {
     render(<ChatInput onSend={vi.fn()} />)
     const box = textarea()
     const holder = box.parentElement as HTMLElement
+    layOut(box)
+    fireEvent.change(box, { target: { value: 'one\ntwo\nthree' } })
+    expect(box.style.height).toBe('96px')
     Object.defineProperty(holder, 'offsetHeight', { configurable: true, value: 96 })
     const measured: string[] = []
     Object.defineProperty(box, 'scrollHeight', {
@@ -798,11 +852,73 @@ describe('ChatInput height', () => {
       },
     })
 
-    fireEvent.change(box, { target: { value: 'a line' } })
+    fireEvent.change(box, { target: { value: 'one\ntwo' } })
 
     expect(measured).toEqual(['96px'])
     expect(holder.style.minHeight).toBe('')
     expect(box.style.height).toBe('70px')
+  })
+
+  it('sizes the box as measuring it afresh would, whatever the edit', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box, 2)
+    const long = 'the quick brown fox jumps over the lazy dog, '.repeat(3)
+    const edits = [
+      't',
+      'th',
+      long.slice(0, 39),
+      long.slice(0, 41),
+      long,
+      `${long}\n`,
+      `${long}\n\n`,
+      `${long}\nmore`,
+      long,
+      long.slice(0, 50),
+      `a\n${long.slice(0, 50)}`,
+      'replaced in one go',
+      '',
+      'x',
+      `${'y'.repeat(120)}x`,
+      `${'y'.repeat(60)}`,
+      'z',
+    ]
+    for (const value of edits) {
+      fireEvent.change(box, { target: { value } })
+      expect(layout.shown(), JSON.stringify(value)).toBe(layout.fresh())
+    }
+  })
+
+  it('reads the box once a key while text is only added, and writes nothing until it takes a line', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box)
+    fireEvent.change(box, { target: { value: 'x'.repeat(41) } })
+    expect(box.style.height).toBe('70px')
+    let typed = box.value
+    for (const key of 'hello there') {
+      layout.reads.scroll = 0
+      typed += key
+      fireEvent.change(box, { target: { value: typed } })
+      expect(layout.reads).toEqual({ scroll: 1, holder: 0 })
+      expect(box.style.height).toBe('70px')
+    }
+    typed += 'y'.repeat(30)
+    fireEvent.change(box, { target: { value: typed } })
+    expect(box.style.height).toBe('96px')
+    expect(layout.reads.holder).toBe(0)
+  })
+
+  it('reads a box at its one row once a key, even as text is taken out', () => {
+    render(<ChatInput onSend={vi.fn()} />)
+    const box = textarea()
+    const layout = layOut(box)
+    for (const value of ['a', 'ab', 'abc', 'ab', 'a', '']) {
+      layout.reads.scroll = 0
+      fireEvent.change(box, { target: { value } })
+      expect(layout.reads).toEqual({ scroll: 1, holder: 0 })
+      expect(box.style.height).toBe('')
+    }
   })
 
   it('fits its text again when its width changes', () => {
