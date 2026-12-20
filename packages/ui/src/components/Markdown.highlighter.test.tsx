@@ -2,7 +2,7 @@
 // The highlighter loads with the first code block drawn, never with the renderer.
 import '@testing-library/jest-dom/vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import Markdown, { preloadMarkdown } from './Markdown'
 
 const loaded = vi.hoisted(() => new Set<string>())
@@ -14,6 +14,9 @@ vi.mock('shiki/engine/javascript', async (importOriginal) => {
   loaded.add('shiki/engine/javascript')
   return importOriginal()
 })
+
+// The renderer loads lazily; loading it up front keeps a busy test run within its timeout.
+beforeAll(() => preloadMarkdown(), 60_000)
 
 afterEach(cleanup)
 
@@ -32,7 +35,6 @@ const PROSE = [
 
 describe('Markdown and the highlighter', () => {
   it('draws markdown without code, finished or streaming, without loading the highlighter', async () => {
-    await preloadMarkdown()
     const finished = render(<Markdown>{PROSE}</Markdown>)
     await waitFor(() => expect(finished.container.querySelector('table')).not.toBeNull())
     const streaming = render(<Markdown isStreaming>{PROSE.slice(0, 60)}</Markdown>)
