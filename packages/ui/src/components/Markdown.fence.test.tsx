@@ -3,8 +3,7 @@
 // parsed, and every chunk draws exactly what parsing it draws.
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, render } from '@testing-library/react'
-import { type ComponentProps, createElement } from 'react'
-import { defaultComponents } from 'streamdown'
+import { type Components, defaultComponents } from 'streamdown'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { CODE_SAMPLES } from '../test/codeSamples'
 import { load } from './codeHighlight'
@@ -41,6 +40,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup()
   reading.on = true
+  vi.restoreAllMocks()
 })
 
 const sample = (name: string) => CODE_SAMPLES[name] ?? ''
@@ -144,35 +144,31 @@ describe('Markdown streaming a code fence', () => {
   }, 60_000)
 
   it('parses an open fence once its first line is in, and once more as it closes', () => {
-    let parsed = 0
-    const Pre = (props: ComponentProps<'pre'>) => {
-      parsed++
-      return createElement(defaultComponents.pre as (p: typeof props) => null, props)
-    }
-    const components = { pre: Pre }
+    // The renderer's own `pre` draws once for each parse of the fence.
+    const pre = vi.spyOn(defaultComponents, 'pre')
     const code = sample('go')
     const reply = `\`\`\`go\n${code}\`\`\`\n`
-    const view = render(
-      <Markdown isStreaming components={components}>
-        {'```go\n'}
-      </Markdown>,
-    )
-    const firstLine = parsed
+    const view = render(<Markdown isStreaming>{'```go\n'}</Markdown>)
+    const firstLine = pre.mock.calls.length
     const lines = code.split('\n')
     for (let i = 1; i <= lines.length; i++) {
-      view.rerender(
-        <Markdown isStreaming components={components}>
-          {`\`\`\`go\n${lines.slice(0, i).join('\n')}`}
-        </Markdown>,
-      )
+      view.rerender(<Markdown isStreaming>{`\`\`\`go\n${lines.slice(0, i).join('\n')}`}</Markdown>)
     }
-    expect(parsed).toBe(firstLine)
+    expect(pre.mock.calls.length).toBe(firstLine)
     expect(view.container.querySelector('code')?.textContent).toContain(lines.at(-2))
-    view.rerender(
+    view.rerender(<Markdown isStreaming>{reply}</Markdown>)
+    expect(pre.mock.calls.length).toBe(firstLine + 1)
+  })
+
+  it.each<[string, Components]>([
+    ['code', { code: ({ children }) => <code data-own>{children}</code> }],
+    ['pre', { pre: ({ children }) => <pre data-own>{children}</pre> }],
+  ])('draws an open fence’s code in a host’s own %s', (_, components) => {
+    const view = render(
       <Markdown isStreaming components={components}>
-        {reply}
+        {'```go\nx := 1\ny := 2\n'}
       </Markdown>,
     )
-    expect(parsed).toBe(firstLine + 1)
+    expect(view.container.querySelector('[data-own]')?.textContent).toContain('x := 1\ny := 2')
   })
 })

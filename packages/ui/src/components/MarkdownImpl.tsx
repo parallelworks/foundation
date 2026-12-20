@@ -241,13 +241,19 @@ export function withoutUnfinishedTable(text: string): string {
 
 const NO_PLUGINS: PluggableList = []
 
+// A host's own `code` or `pre` reads a fence's code from what is parsed, so it gets the fence
+// parsed whole.
+function drawsFences(components: BlockProps['components']): boolean {
+  return components?.code === MarkdownCode && components.pre === defaultComponents.pre
+}
+
 /** A block of streamed markdown: the renderer's own, its math as text until KaTeX has loaded. A
  *  block KaTeX has nothing in keeps its plugins, so it never draws again for KaTeX. A fence still
  *  open is parsed as its first line alone, which draws the same elements, and its code is handed
  *  to them as it grows, so a chunk of code parses nothing. */
 const MathBlock = memo(function MathBlock(props: BlockProps) {
   const { content, isIncomplete, remarkPlugins = NO_PLUGINS, rehypePlugins = NO_PLUGINS } = props
-  const fence = isIncomplete ? openFence(content) : null
+  const fence = isIncomplete && drawsFences(props.components) ? openFence(content) : null
   const parsed = fence ? fence.head : content
   const katex = loadedKatex()
   const plain =
