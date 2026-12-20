@@ -94,9 +94,13 @@ describe('coloring the blocks of a page as it opens', () => {
     )
     expect(colored(container)).toEqual([])
 
-    // Not in the turn that loaded the grammar: the page takes its turn between the two.
-    await act(() => load('yaml'))
-    await act(async () => {})
+    // Not in the turn that loaded the grammar: the page takes its turn between the two. The blocks
+    // ask for it once their highlighter has loaded, as a page's do; a grammar the test loaded
+    // first would be ready when the highlighter arrives, and the blocks in view colored then.
+    const asked = Date.now() + 30_000
+    while (vi.getTimerCount() === 0 && Date.now() < asked) {
+      await act(realTurn)
+    }
     expect(colored(container)).toEqual([])
 
     // Then one a turn, as each takes longer than a turn's slice of time: those in view first.
