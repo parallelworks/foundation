@@ -85,6 +85,7 @@ export const QueuedMessages: StoryObj<{
   delivery: 'afterReply' | 'nextStep'
   edit: boolean
   sendNow: boolean
+  sendingQueuedNow: boolean
   sendNowShortcut: string
 }> = {
   args: {
@@ -93,6 +94,7 @@ export const QueuedMessages: StoryObj<{
     delivery: 'nextStep',
     edit: false,
     sendNow: false,
+    sendingQueuedNow: false,
     sendNowShortcut: 'Mod+Enter',
   },
   argTypes: {
@@ -101,16 +103,22 @@ export const QueuedMessages: StoryObj<{
     delivery: { control: 'inline-radio', options: ['afterReply', 'nextStep'] },
     edit: { control: 'boolean', description: 'The host sets onEditQueued' },
     sendNow: { control: 'boolean', description: 'The host sets onSendQueuedNow' },
+    sendingQueuedNow: {
+      control: 'boolean',
+      description: 'Send only the first waiting message now',
+    },
     sendNowShortcut: {
       control: 'text',
       description: 'sendQueuedNowShortcut, shown as keycaps in the tooltip',
     },
   },
-  render: ({ queued, handedOver, delivery, edit, sendNow, sendNowShortcut }) => {
+  render: ({ queued, handedOver, delivery, edit, sendNow, sendingQueuedNow, sendNowShortcut }) => {
     const messages = QUEUED.slice(0, queued).map((content, i) =>
       makeMessage({ id: `queued-${i + 1}`, role: 'user', content }),
     )
     const taken = new Set(messages.slice(0, handedOver).map((m) => m.id))
+    const sending =
+      sendingQueuedNow && new Set(messages.slice(handedOver, handedOver + 1).map((m) => m.id))
     return (
       <MessageList
         isStreaming
@@ -120,10 +128,21 @@ export const QueuedMessages: StoryObj<{
         queueDelivery={delivery}
         onEditQueued={edit ? () => console.info('[edit queued]') : undefined}
         onSendQueuedNow={sendNow ? () => console.info('[send queued now]') : undefined}
+        sendingQueuedNow={sending}
         sendQueuedNowShortcut={sendNowShortcut || undefined}
       />
     )
   },
+}
+
+export const SendingQueuedNow: typeof QueuedMessages = {
+  ...QueuedMessages,
+  args: { ...QueuedMessages.args, sendNow: true, sendingQueuedNow: true },
+}
+
+export const QueuedWhileSending: typeof QueuedMessages = {
+  ...SendingQueuedNow,
+  args: { ...SendingQueuedNow.args, queued: 3, edit: true },
 }
 
 const REPLY = Array.from(

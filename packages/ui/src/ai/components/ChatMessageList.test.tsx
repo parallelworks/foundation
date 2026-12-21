@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, within } from '@testing-library/react'
 import { createRef, type ReactNode, type Ref } from 'react'
 import type { useChat, useChatStream } from '../core/ChatProvider'
+import { ChatConfigProvider, resolveChatConfig } from '../core/config'
 import type { ApprovalPart, ChatMessage as Message, ToolCallPart } from '../types'
 import ChatMessageList, { type ChatMessageListHandle } from './ChatMessageList'
 
@@ -829,6 +830,128 @@ describe('ChatMessageList queued messages', () => {
     expect(sendNow).toHaveLength(1)
     fireEvent.click(sendNow[0]!)
     expect(onSendQueuedNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('replaces only the next-step action with a busy button until the host allows a retry', () => {
+    const send = vi.fn()
+    const queued = ['read', 'steered', 'plan'].map((id) => createMockMessage({ id }))
+    const config = resolveChatConfig({ strings: { queue: { sendingNow: 'Enviando…' } } })
+    const list = (sending: boolean) => (
+      <ChatConfigProvider value={config}>
+        <ChatMessageList
+          messages={[]}
+          allMessages={[]}
+          queuedMessages={queued}
+          canRemoveQueued={(id) => id !== 'read'}
+          queueDelivery={(id) => (id === 'plan' ? 'afterReply' : 'nextStep')}
+          onSendQueuedNow={send}
+          sendingQueuedNow={sending}
+          onEditQueued={vi.fn()}
+          isStreaming
+        />
+      </ChatConfigProvider>
+    )
+    const { getAllByTestId, getByRole, rerender } = render(list(false))
+    const status = getByRole('status')
+    expect(status).toHaveClass('sr-only')
+    expect(status).toBeEmptyDOMElement()
+    expect(getByRole('log', { busy: true })).not.toContainElement(status)
+    rerender(list(true))
+    expect(getByRole('status')).toBe(status)
+    expect(status).toHaveTextContent('Enviando…')
+    expect(getAllByTestId('queued-status').map((el) => el.textContent)).toEqual([
+      'Sent to the running turn',
+      'Enviando…',
+      'Queued · sends when this reply finishes·Edit',
+    ])
+    const busy = getByRole('button', { name: 'Enviando…', busy: true })
+    expect(busy).toBeDisabled()
+    expect(busy).toHaveAttribute('aria-live', 'off')
+    fireEvent.click(busy)
+    expect(send).not.toHaveBeenCalled()
+    rerender(list(false))
+    expect(getByRole('status')).toBe(status)
+    expect(status).toBeEmptyDOMElement()
+    fireEvent.click(getByRole('button', { name: 'Send queued messages now' }))
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])(
+    'announces a first send even if its action goes away (pin: %s)',
+    (pinPrompt) => {
+      const first = createMockMessage({ id: 'first' })
+      const later = createMockMessage({ id: 'later' })
+      const sending = new Set([first.id])
+      const list = (queued: Message[], send?: () => void) => (
+        <ChatMessageList
+          messages={[]}
+          allMessages={[]}
+          queuedMessages={queued}
+          queueDelivery="nextStep"
+          onSendQueuedNow={send}
+          sendingQueuedNow={queued.length > 0 && sending}
+          onEditQueued={vi.fn()}
+          pinPrompt={pinPrompt}
+          isStreaming
+        />
+      )
+      const { getByRole, getAllByTestId, rerender } = render(list([]))
+      const status = getByRole('status')
+      expect(status).toBeEmptyDOMElement()
+      rerender(list([first], vi.fn()))
+      expect(getByRole('status')).toBe(status)
+      expect(getByRole('log', { busy: true })).not.toContainElement(status)
+      expect(status).toHaveTextContent('Sending…')
+      const busy = getByRole('button', { name: 'Sending…', busy: true })
+      rerender(list([first, later]))
+      expect(getByRole('button', { name: 'Sending…', busy: true })).toBe(busy)
+      expect(busy).toBeDisabled()
+      expect(getByRole('status')).toBe(status)
+      expect(status).toHaveTextContent('Sending…')
+      expect(getAllByTestId('queued-status').map((el) => el.textContent)).toEqual([
+        'Sending…',
+        'Queued · reaches the agent after its current step·Edit',
+      ])
+      rerender(list([]))
+      expect(getByRole('status')).toBe(status)
+      expect(status).toBeEmptyDOMElement()
+    },
+  )
+
+  it('keeps messages queued during a send separate until the batch clears', () => {
+    const batch = new Set(['first', 'second'])
+    const queued = [...batch, 'later'].map((id) => createMockMessage({ id }))
+    const send = vi.fn()
+    const list = (pending: ReadonlySet<string>, sent: boolean) => (
+      <ChatMessageList
+        messages={[]}
+        allMessages={[]}
+        queuedMessages={queued}
+        canRemoveQueued={(id) => !sent || !batch.has(id)}
+        queueDelivery="nextStep"
+        onSendQueuedNow={send}
+        sendingQueuedNow={pending}
+        onEditQueued={vi.fn()}
+        pinPrompt
+      />
+    )
+    const { getAllByTestId, getByRole, queryByRole, rerender } = render(list(batch, false))
+    const lines = () => getAllByTestId('queued-status').map((el) => el.textContent)
+    expect(lines()).toEqual(['Sending…', 'Queued · reaches the agent after its current step·Edit'])
+    expect(getByRole('button', { busy: true, name: 'Sending…' })).toBeDisabled()
+    const status = getByRole('status')
+    expect(getByRole('log')).not.toContainElement(status)
+    expect(status).toHaveTextContent('Sending…')
+    rerender(list(batch, true))
+    expect(lines()).toEqual([
+      'Sent to the running turn',
+      'Queued · reaches the agent after its current step·Edit',
+    ])
+    expect(queryByRole('button', { name: 'Send queued messages now' })).toBeNull()
+    expect(status).toBeEmptyDOMElement()
+    rerender(list(new Set(), true))
+    fireEvent.click(getByRole('button', { name: 'Send queued messages now' }))
+    expect(send).toHaveBeenCalledTimes(1)
   })
 
   it('with Edit, offers Send now once, on the line of the run that waits for the next step', () => {

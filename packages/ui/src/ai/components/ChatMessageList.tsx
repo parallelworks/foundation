@@ -325,6 +325,7 @@ interface ChatMessageListProps {
   /** Hands the queued messages that wait for the agent's next step to the
    *  running turn at once. Set, their status line offers Send now. */
   onSendQueuedNow?: (() => void) | undefined
+  sendingQueuedNow?: boolean | ReadonlySet<string> | undefined
   /** The composer's keys for the same, shown as keycaps in Send now's
    *  tooltip, written as `Kbd` takes them, such as `Mod+Enter`. */
   sendQueuedNowShortcut?: string | undefined
@@ -412,6 +413,7 @@ export default function ChatMessageList({
   onEditQueued,
   queueDelivery = 'afterReply',
   onSendQueuedNow,
+  sendingQueuedNow = false,
   sendQueuedNowShortcut,
   editingMessageId,
   showAuthor,
@@ -915,10 +917,16 @@ export default function ChatMessageList({
   // Attach listeners once the container ref is set (the empty state leaves it unset)
   const queuedCount = queuedMessages?.length ?? 0
   const grouped = !!onEditQueued
+  const batchPending =
+    typeof sendingQueuedNow === 'boolean' ? sendingQueuedNow : sendingQueuedNow.size > 0
   const queued = (queuedMessages ?? []).map((msg) => {
     const handedOver = !(canRemoveQueued?.(msg.id) ?? true)
     const delivery = typeof queueDelivery === 'function' ? queueDelivery(msg.id) : queueDelivery
-    return { msg, handedOver, delivery, reads: handedOver ? 'handedOver' : delivery }
+    const reads = handedOver ? 'handedOver' : delivery
+    const sending =
+      reads === 'nextStep' &&
+      (typeof sendingQueuedNow === 'boolean' ? sendingQueuedNow : sendingQueuedNow.has(msg.id))
+    return { msg, handedOver, delivery, reads: sending ? 'sending' : reads }
   })
   const editable = queued.some((q) => !q.handedOver)
   const hasContent = messages.length > 0 || replying || queuedCount > 0
@@ -1270,6 +1278,12 @@ export default function ChatMessageList({
     pinned && '[overflow-anchor:none]',
   )
 
+  const sendStatus = (
+    <span key="send-status" role="status" className="sr-only">
+      {queued.some((q) => q.reads === 'sending') && strings.queue.sendingNow}
+    </span>
+  )
+
   // If no messages and no streaming, just return empty scrollable container
   // The parent page handles the welcome/empty state UI. Queued messages still
   // render — a canceled first turn must keep them visible.
@@ -1292,7 +1306,17 @@ export default function ChatMessageList({
         {dock}
       </div>
     )
-    return pinPrompt ? <div className={pinFrameClasses}>{empty}</div> : empty
+    return pinPrompt ? (
+      <div className={pinFrameClasses}>
+        {empty}
+        {sendStatus}
+      </div>
+    ) : (
+      <>
+        {empty}
+        {sendStatus}
+      </>
+    )
   }
 
   const pinnedText = !pinPrompt
@@ -1481,7 +1505,8 @@ export default function ChatMessageList({
                     onEdit={
                       grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
                     }
-                    onSendNow={!handedOver && delivery === 'nextStep' ? onSendQueuedNow : undefined}
+                    onSendNow={reads === 'nextStep' && !batchPending ? onSendQueuedNow : undefined}
+                    sending={reads === 'sending'}
                     sendNowShortcut={sendQueuedNowShortcut}
                   />
                 ))}
@@ -1510,6 +1535,7 @@ export default function ChatMessageList({
     return (
       <>
         {list}
+        {sendStatus}
         {reader}
       </>
     )
@@ -1529,6 +1555,7 @@ export default function ChatMessageList({
         />
       )}
       {list}
+      {sendStatus}
       {reader}
     </div>
   )
@@ -1773,33 +1800,44 @@ function QueueAction({
   label,
   hint,
   shortcut,
+  busy,
   last,
   onClick,
   children,
 }: {
   label: string
+  busy?: boolean
   /** Says more about the action on hover and focus. */
   hint?: string | undefined
   /** Keys that do the same, shown beside the hint. */
   shortcut?: string | undefined
   last: boolean
-  onClick: () => void
+  onClick: (() => void) | undefined
   children: ReactNode
 }) {
   const button = (
     <button
       type="button"
-      aria-label={label}
+      aria-label={busy ? undefined : label}
+      aria-live={busy === undefined ? undefined : 'off'}
+      aria-busy={busy || undefined}
+      disabled={busy}
       onClick={onClick}
-      className="rounded font-medium underline-offset-2 hover:theme-text hover:underline"
+      className={cx(
+        'rounded font-medium',
+        busy
+          ? 'inline-flex items-center gap-1.5'
+          : 'underline-offset-2 hover:theme-text hover:underline',
+      )}
     >
+      {busy && <Loader inline decorative size={12} />}
       {children}
     </button>
   )
   return (
     <>
       {hint ? (
-        <Tooltip content={hint} shortcut={shortcut} describesAnchor>
+        <Tooltip content={hint} shortcut={shortcut} describesAnchor disabled={busy}>
           {button}
         </Tooltip>
       ) : (
@@ -1863,6 +1901,7 @@ const QueuedMessage = memo(function QueuedMessage({
   onRemove,
   onEdit,
   onSendNow,
+  sending,
   sendNowShortcut,
 }: {
   message: Message
@@ -1882,10 +1921,12 @@ const QueuedMessage = memo(function QueuedMessage({
   onRemove: ((id: string) => void) | undefined
   onEdit: (() => void) | undefined
   onSendNow: (() => void) | undefined
+  sending: boolean
   sendNowShortcut: string | undefined
 }) {
   const { queue } = useChatConfig().strings
   const { common } = useStrings()
+  const showSendNow = sending || !!onSendNow
   return (
     // Waiting, not faded: full-contrast text in an outline rather than a
     // filled bubble, with a line saying when it reaches the model. One already
@@ -1908,33 +1949,36 @@ const QueuedMessage = memo(function QueuedMessage({
                 data-testid="queued-status"
                 className="-mr-5 flex flex-wrap items-center justify-end gap-y-0.5 text-xs theme-muted-text"
               >
-                <span className="flex items-center">
-                  {handedOver ? (
-                    <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
-                  ) : (
-                    <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
-                  )}
-                  <span>
-                    {handedOver
-                      ? queue.handedOver
-                      : delivery === 'nextStep'
-                        ? queue.waitingNextStep
-                        : queue.waiting}
+                {!sending && (
+                  <span className="flex items-center">
+                    {handedOver ? (
+                      <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
+                    ) : (
+                      <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
+                    )}
+                    <span>
+                      {handedOver
+                        ? queue.handedOver
+                        : delivery === 'nextStep'
+                          ? queue.waitingNextStep
+                          : queue.waiting}
+                    </span>
+                    <QueueSeparator last={!(showSendNow || onEdit || onRemove)} />
                   </span>
-                  <QueueSeparator last={!(onSendNow || onEdit || onRemove)} />
-                </span>
+                )}
                 {/* Kept together, so a narrow line moves them below the status as one. */}
-                {(onSendNow || onEdit || onRemove) && (
+                {(showSendNow || onEdit || onRemove) && (
                   <span className="flex items-center whitespace-nowrap">
-                    {onSendNow && (
+                    {showSendNow && (
                       <QueueAction
                         label={queue.sendNowLabel}
                         hint={queue.sendNowHint}
                         shortcut={sendNowShortcut}
+                        busy={sending}
                         last={!(onEdit || onRemove)}
                         onClick={onSendNow}
                       >
-                        {queue.sendNow}
+                        {sending ? queue.sendingNow : queue.sendNow}
                       </QueueAction>
                     )}
                     {onEdit && (
