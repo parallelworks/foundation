@@ -1,6 +1,18 @@
-import { memo, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  memo,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { buttonClasses } from '../../../components/buttonClasses'
 import { Disclosure } from '../../../components/Disclosure'
 import { Loader } from '../../../components/Loader'
+import { LoadBoundary, onDemand } from '../../../components/onDemand'
 import { useStrings } from '../../../components/Provider'
 import { RelativeTime, useElapsed } from '../../../components/relativeTime'
 import { toneSurface } from '../../../components/tone'
@@ -57,11 +69,65 @@ import Markdown from '../../ui/Markdown'
 import { chatProseClasses } from '../../ui/prose'
 import MessageAttachments from '../MessageAttachments'
 import { Reasoning, ReasoningBody } from '../Reasoning'
-import { ApprovalBlock } from './ApprovalBlock'
 import { CommandOutput, preloadCommandOutput } from './CommandOutput'
 import { holdsMarks, MarkedText, runOrder, ShownText } from './ShownText'
 
 const COLLAPSED_RESULT_LINES = 12
+
+// An approval's block carries its own tabs, fields and markdown, and shows only while a call or a
+// question waits on the reader, so it loads when one does.
+const approvalBlock = onDemand(() => import('./ApprovalBlock'))
+
+/** Starts loading the block an approval draws in, for a host that knows one is coming. Resolves
+ *  once it has arrived or failed; a failure shows when a part draws, which loads it again. */
+export async function preloadApprovalBlock() {
+  await approvalBlock.load().catch(() => {})
+}
+
+export type ApprovalBlockModule = typeof import('./ApprovalBlock')
+
+// A story holds or fails the download through this, to show what a reader sees meanwhile.
+const ApprovalLoader = createContext(approvalBlock)
+export const ApprovalBlockLoader = ApprovalLoader.Provider
+
+/** In place of an approval whose block failed to download, so what waits on the reader is not
+ *  silently missing. Retry loads it again, and the block takes focus when it arrives. */
+function ApprovalUnloaded({ onRetry }: { onRetry: () => void }) {
+  const { common } = useStrings()
+  const t = useChatConfig().strings.agentTranscript
+  return (
+    <div
+      role="alert"
+      className="my-1.5 flex items-center gap-2 text-[11px] text-(--theme-error-text)"
+    >
+      {t.approvalFailed}
+      <button
+        type="button"
+        onClick={onRetry}
+        className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+      >
+        {common.retry}
+      </button>
+    </div>
+  )
+}
+
+function ApprovalOnDemand({
+  part,
+  onApprovalAnswer,
+}: {
+  part: ApprovalPart
+  onApprovalAnswer: PartRendererProps['onApprovalAnswer']
+}) {
+  const { Part, attempt, retry } = useContext(ApprovalLoader).usePart('ApprovalBlock')
+  return (
+    <LoadBoundary key={attempt} failed={<ApprovalUnloaded onRetry={retry} />}>
+      <Suspense fallback={null}>
+        <Part part={part} onApprovalAnswer={onApprovalAnswer} />
+      </Suspense>
+    </LoadBoundary>
+  )
+}
 
 /** Opens, or closes, every block of the transcripts under it at once; each
  *  still opens and closes on its own afterwards, and a block that appears
@@ -961,7 +1027,7 @@ const BuiltinPart = memo(function BuiltinPart({
     case 'subagent':
       return <SubagentCard part={part} />
     case 'approval':
-      return <ApprovalBlock part={part} onApprovalAnswer={onApprovalAnswer} />
+      return <ApprovalOnDemand part={part} onApprovalAnswer={onApprovalAnswer} />
     case 'notice':
     case 'warning':
     case 'error':

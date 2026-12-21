@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ChatConfigProvider, resolveChatConfig } from '../../core/config'
 import { finalizeParts } from '../../core/parts'
 import { createRowMemory, RowMemoryContext } from '../../core/rowMemory'
@@ -13,7 +13,15 @@ import type {
   ToolCallPart,
   ToolDecision,
 } from '../../types'
-import AgentMessageParts, { buildRenderItems, ExpandAllProvider } from './AgentMessageParts'
+import AgentMessageParts, {
+  buildRenderItems,
+  ExpandAllProvider,
+  preloadApprovalBlock,
+} from './AgentMessageParts'
+
+// The block an approval draws in loads on demand. Loaded once here, it draws at once from then on,
+// as it does in a session once its first approval has.
+beforeAll(() => preloadApprovalBlock())
 
 vi.mock('../../ui/Markdown', () => ({
   __esModule: true,

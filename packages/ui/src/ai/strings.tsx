@@ -338,6 +338,8 @@ export interface ChatStrings {
     moreLines: (count: number) => string
     /** Above a command's output, shown as plain lines, when the viewer for it fails to download. */
     outputViewerFailed: string
+    /** Where an approval's block goes, when the block fails to download. */
+    approvalFailed: string
     allowOnce: string
     allowDirectory: string
     deny: string
@@ -749,6 +751,7 @@ export const defaultChatStrings: ChatStrings = {
     diffTruncated: 'Diff truncated',
     moreLines: (count) => `+${countOf(count, 'more line', 'more lines')}`,
     outputViewerFailed: "Couldn't load the output viewer.",
+    approvalFailed: "Couldn't load this approval.",
     allowOnce: 'Yes, allow this command',
     allowDirectory: 'Yes, and allow this directory for the session',
     deny: 'No, deny this command',

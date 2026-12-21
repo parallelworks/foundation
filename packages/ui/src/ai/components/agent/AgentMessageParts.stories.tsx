@@ -28,7 +28,11 @@ import type {
   ToolDecision,
 } from '../../types'
 import ActivityLine from './ActivityLine'
-import AgentMessageParts, { ExpandAllProvider } from './AgentMessageParts'
+import AgentMessageParts, {
+  ApprovalBlockLoader,
+  type ApprovalBlockModule,
+  ExpandAllProvider,
+} from './AgentMessageParts'
 import { CommandOutputLoader, type LogViewerModule } from './CommandOutput'
 
 const meta: Meta = {
@@ -1364,6 +1368,57 @@ export const CommandOutputFailed: StoryObj<{ retryTakes: number }> = {
     },
   },
   render: ({ retryTakes }) => <OpenedCommand viewer="failsOnce" retryTakes={retryTakes} />,
+}
+
+/** An approval whose block is still downloading, or fails its first download and loads on Retry. */
+function WaitingApproval({
+  block,
+  retryTakes = 0,
+}: {
+  block: 'downloading' | 'failsOnce'
+  /** How long the download Retry starts takes, in milliseconds. */
+  retryTakes?: number
+}) {
+  const [loader] = useState(() => {
+    let tries = 0
+    return onDemand<ApprovalBlockModule>(() =>
+      block === 'downloading'
+        ? new Promise(() => {})
+        : tries++ === 0
+          ? Promise.reject(new Error('offline'))
+          : new Promise((resolve) => setTimeout(resolve, retryTakes)).then(
+              () => import('./ApprovalBlock'),
+            ),
+    )
+  })
+  const [message] = useState(() =>
+    makeMessage({
+      content: null,
+      parts: [makeApprovalPart()],
+    }),
+  )
+  return (
+    <ApprovalBlockLoader value={loader}>
+      <AgentMessageParts message={message} onApprovalAnswer={logAnswer} />
+    </ApprovalBlockLoader>
+  )
+}
+
+export const ApprovalDownloading: StoryObj = {
+  name: 'Approval while its block downloads',
+  render: () => <WaitingApproval block="downloading" />,
+}
+
+export const ApprovalFailed: StoryObj<{ retryTakes: number }> = {
+  name: 'Approval whose block failed to download',
+  args: { retryTakes: 1500 },
+  argTypes: {
+    retryTakes: {
+      control: { type: 'range', min: 0, max: 5000, step: 250 },
+      description: 'How long the download Retry starts takes (ms)',
+    },
+  },
+  render: ({ retryTakes }) => <WaitingApproval block="failsOnce" retryTakes={retryTakes} />,
 }
 
 export const FullAgentTurn: StoryObj = {
