@@ -395,6 +395,43 @@ describe('ChatMessageList pinning a prompt it was not given', () => {
     expect(screen.getByRole('button', { name: 'Go to message: And now?' })).toBeInTheDocument()
   })
 
+  it.each(['streamingStore', 'streamingMessage'])(
+    'pins the earlier prompt over a reply still being written that it was given as its %s alone',
+    (mode) => {
+      const reply: Message = { id: 'streaming', role: 'assistant', content: 'Still working.' }
+      const stream =
+        mode === 'streamingStore'
+          ? { streamingStore: { subscribe: () => () => {}, getSnapshot: () => reply } }
+          : { streamingMessage: reply }
+      renderList([], {
+        ...stream,
+        isStreaming: true,
+        pinPrompt: true,
+        earlierPrompt: 'Why does shard 12 fail?',
+      })
+
+      expect(
+        screen.getByRole('button', { name: 'Go to message: Why does shard 12 fail?' }),
+      ).toBeInTheDocument()
+    },
+  )
+
+  it('pins nothing over the row loading the messages above a reply still being written that it was given alone', () => {
+    const reply: Message = { id: 'streaming', role: 'assistant', content: 'Still working.' }
+    const { log } = renderList([], {
+      streamingMessage: reply,
+      isStreaming: true,
+      pinPrompt: true,
+      earlierPrompt: 'Why does shard 12 fail?',
+      loadingStart: true,
+    })
+
+    scrollWithin(log, 0)
+    expect(rowTop(reply.id)).toBe(LOADING)
+
+    expect(screen.queryByRole('button', { name: /Go to message/ })).toBeNull()
+  })
+
   it('pins nothing over those messages without one', () => {
     const { log } = renderList(conversation, { pinPrompt: true })
 

@@ -1564,7 +1564,9 @@ function promptBeforeWindow(
   messages: Message[],
   start: number,
 ): string | typeof EARLIER_PROMPT | null {
-  const first = container.querySelector<HTMLElement>('[data-transcript] > [data-row]')
+  const first = container.querySelector<HTMLElement>(
+    '[data-transcript] > [data-row], [data-transcript] > [data-reply]',
+  )
   if (
     !first ||
     first.hasAttribute('data-prompt') ||
