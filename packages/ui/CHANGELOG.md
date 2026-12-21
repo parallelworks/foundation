@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.172.2](https://github.com/parallelworks/foundation/compare/ui-v0.172.1...ui-v0.172.2) (2026-12-21)
+
+
+### Performance Improvements
+
+* **ui:** load an approval's block only when an approval draws ([#997](https://github.com/parallelworks/foundation/issues/997)) ([22ef472](https://github.com/parallelworks/foundation/commit/22ef472bd2918eb3ec93fdbf0ce17a2416745eb7))
+
 ## [0.172.1](https://github.com/parallelworks/foundation/compare/ui-v0.172.0...ui-v0.172.1) (2026-12-21)
 
 
