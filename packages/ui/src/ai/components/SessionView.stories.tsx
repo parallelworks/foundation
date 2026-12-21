@@ -1232,11 +1232,11 @@ export const LoadingEarlier: StoryObj<LoadingEarlierArgs> = {
 
 type RunningReplyHistoryArgs = { calls: number; pageItems: number; delayMs: number }
 
+const narratedPrompt = 'Find every listener that outlives a drain.'
+
 /** One turn of `calls` calls narrated as it went, as the items a server pages it by. */
 function narratedTurn(calls: number): HistoryItem[] {
-  const items: HistoryItem[] = [
-    { kind: 'prompt', text: 'Find every listener that outlives a drain.' },
-  ]
+  const items: HistoryItem[] = [{ kind: 'prompt', text: narratedPrompt }]
   for (let i = 1; i <= calls; i++) {
     if (i % 4 === 1) {
       items.push({ kind: 'part', part: { kind: 'text', text: `Checked ${i - 1} files so far.` } })
@@ -1257,7 +1257,8 @@ function pageFromEnd(length: number, size: number, page: number): [number, numbe
 
 /** A host whose session is in a turn still running, opened from its end and loaded a page at a
  *  time after a short delay. Its reply is longer than a page, so at first the reply being written
- *  is all the host gives the list. */
+ *  is all the host gives the list, and the host gives the prompt's text for the pin until the page
+ *  holding the prompt loads. */
 function RunningReplyHistoryExample({ calls, pageItems, delayMs }: RunningReplyHistoryArgs) {
   const items = useMemo(() => narratedTurn(calls), [calls])
   const pages = Math.ceil(items.length / pageItems)
@@ -1299,7 +1300,9 @@ function RunningReplyHistoryExample({ calls, pageItems, delayMs }: RunningReplyH
           onSend={async () => true}
           flush
           foldEveryRun
+          pinPrompt
           workingIndicator={false}
+          earlierPrompt={above < pages - 1 ? narratedPrompt : undefined}
           onReachStart={above < pages - 1 ? () => void loadAbove() : undefined}
           loadingStart={loading}
         />
@@ -1309,9 +1312,9 @@ function RunningReplyHistoryExample({ calls, pageItems, delayMs }: RunningReplyH
 }
 
 /** A turn still running whose reply is longer than the page a host opens a session on: the
- *  reply being written is all the list holds at first. Scrolled near its top, the list asks for
- *  the page above and says it is loading, in view for a reader already at the top, and the reply
- *  stays where it was as the page arrives. The page reads on into the reply with no room or
+ *  reply being written is all the list holds at first, with its prompt pinned above it. Scrolled
+ *  near its top, the list asks for the page above and says it is loading, in view for a reader
+ *  already at the top, and the reply stays where it was as the page arrives. The page reads on into the reply with no room or
  *  actions between them, its last run of calls folded with the reply's first. */
 export const RunningReplyHistory: StoryObj<RunningReplyHistoryArgs> = {
   args: { calls: 600, pageItems: 200, delayMs: 1500 },
