@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.172.1](https://github.com/parallelworks/foundation/compare/ui-v0.172.0...ui-v0.172.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ui:** no prompt is pinned over a reply still being written when its prompt isn't loaded ([#995](https://github.com/parallelworks/foundation/issues/995)) ([010151b](https://github.com/parallelworks/foundation/commit/010151b6231cbdc2bac75b7fdc0a15b3c1ce3573))
+
 ## [0.172.0](https://github.com/parallelworks/foundation/compare/ui-v0.171.1...ui-v0.172.0) (2026-12-21)
 
 
