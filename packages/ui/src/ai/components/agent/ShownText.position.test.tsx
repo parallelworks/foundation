@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { beforeAll } from 'vitest'
 import { ChatConfigProvider, resolveChatConfig } from '../../core/config'
 import type { MessagePart, ToolCallPart } from '../../types'
-import AgentMessageParts from './AgentMessageParts'
+import AgentMessageParts, { preloadApprovalBlock } from './AgentMessageParts'
+
+// The block an approval draws in loads on demand; loaded once here, it draws at once from then on.
+beforeAll(() => preloadApprovalBlock())
 
 // jsdom loads no Tailwind: the position utilities as Tailwind writes them.
 const utilities = document.createElement('style')
