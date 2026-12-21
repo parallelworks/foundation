@@ -123,7 +123,7 @@ try {
           'react-dom': '19.3.1',
           // Matches the compiler the repo builds with, so the consumer check
           // exercises the same resolution behavior as our own type checks.
-          typescript: '7.0.2',
+          typescript: uiPkg.devDependencies.typescript,
           // React is a peer dependency, so a TypeScript consumer brings its own
           // React types — the package must not pin them for them.
           '@types/react': '19.3.0',
