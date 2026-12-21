@@ -1529,6 +1529,62 @@ export const CreateModalWide: StoryObj = {
   },
 }
 
+function LoadingPillsDemo({ loading }: { loading: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [target, setTarget] = useState<string>('workspace')
+  const [group, setGroup] = useState<string>()
+  return (
+    <>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        New session
+      </Button>
+      <CreateModal
+        open={open}
+        onClose={() => setOpen(false)}
+        typeLabel="Session"
+        namePlaceholder="Session name"
+        submitLabel="Create session"
+        properties={
+          <>
+            <CreateModalSelect
+              label="Target"
+              value={target}
+              onValueChange={setTarget}
+              loading={loading}
+              items={[
+                { label: 'Workspace', items: [{ label: 'Workspace', value: 'workspace' }] },
+                ...(loading
+                  ? []
+                  : [{ label: 'Clusters', items: [{ label: 'alpha', value: 'alpha' }] }]),
+              ]}
+            />
+            <CreateModalSelect
+              label="Group"
+              value={group}
+              onValueChange={setGroup}
+              loading={loading}
+              items={loading ? [] : ['analytics', 'research']}
+            />
+          </>
+        }
+        onSubmit={async () => true}
+      />
+    </>
+  )
+}
+
+export const CreateModalLoading: StoryObj<{ loading: boolean }> = {
+  name: 'Create modal, pills loading',
+  args: { loading: true },
+  argTypes: { loading: { description: 'The pills are still loading their options.' } },
+  render: (args) => <LoadingPillsDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'New session' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog).toBeVisible())
+  },
+}
+
 function FullIssueDemo() {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<string | undefined>('todo')
