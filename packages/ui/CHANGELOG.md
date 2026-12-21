@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.172.0](https://github.com/parallelworks/foundation/compare/ui-v0.171.1...ui-v0.172.0) (2026-12-21)
+
+
+### Features
+
+* **ui:** CreateModalSelect shows a spinner while its options load ([#993](https://github.com/parallelworks/foundation/issues/993)) ([6ab52a3](https://github.com/parallelworks/foundation/commit/6ab52a3f6959ba7d688fa8de6093ff00ee947714))
+
 ## [0.171.1](https://github.com/parallelworks/foundation/compare/ui-v0.171.0...ui-v0.171.1) (2026-12-20)
 
 
