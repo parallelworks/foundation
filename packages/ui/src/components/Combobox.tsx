@@ -69,14 +69,14 @@ interface FieldProps {
 type SelectionProps<Value> =
   | {
       multiple?: false | undefined
-      value?: Value | null | undefined
-      defaultValue?: Value | null | undefined
+      value?: NoInfer<Value> | null | undefined
+      defaultValue?: NoInfer<Value> | null | undefined
       onValueChange?: ((value: NoInfer<Value> | null) => void) | undefined
     }
   | {
       multiple: true
-      value?: readonly Value[] | undefined
-      defaultValue?: readonly Value[] | undefined
+      value?: readonly NoInfer<Value>[] | undefined
+      defaultValue?: readonly NoInfer<Value>[] | undefined
       onValueChange?: ((value: NoInfer<Value>[]) => void) | undefined
       /** Typed text the list doesn't have can be added as a value of its own, as tags are. The
        *  values are then strings. For one free-text value, use Autocomplete. */
