@@ -11,6 +11,7 @@ import { Disclosure } from './Disclosure'
 import { ErrorText } from './Field'
 import { useAutosize } from './Input'
 import { LazyCombobox } from './LazyCombobox'
+import { Loader } from './Loader'
 import type { MenuEntry, MenuSearch } from './MenuEntries'
 import { Modal, type ModalSize } from './Modal'
 import { useStrings } from './Provider'
@@ -442,6 +443,7 @@ export function CreateModalSelect({
   disabled = false,
   disabledReason,
   tooltip,
+  loading = false,
 }: {
   label: string
   icon?: ReactNode
@@ -454,6 +456,7 @@ export function CreateModalSelect({
   disabledReason?: string | undefined
   /** Help text surfaced on hover (explains what the pill selects). */
   tooltip?: string
+  loading?: boolean | undefined
 }) {
   const { common } = useStrings()
   const selected = comboboxLeaves(items)
@@ -474,13 +477,24 @@ export function CreateModalSelect({
       ) : (
         label
       )}
-      <ChevronDownIcon className="w-3 h-3 opacity-60" />
+      {loading ? (
+        <Loader inline decorative size="1em" />
+      ) : (
+        <ChevronDownIcon className="w-3 h-3 opacity-60" />
+      )}
     </>
   )
-  if (disabled) {
+  if (disabled || loading) {
     return (
-      <Tooltip content={disabledReason ?? tooltip}>
-        <Button disabled focusableWhenDisabled aria-label={label} variant="outline" size="sm">
+      <Tooltip content={loading ? tooltip : (disabledReason ?? tooltip)}>
+        <Button
+          disabled
+          focusableWhenDisabled
+          aria-busy={loading || undefined}
+          aria-label={label}
+          variant="outline"
+          size="sm"
+        >
           {pillContent}
         </Button>
       </Tooltip>
