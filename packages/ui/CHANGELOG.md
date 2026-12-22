@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.174.1](https://github.com/parallelworks/foundation/compare/ui-v0.174.0...ui-v0.174.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** a popup left open while its panel scrolls makes the page taller and shifts it sideways ([#1014](https://github.com/parallelworks/foundation/issues/1014)) ([f8c7df1](https://github.com/parallelworks/foundation/commit/f8c7df14ca66953646b4443aa41b88db908f2de7))
+
 ## [0.174.0](https://github.com/parallelworks/foundation/compare/ui-v0.173.2...ui-v0.174.0) (2026-12-22)
 
 
