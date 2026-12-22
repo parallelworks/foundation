@@ -74,7 +74,7 @@ import { type Failure, FailureLine, FailureText, ShownError, useErrorText } from
 import { useFileExplorer } from './FileExplorerContext'
 import { FilePreview } from './FilePreview'
 import { FilePreviewInline } from './FilePreview/Inline'
-import { clearPreviewCache } from './FilePreview/previewCache'
+import { clearPreviewCache, isExplorerPreview } from './FilePreview/previewCache'
 import { canPreview, PREVIEW_URL_EXPIRES_IN } from './FilePreview/previewType'
 import { UserRow } from './FileRow'
 import { FileTable } from './FileTable'
@@ -587,7 +587,7 @@ export default function FileExplorer({
   // focus moves on to the grid rather than to the page.
   const [pendingDeleteRow, setPendingDeleteRow] = useState<Element | null>(null)
 
-  useEffect(() => clearPreviewCache, [])
+  useEffect(() => () => clearPreviewCache(isExplorerPreview), [])
   const { openMenu, contextMenu } = useContextMenu()
 
   const [sidebarWidth, setSidebarWidth] = usePersistedState(

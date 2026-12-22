@@ -99,6 +99,10 @@ const MINIMAP_MIN_WIDTH = 480
 // keyboards on tablets, only covers lines.
 const TOUCH_KEYBOARD_BUTTON = 'editor.contrib.iPadShowKeyboard'
 
+// Monaco blanks every character but letters, digits, - and _ in a decoration's class, so its
+// color comes from the editor's own classes.
+const SHOWN_LINES = 'editor-shown-lines'
+
 const DISABLED_BACKGROUNDS = [
   '--vscode-editor-background',
   '--vscode-editorGutter-background',
@@ -137,6 +141,13 @@ export interface EditorProps extends monaco.editor.IStandaloneEditorConstruction
   markers?: EditorMarker[]
   /** Set when the text is one job or step, for completions that touch the rest of the workflow. */
   nested?: NestedWorkflowText
+  /** The 1-based lines the editor opens at, scrolled into view and left marked. Read once. */
+  openAt?: LineRange | undefined
+}
+
+export interface LineRange {
+  start: number
+  end: number
 }
 
 // The edit that turns `from` into `to`, touching only what differs, so a cursor or selection
@@ -175,6 +186,7 @@ export default function MonacoEditor({
   lint = false,
   markers,
   nested,
+  openAt,
   value,
   language,
   ...options
@@ -244,7 +256,7 @@ export default function MonacoEditor({
   const optionsKey = JSON.stringify(editorOptions)
   const optionsRef = useRef(editorOptions)
   optionsRef.current = editorOptions
-  const initialRef = useRef({ value, language })
+  const initialRef = useRef({ value, language, openAt })
 
   // The checks load with the engine, on demand; the text is checked again once they have, and
   // cleared when they're turned off.
@@ -263,7 +275,7 @@ export default function MonacoEditor({
     }
     defineEditorThemes(monaco.editor)
     monaco.editor.setTheme(getThemeName(isDarkRef.current))
-    const { value: initial, language: initialLanguage } = initialRef.current
+    const { value: initial, language: initialLanguage, openAt: opening } = initialRef.current
     const model = modelFor(monaco.Uri.parse(path), initial ?? '', initialLanguage)
     // A hidden editor, 0 wide, keeps what it had until it shows.
     const fitsMinimap = (width: number, had: boolean) =>
@@ -356,21 +368,28 @@ export default function MonacoEditor({
     ]
     holdListeners(model, modelListeners)
     validate()
-    const unregisterReveal = registerRevealer(path, (start, end) => {
-      const last = Math.min(Math.max(start, end), model.getLineCount())
+    const showLines = (from: number, to: number) => {
+      const start = Math.min(Math.max(from, 1), model.getLineCount())
+      const last = Math.min(Math.max(start, to), model.getLineCount())
       editor.revealLinesInCenterIfOutsideViewport(start, last)
       editor.setPosition({
         lineNumber: start,
         column: model.getLineFirstNonWhitespaceColumn(start) || 1,
       })
-      const flash = editor.createDecorationsCollection([
+      return editor.createDecorationsCollection([
         {
           range: new monaco.Range(start, 1, last, 1),
-          options: { isWholeLine: true, className: 'bg-(--theme-accent)/20' },
+          options: { isWholeLine: true, className: SHOWN_LINES },
         },
       ])
+    }
+    const unregisterReveal = registerRevealer(path, (start, end) => {
+      const flash = showLines(start, end)
       window.setTimeout(() => flash.clear(), 1500)
     })
+    if (opening && opening.start <= model.getLineCount()) {
+      showLines(opening.start, opening.end)
+    }
     const unfollow = followThemeTokens(monaco.editor, () => getThemeName(isDarkRef.current))
 
     ensureYamlLanguage()
@@ -531,6 +550,7 @@ export default function MonacoEditor({
       className={cx(
         'relative rounded border border-(--theme-border)',
         'focus-within:border-(--theme-focus) focus-within:ring-1 focus-within:ring-(--theme-focus)',
+        '[&_.editor-shown-lines]:bg-(--theme-accent)/20',
         // Monaco has no option to hide the cursor; the selection still shows where the keys are.
         'data-read-only:[&_.cursors-layer]:hidden data-disabled:[&_.view-lines]:opacity-60',
         className,

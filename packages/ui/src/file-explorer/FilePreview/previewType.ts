@@ -48,8 +48,12 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   py: 'python',
   ipy: 'python',
   js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
   jsx: 'javascript',
   ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
   tsx: 'typescript',
   go: 'go',
   rs: 'rust',
@@ -58,12 +62,15 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   h: 'c',
   cpp: 'cpp',
   cc: 'cpp',
+  cxx: 'cpp',
   hpp: 'cpp',
+  hxx: 'cpp',
   cs: 'csharp',
   rb: 'ruby',
   php: 'php',
   swift: 'swift',
   kt: 'kotlin',
+  kts: 'kotlin',
   scala: 'scala',
   r: 'r',
   jl: 'julia',
@@ -75,6 +82,7 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   sql: 'sql',
   json: 'json',
   jsonl: 'json',
+  jsonc: 'json',
   yaml: 'yaml',
   yml: 'yaml',
   toml: 'ini',
@@ -94,6 +102,8 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   log: 'plaintext',
   out: 'plaintext',
   err: 'plaintext',
+  diff: 'plaintext',
+  patch: 'plaintext',
   gitignore: 'plaintext',
 }
 
@@ -101,6 +111,10 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
 const LANGUAGE_BY_FILENAME: Record<string, string> = {
   dockerfile: 'dockerfile',
   makefile: 'plaintext',
+  readme: 'plaintext',
+  license: 'plaintext',
+  copying: 'plaintext',
+  changelog: 'plaintext',
 }
 
 export function getMonacoLanguage(node: TreeNode): string {

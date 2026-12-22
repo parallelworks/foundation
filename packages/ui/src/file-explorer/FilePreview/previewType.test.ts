@@ -56,6 +56,7 @@ describe('getMonacoLanguage', () => {
     expect(getMonacoLanguage(file('train.py'))).toBe('python')
     expect(getMonacoLanguage(file('app.tsx'))).toBe('typescript')
     expect(getMonacoLanguage(file('Dockerfile'))).toBe('dockerfile')
+    expect(getMonacoLanguage(file('vite.config.mts'))).toBe('typescript')
   })
 
   it('falls back to plaintext for unrecognized files', () => {

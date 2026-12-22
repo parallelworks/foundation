@@ -41,6 +41,8 @@ vi.mock('monaco-editor/editor/editor.api', () => {
         state.disposed = true
       },
       getLanguageId: () => state.language,
+      getLineCount: () => state.value.split('\n').length,
+      getLineFirstNonWhitespaceColumn: () => 1,
       onDidChangeContent: (listener: () => void) => {
         state.contentListeners.add(listener)
         return { dispose: () => state.contentListeners.delete(listener) }
@@ -49,6 +51,14 @@ vi.mock('monaco-editor/editor/editor.api', () => {
   }
   return {
     Uri: { parse: (path: string) => path },
+    Range: class {
+      startLineNumber: number
+      endLineNumber: number
+      constructor(startLine: number, _startColumn: number, endLine: number) {
+        this.startLineNumber = startLine
+        this.endLineNumber = endLine
+      }
+    },
     editor: {
       ShowLightbulbIconMode: { Off: 'off', OnCode: 'onCode', On: 'on' },
       defineTheme: vi.fn(),
@@ -85,6 +95,9 @@ vi.mock('monaco-editor/editor/editor.api', () => {
           getValue: () => options.model.getValue(),
           saveViewState: vi.fn(() => ({ cursor: 'kept' })),
           restoreViewState: vi.fn(),
+          revealLinesInCenterIfOutsideViewport: vi.fn(),
+          setPosition: vi.fn(),
+          createDecorationsCollection: vi.fn(),
           dispose: vi.fn(),
         }
         fake.created.push({ options, editor })
@@ -332,4 +345,34 @@ test('leaves out the touch keyboard button, which would cover the text', () => {
   expect(
     (last().editor['keyboardButton'] as { dispose: ReturnType<typeof vi.fn> }).dispose,
   ).toHaveBeenCalled()
+})
+
+describe('the lines an editor opens at', () => {
+  const text = 'one\ntwo\nthree\nfour'
+
+  it('scrolls to them and leaves them marked, held to the lines there are', () => {
+    render(<MonacoEditor readOnly value={text} openAt={{ start: 3, end: 9 }} />)
+    const editor = fake.created.at(-1)?.editor
+    expect(editor?.['revealLinesInCenterIfOutsideViewport']).toHaveBeenCalledWith(3, 4)
+    expect(editor?.['createDecorationsCollection']).toHaveBeenCalledWith([
+      expect.objectContaining({
+        range: expect.objectContaining({ startLineNumber: 3, endLineNumber: 4 }),
+        // Monaco blanks any other character, and the lines would show unmarked.
+        options: expect.objectContaining({ className: expect.stringMatching(/^[\w-]+$/) }),
+      }),
+    ])
+    expect(fake.created.at(-1)?.options).not.toHaveProperty('openAt')
+  })
+
+  it('reads line 0 as the first, which Monaco would throw for', () => {
+    render(<MonacoEditor readOnly value={text} openAt={{ start: 0, end: 0 }} />)
+    const editor = fake.created.at(-1)?.editor
+    expect(editor?.['revealLinesInCenterIfOutsideViewport']).toHaveBeenCalledWith(1, 1)
+  })
+
+  it('stays at the top for lines past the end', () => {
+    render(<MonacoEditor readOnly value={text} openAt={{ start: 5, end: 6 }} />)
+    const editor = fake.created.at(-1)?.editor
+    expect(editor?.['revealLinesInCenterIfOutsideViewport']).not.toHaveBeenCalled()
+  })
 })

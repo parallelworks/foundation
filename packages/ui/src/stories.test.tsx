@@ -45,6 +45,7 @@ import * as themeEditor from './components/ThemeEditor.stories'
 import * as toasts from './components/Toast.stories'
 import * as toggleGroup from './components/ToggleGroup.stories'
 import * as fileExplorer from './file-explorer/FileExplorer.stories'
+import * as filePreviewDialog from './file-explorer/FilePreview/Dialog.stories'
 import * as form from './form/DynamicForm.stories'
 import * as layoutShowcase from './form/LayoutShowcase.stories'
 import * as annotations from './graph/AnnotationBanner.stories'
@@ -161,6 +162,7 @@ const SUITES = {
   runGraphPreview,
   stepSummary,
   fileExplorer,
+  filePreviewDialog,
   themeEditor,
   themeGenerator,
 } as const

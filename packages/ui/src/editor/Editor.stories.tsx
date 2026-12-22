@@ -29,6 +29,7 @@ const meta: Meta<typeof Editor> = {
   argTypes: {
     readOnly: { control: 'boolean' },
     disabled: { control: 'boolean' },
+    openAt: { control: 'object' },
   },
 }
 export default meta
@@ -107,6 +108,18 @@ const PYTHON = [
   '        normalize(path, Path("normalized"))',
   '',
 ].join('\n')
+
+/** Text a link names lines of: it opens scrolled to them and leaves them marked. */
+export const OpensAtLines: StoryObj<typeof Editor> = {
+  args: {
+    language: 'shell',
+    value: SCRIPT,
+    readOnly: true,
+    openAt: { start: 40, end: 44 },
+    height: 320,
+    width: 640,
+  },
+}
 
 // The tokens a host with an older palette of its own sets on the root; it leaves the rest, the
 // code colors among them, to theme.css.

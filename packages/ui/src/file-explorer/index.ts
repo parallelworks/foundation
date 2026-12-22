@@ -3,6 +3,7 @@ export {
   FileExplorerProvider,
   useFileExplorer,
 } from './FileExplorerContext'
+export { FilePreviewDialog, type FilePreviewDialogProps } from './FilePreview/Dialog'
 export { NoDataAvailablePreview, SkeletonPreview } from './helpers'
 export { chunk, mapWithConcurrency, paginate } from './lib/batch'
 export { CorsError, StorageResponseError } from './lib/errors'
