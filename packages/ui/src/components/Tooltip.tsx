@@ -13,7 +13,7 @@ import {
 import { assignRef } from './assignRef'
 import { positionerClassName, tipClassName } from './floating'
 import { Kbd } from './Kbd'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -31,9 +31,8 @@ type TooltipHandle = BaseTooltip.Handle<TooltipPayload>
 const TooltipHandleContext = createContext<TooltipHandle | null>(null)
 
 function TooltipPopup({ content, shortcut, side, placedAgainst }: TooltipPayload) {
-  const portal = usePopupContainer()
   return (
-    <BaseTooltip.Portal {...portal}>
+    <PopupPortal as={BaseTooltip.Portal}>
       <BaseTooltip.Positioner
         side={side}
         sideOffset={6}
@@ -51,7 +50,7 @@ function TooltipPopup({ content, shortcut, side, placedAgainst }: TooltipPayload
           )}
         </BaseTooltip.Popup>
       </BaseTooltip.Positioner>
-    </BaseTooltip.Portal>
+    </PopupPortal>
   )
 }
 

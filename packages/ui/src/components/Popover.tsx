@@ -8,7 +8,7 @@ import {
   tipClassName,
   toPositionerAnchor,
 } from './floating'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 /** A button that closes the popover it sits in. */
 export const PopoverClose = BasePopover.Close
@@ -118,7 +118,6 @@ export function Popover({
   children,
   ...popupProps
 }: PopoverProps) {
-  const portal = usePopupContainer()
   const tip = variant === 'tip'
   const asSheet = sheet ?? (!tip && !at)
   const popup = useRef<HTMLDivElement>(null)
@@ -139,7 +138,7 @@ export function Popover({
           {...(openOnHover ? { delay: hoverDelay, closeDelay: hoverCloseDelay } : {})}
         />
       )}
-      <BasePopover.Portal {...portal}>
+      <PopupPortal as={BasePopover.Portal}>
         <BasePopover.Positioner
           side={side}
           align={align}
@@ -175,7 +174,7 @@ export function Popover({
             <CloseContext value={close}>{children}</CloseContext>
           </BasePopover.Popup>
         </BasePopover.Positioner>
-      </BasePopover.Portal>
+      </PopupPortal>
     </BasePopover.Root>
   )
 }

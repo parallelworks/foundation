@@ -13,7 +13,7 @@ import { useFieldControl, useFieldControlId, useFieldRequired } from './Field'
 import { type FieldBoxSize, fieldBox } from './fieldBox'
 import { panelClassName, panelListClassName, positionerClassName } from './floating'
 import { OptionDescription } from './OptionDescription'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 import { Tooltip } from './Tooltip'
 
 /** An option of a Select: the same shape as a Combobox's, so a list moves between them as is. */
@@ -92,7 +92,6 @@ export function Select<Value, Multiple extends boolean | undefined = false>({
   onValueChange,
   ...rootProps
 }: SelectProps<Value, Multiple>) {
-  const portal = usePopupContainer()
   const uid = useId()
   const inField = useFieldControl() !== null
   const id = useFieldControlId(rootProps.id)
@@ -207,7 +206,7 @@ export function Select<Value, Multiple extends boolean | undefined = false>({
           {disabledReason}
         </span>
       )}
-      <BaseSelect.Portal {...portal}>
+      <PopupPortal as={BaseSelect.Portal}>
         <BaseSelect.Positioner
           alignItemWithTrigger={false}
           align={align}
@@ -264,7 +263,7 @@ export function Select<Value, Multiple extends boolean | undefined = false>({
             </BaseSelect.List>
           </BaseSelect.Popup>
         </BaseSelect.Positioner>
-      </BaseSelect.Portal>
+      </PopupPortal>
     </BaseSelect.Root>
   )
 }

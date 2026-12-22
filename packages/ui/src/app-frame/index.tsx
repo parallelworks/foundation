@@ -19,6 +19,7 @@ import { AppLink, isPlainClick, type LinkTarget } from '../components/AppLink'
 import { collapsePanelClassName } from '../components/Disclosure'
 import { NavigationProgress } from '../components/NavigationProgress'
 import { Popover, useClosePopover } from '../components/Popover'
+import { PopupPortal } from '../components/popupContainer'
 import { Tooltip } from '../components/Tooltip'
 import { cx } from '../cx'
 import { ChevronRightIcon, CloseIcon, SidebarCloseIcon, SidebarOpenIcon } from '../icons'
@@ -409,7 +410,7 @@ export function AppFrame({
           </div>
           {isMobile && (
             <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
-              <Dialog.Portal container={portalRef}>
+              <PopupPortal as={Dialog.Portal} container={portalRef}>
                 <Dialog.Backdrop className="pw-frame-backdrop" />
                 <Dialog.Popup
                   {...sidebarProps}
@@ -427,7 +428,7 @@ export function AppFrame({
                   </div>
                   {navContent}
                 </Dialog.Popup>
-              </Dialog.Portal>
+              </PopupPortal>
             </Dialog.Root>
           )}
         </div>
