@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.174.0](https://github.com/parallelworks/foundation/compare/ui-v0.173.2...ui-v0.174.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** CreateModal can move on from the name on Enter, and reports Option/Alt on ⌘Enter ([#1009](https://github.com/parallelworks/foundation/issues/1009)) ([fb4b931](https://github.com/parallelworks/foundation/commit/fb4b931fe9767487400b8f3f6315c873e4418e02))
+
+
+### Bug Fixes
+
+* **deps:** ui works with Base UI 1.10, with Go and npm packages at their latest ([#1010](https://github.com/parallelworks/foundation/issues/1010)) ([d4ba13b](https://github.com/parallelworks/foundation/commit/d4ba13bee00e362bfb0140b79b18ef0eb6d7dde0))
+
 ## [0.173.2](https://github.com/parallelworks/foundation/compare/ui-v0.173.1...ui-v0.173.2) (2026-12-22)
 
 
