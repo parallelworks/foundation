@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.173.1](https://github.com/parallelworks/foundation/compare/ui-v0.173.0...ui-v0.173.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** Send now reports a message as sent before the running turn receives it ([#1003](https://github.com/parallelworks/foundation/issues/1003)) ([d8d57e3](https://github.com/parallelworks/foundation/commit/d8d57e3b2bd709760bf7d0c43dabd67c36490c07))
+
 ## [0.173.0](https://github.com/parallelworks/foundation/compare/ui-v0.172.3...ui-v0.173.0) (2026-12-22)
 
 
