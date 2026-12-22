@@ -18,6 +18,7 @@ vi.mock('./FilePreview/Inline', () => ({ FilePreviewInline: () => null }))
 
 import FileExplorer from './FileExplorer'
 import { FileExplorerProvider } from './FileExplorerContext'
+import { dialogPreviewRoot, loadPreviewContent } from './FilePreview/previewCache'
 
 const VIEWPORT = 600
 
@@ -1326,4 +1327,14 @@ describe('narrow explorer', () => {
     expect(screen.getByRole('tree')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Folders' })).not.toBeInTheDocument()
   })
+})
+
+it("stops its own preview downloads as it unmounts, and not an open dialog's", async () => {
+  const pending = () => new Promise<never>(() => {})
+  const { unmount } = await renderExplorer('')
+  const own = loadPreviewContent('bucket/a.txt', pending)
+  const dialogs = loadPreviewContent(`${dialogPreviewRoot('one')}a.txt`, pending)
+  unmount()
+  expect(own.controller.signal.aborted).toBe(true)
+  expect(dialogs.controller.signal.aborted).toBe(false)
 })

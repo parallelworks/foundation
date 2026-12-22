@@ -20,7 +20,7 @@ import { useFileExplorerStrings } from '../strings'
 import { getPreviewKind, type PreviewKind } from './previewType'
 import { StreamedBadge } from './StreamedBadge'
 import { usePresignedUrl } from './usePresignedUrl'
-import { FilePreviewViewer } from './Viewer'
+import { FilePreviewViewer, type PreviewTarget } from './Viewer'
 
 // A stored value from before `compact` was named reads as compact too: only
 // 'overlay' opens the full window.
@@ -32,16 +32,20 @@ function isDocumentView(kind: PreviewKind): boolean {
   return kind === 'code' || kind === 'csv' || kind === 'notebook'
 }
 
-interface FilePreviewProps {
+interface FilePreviewProps extends PreviewTarget {
   open: boolean
   node: TreeNode | null
-  siblings: TreeNode[]
+  /** The files the arrows move between; without them, the preview shows one file. */
+  siblings?: TreeNode[]
   storage: TStorage | null
   getPresignedUrl: (node: TreeNode) => Promise<[string | null, Error | null]>
-  onNavigate: (node: TreeNode) => void
+  onNavigate?: (node: TreeNode) => void
   onClose: () => void
-  onDownload: (node: TreeNode) => void
-  onCopyUri: (node: TreeNode) => void
+  /** Without it, the file can't be downloaded, or not yet. */
+  onDownload?: ((node: TreeNode) => void) | undefined
+  onCopyUri?: (node: TreeNode) => void
+  /** Whether the content comes over a signed link, which the badge beside the name says. */
+  signed?: boolean
 }
 
 export function FilePreview({
@@ -54,6 +58,10 @@ export function FilePreview({
   onClose,
   onDownload,
   onCopyUri,
+  signed = true,
+  lines,
+  heading,
+  markdownComponents,
 }: FilePreviewProps) {
   const t = useFileExplorerStrings()
   const { common } = useStrings()
@@ -70,32 +78,36 @@ export function FilePreview({
   })
 
   const isOverlay = style === 'overlay'
-  const index = node ? siblings.findIndex((s) => s.path === node.path) : -1
+  const files = siblings ?? []
+  const index = node ? files.findIndex((s) => s.path === node.path) : -1
   const hasPrev = index > 0
-  const hasNext = index > -1 && index < siblings.length - 1
+  const hasNext = index > -1 && index < files.length - 1
 
   const goPrev = () => {
-    const prev = index > 0 ? siblings[index - 1] : undefined
+    const prev = index > 0 ? files[index - 1] : undefined
     if (prev) {
-      onNavigate(prev)
+      onNavigate?.(prev)
     }
   }
   const goNext = () => {
-    const next = index > -1 ? siblings[index + 1] : undefined
+    const next = index > -1 ? files[index + 1] : undefined
     if (next) {
-      onNavigate(next)
+      onNavigate?.(next)
     }
   }
 
+  // Keyed on path, not node identity: a host can hand over a fresh node for the same file.
+  const path = node?.path
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on file change
   useEffect(() => {
     setZoom(ZOOM_FIT)
-  }, [node])
+  }, [path])
 
   if (!node) {
     return null
   }
   const transferLimit = exceededTransferLimit(node, storage)
+  const download = onDownload && transferLimit === undefined ? () => onDownload(node) : undefined
 
   const kind = getPreviewKind(node)
   const showZoom = kind === 'image'
@@ -116,10 +128,11 @@ export function FilePreview({
       <div className="flex min-w-0 items-center gap-2.5">
         <FileIcon className={cx('h-4 w-4 shrink-0', !floatingChrome && 'theme-muted-text')} />
         <span className="truncate font-semibold">{node.name}</span>
-        {url && <StreamedBadge />}
+        {url && signed && <StreamedBadge />}
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        <div className="mr-1">
+        {/* On a phone both layouts fill the screen, and the name needs the room. */}
+        <div className="mr-1 max-sm:hidden">
           <SegmentedControl
             label={t.preview.previewLayout}
             value={style}
@@ -130,12 +143,14 @@ export function FilePreview({
             ]}
           />
         </div>
-        <IconButton
-          size="md"
-          label={t.preview.copyUri}
-          icon={<LinkIcon />}
-          onClick={() => onCopyUri(node)}
-        />
+        {onCopyUri && (
+          <IconButton
+            size="md"
+            label={t.preview.copyUri}
+            icon={<LinkIcon />}
+            onClick={() => onCopyUri(node)}
+          />
+        )}
         <IconButton
           size="md"
           label={
@@ -144,8 +159,8 @@ export function FilePreview({
               : t.messages.transferLimitExceeded(formatBytes(transferLimit))
           }
           icon={<DownloadIcon />}
-          disabled={transferLimit !== undefined}
-          onClick={() => onDownload(node)}
+          disabled={!download}
+          onClick={download}
         />
         <IconButton size="md" label={common.close} icon={<CloseIcon />} onClick={onClose} />
       </div>
@@ -176,25 +191,27 @@ export function FilePreview({
             className={floatingChrome ? 'bg-white/10' : 'theme-muted-panel'}
           />
         )}
-        <div className="flex items-center gap-1">
-          <IconButton
-            size="xs"
-            label={t.preview.previousFile}
-            disabled={!hasPrev}
-            onClick={goPrev}
-            icon={<ChevronLeftIcon />}
-          />
-          <span className="min-w-14 text-center text-xs tabular-nums">
-            {index >= 0 ? `${index + 1} / ${siblings.length}` : ''}
-          </span>
-          <IconButton
-            size="xs"
-            label={t.preview.nextFile}
-            disabled={!hasNext}
-            onClick={goNext}
-            icon={<ChevronRightIcon />}
-          />
-        </div>
+        {siblings && (
+          <div className="flex items-center gap-1">
+            <IconButton
+              size="xs"
+              label={t.preview.previousFile}
+              disabled={!hasPrev}
+              onClick={goPrev}
+              icon={<ChevronLeftIcon />}
+            />
+            <span className="min-w-14 text-center text-xs tabular-nums">
+              {index >= 0 ? `${index + 1} / ${siblings.length}` : ''}
+            </span>
+            <IconButton
+              size="xs"
+              label={t.preview.nextFile}
+              disabled={!hasNext}
+              onClick={goNext}
+              icon={<ChevronRightIcon />}
+            />
+          </div>
+        )}
       </div>
     </div>
   )
@@ -211,7 +228,11 @@ export function FilePreview({
         urlErrorDetail={urlErrorDetail}
         zoom={zoom}
         storage={storage}
-        onDownload={transferLimit === undefined ? () => onDownload(node) : undefined}
+        onDownload={download}
+        signed={signed}
+        lines={lines}
+        heading={heading}
+        markdownComponents={markdownComponents}
       />
     </div>
   )
@@ -241,7 +262,7 @@ export function FilePreview({
         }
       }}
     >
-      {isOverlay && (
+      {isOverlay && siblings && (
         <>
           <EdgeButton
             side="left"

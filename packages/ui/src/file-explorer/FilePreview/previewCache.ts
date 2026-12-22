@@ -6,8 +6,26 @@ import { CorsError } from '../lib/errors'
 // safe because the signed URL outlives a viewing session (PREVIEW_URL_EXPIRES_IN).
 // The oldest entry is dropped past MAX_ENTRIES (aborting its download, revoking its
 // blob URL); clearPreviewCache frees everything on unmount.
+//
+// An explorer and each preview dialog count and clear only their own entries: a
+// download one of them dropped for another would leave that one loading forever.
 
 const MAX_ENTRIES = 2
+
+const DIALOG = 'preview-dialog:'
+
+/** The prefix of the paths a dialog of this `id` previews under. */
+export function dialogPreviewRoot(id: string): string {
+  return `${DIALOG}${id}/`
+}
+
+export function isExplorerPreview(path: string): boolean {
+  return !path.startsWith(DIALOG)
+}
+
+function ownerOf(path: string): string {
+  return isExplorerPreview(path) ? '' : path.slice(0, path.indexOf('/'))
+}
 
 type UrlResult = [string | null, Error | null]
 
@@ -26,12 +44,10 @@ interface ContentRecord<T> {
 const urlCache = new Map<string, UrlRecord>()
 const contentCache = new Map<string, ContentRecord<unknown>>()
 
-function trim<T>(cache: Map<string, T>, onEvict: (value: T) => void) {
-  while (cache.size > MAX_ENTRIES) {
-    const oldest = cache.keys().next().value
-    if (oldest === undefined) {
-      return
-    }
+function trim<T>(cache: Map<string, T>, path: string, onEvict: (value: T) => void) {
+  const owner = ownerOf(path)
+  const owned = [...cache.keys()].filter((key) => ownerOf(key) === owner)
+  for (const oldest of owned.slice(0, -MAX_ENTRIES)) {
     const evicted = cache.get(oldest)
     cache.delete(oldest)
     if (evicted !== undefined) {
@@ -75,7 +91,7 @@ export function loadPreviewUrl(path: string, loader: () => Promise<UrlResult>): 
       }
     })
   urlCache.set(path, record)
-  trim(urlCache, () => {})
+  trim(urlCache, path, () => {})
   return record
 }
 
@@ -108,7 +124,7 @@ export function loadPreviewContent<T>(
       }
     })
   contentCache.set(path, record as ContentRecord<unknown>)
-  trim(contentCache, disposeContent)
+  trim(contentCache, path, disposeContent)
   return record
 }
 
