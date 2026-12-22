@@ -27,3 +27,5 @@ overrides:
   # copy ui's stylesheet comes from, so it matches the markup. Remove once they
   # depend on the range ui asks for.
   "katex@<0.19.1": "^0.19.1"
+  # monaco-editor pins a dompurify with a known advisory.
+  "dompurify@<3.5.0": "^3.5.0"
