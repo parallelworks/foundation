@@ -457,7 +457,9 @@ function heldMessages(withPaste: boolean): ChatMessage[] {
   ]
 }
 
-function SendNowExample({ sendingQueuedNow }: { sendingQueuedNow: boolean }) {
+type SendNowArgs = { sendingQueuedNow: boolean; handedOver: boolean }
+
+function SendNowExample({ sendingQueuedNow, handedOver }: SendNowArgs) {
   const [state, setState] = useState<'queued' | 'sending' | 'sent'>('queued')
   const [held] = useState(() => heldMessages(false).slice(0, 1))
   useEffect(() => {
@@ -473,7 +475,8 @@ function SendNowExample({ sendingQueuedNow }: { sendingQueuedNow: boolean }) {
           messages={RUNNING_TURN}
           queuedMessages={held}
           queueDelivery="nextStep"
-          canRemoveQueued={() => state !== 'sent'}
+          handedOverMessages={handedOver || state === 'sent' ? held : []}
+          canRemoveQueued={() => state === 'queued' && !sendingQueuedNow}
           onSend={() => false}
           composer={{ attachments: false, requireModel: false }}
           onSendQueuedNow={() => setState('sending')}
@@ -488,9 +491,12 @@ function SendNowExample({ sendingQueuedNow }: { sendingQueuedNow: boolean }) {
   )
 }
 
-export const SendNow: StoryObj<{ sendingQueuedNow: boolean }> = {
-  args: { sendingQueuedNow: false },
-  argTypes: { sendingQueuedNow: { control: 'boolean' } },
+export const SendNow: StoryObj<SendNowArgs> = {
+  args: { sendingQueuedNow: false, handedOver: false },
+  argTypes: {
+    sendingQueuedNow: { control: 'boolean' },
+    handedOver: { control: 'boolean', description: 'Include the message in handedOverMessages' },
+  },
   render: (args) => <SendNowExample {...args} />,
 }
 

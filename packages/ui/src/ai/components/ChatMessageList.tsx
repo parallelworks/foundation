@@ -309,8 +309,8 @@ interface ChatMessageListProps {
   streamingStore?: StreamingStore | undefined
   queuedMessages?: Message[]
   onRemoveQueued?: (id: string) => void
-  /** Which queued messages can still be taken back; all of them when unset.
-   *  One that cannot has been handed to the running turn. */
+  handedOverMessages?: readonly Message[] | undefined
+  /** Which queued messages can still be taken back; all of them when unset. */
   canRemoveQueued?: (id: string) => boolean
   /** Puts every queued message that can still be taken back into the
    *  composer, as ↑ there does. Set, the queue shows its status once under
@@ -408,6 +408,7 @@ export default function ChatMessageList({
   streamingMessage: streamingMessageProp,
   streamingStore,
   queuedMessages,
+  handedOverMessages,
   onRemoveQueued,
   canRemoveQueued,
   onEditQueued,
@@ -919,16 +920,24 @@ export default function ChatMessageList({
   const grouped = !!onEditQueued
   const batchPending =
     typeof sendingQueuedNow === 'boolean' ? sendingQueuedNow : sendingQueuedNow.size > 0
+  const handedOverIds = handedOverMessages && new Set(handedOverMessages.map((m) => m.id))
   const queued = (queuedMessages ?? []).map((msg) => {
-    const handedOver = !(canRemoveQueued?.(msg.id) ?? true)
+    const removable = canRemoveQueued?.(msg.id) ?? true
+    const handedOver = handedOverIds?.has(msg.id) ?? !removable
     const delivery = typeof queueDelivery === 'function' ? queueDelivery(msg.id) : queueDelivery
     const reads = handedOver ? 'handedOver' : delivery
     const sending =
       reads === 'nextStep' &&
       (typeof sendingQueuedNow === 'boolean' ? sendingQueuedNow : sendingQueuedNow.has(msg.id))
-    return { msg, handedOver, delivery, reads: sending ? 'sending' : reads }
+    return {
+      msg,
+      handedOver,
+      removable: removable && !handedOver,
+      delivery,
+      reads: sending ? 'sending' : reads,
+    }
   })
-  const editable = queued.some((q) => !q.handedOver)
+  const editable = queued.some((q) => q.removable)
   const hasContent = messages.length > 0 || replying || queuedCount > 0
   const awaitingApproval = streamingParts.some((part) => part.kind === 'approval' && !part.resolved)
   const showWorkingIndicator =
@@ -1487,7 +1496,7 @@ export default function ChatMessageList({
                 </div>
               )}
               {attached &&
-                queued.map(({ msg, handedOver, delivery, reads }, i) => (
+                queued.map(({ msg, handedOver, removable, delivery, reads }, i) => (
                   <QueuedMessage
                     key={msg.id}
                     message={msg}
@@ -1501,7 +1510,7 @@ export default function ChatMessageList({
                     showStatus={!grouped || queued[i + 1]?.reads !== reads}
                     grouped={grouped}
                     stacked={grouped && i > 0}
-                    onRemove={!grouped && !handedOver ? onRemoveQueued : undefined}
+                    onRemove={!grouped && removable ? onRemoveQueued : undefined}
                     onEdit={
                       grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
                     }

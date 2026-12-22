@@ -86,6 +86,7 @@ export const QueuedMessages: StoryObj<{
   edit: boolean
   sendNow: boolean
   sendingQueuedNow: boolean
+  awaitingReceipt: boolean
   sendNowShortcut: string
 }> = {
   args: {
@@ -95,11 +96,19 @@ export const QueuedMessages: StoryObj<{
     edit: false,
     sendNow: false,
     sendingQueuedNow: false,
+    awaitingReceipt: false,
     sendNowShortcut: 'Mod+Enter',
   },
   argTypes: {
     queued: { control: { type: 'range', min: 0, max: QUEUED.length } },
-    handedOver: { control: { type: 'range', min: 0, max: QUEUED.length } },
+    handedOver: {
+      control: { type: 'range', min: 0, max: QUEUED.length },
+      description: 'Messages in handedOverMessages',
+    },
+    awaitingReceipt: {
+      control: 'boolean',
+      description: 'The first waiting message cannot be taken back yet',
+    },
     delivery: { control: 'inline-radio', options: ['afterReply', 'nextStep'] },
     edit: { control: 'boolean', description: 'The host sets onEditQueued' },
     sendNow: { control: 'boolean', description: 'The host sets onSendQueuedNow' },
@@ -112,11 +121,20 @@ export const QueuedMessages: StoryObj<{
       description: 'sendQueuedNowShortcut, shown as keycaps in the tooltip',
     },
   },
-  render: ({ queued, handedOver, delivery, edit, sendNow, sendingQueuedNow, sendNowShortcut }) => {
+  render: ({
+    queued,
+    handedOver,
+    delivery,
+    edit,
+    sendNow,
+    sendingQueuedNow,
+    awaitingReceipt,
+    sendNowShortcut,
+  }) => {
     const messages = QUEUED.slice(0, queued).map((content, i) =>
       makeMessage({ id: `queued-${i + 1}`, role: 'user', content }),
     )
-    const taken = new Set(messages.slice(0, handedOver).map((m) => m.id))
+    const taken = messages.slice(0, handedOver)
     const sending =
       sendingQueuedNow && new Set(messages.slice(handedOver, handedOver + 1).map((m) => m.id))
     return (
@@ -124,7 +142,8 @@ export const QueuedMessages: StoryObj<{
         isStreaming
         queuedMessages={messages}
         onRemoveQueued={(id) => console.info('[remove queued]', id)}
-        canRemoveQueued={(id) => !taken.has(id)}
+        handedOverMessages={taken}
+        canRemoveQueued={(id) => !awaitingReceipt || messages[handedOver]?.id !== id}
         queueDelivery={delivery}
         onEditQueued={edit ? () => console.info('[edit queued]') : undefined}
         onSendQueuedNow={sendNow ? () => console.info('[send queued now]') : undefined}
@@ -138,6 +157,11 @@ export const QueuedMessages: StoryObj<{
 export const SendingQueuedNow: typeof QueuedMessages = {
   ...QueuedMessages,
   args: { ...QueuedMessages.args, sendNow: true, sendingQueuedNow: true },
+}
+
+export const SendingBeforeReceipt: typeof QueuedMessages = {
+  ...SendingQueuedNow,
+  args: { ...SendingQueuedNow.args, awaitingReceipt: true, edit: true },
 }
 
 export const QueuedWhileSending: typeof QueuedMessages = {

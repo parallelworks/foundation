@@ -46,6 +46,7 @@ export interface SessionViewProps {
    *  re-renders the reply's row alone, and the view only as the reply starts or ends. */
   streamingStore?: StreamingStore | undefined
   queuedMessages?: Message[]
+  handedOverMessages?: ListProps['handedOverMessages']
   onRemoveQueued?: (id: string) => void
   canRemoveQueued?: (id: string) => boolean
   queueDelivery?: ListProps['queueDelivery']
@@ -137,6 +138,7 @@ export default function SessionView({
   streamingMessage,
   streamingStore,
   queuedMessages,
+  handedOverMessages,
   onRemoveQueued,
   canRemoveQueued,
   queueDelivery,
@@ -349,6 +351,7 @@ export default function SessionView({
           <ChatMessageList
             ref={listRef}
             {...transcript}
+            handedOverMessages={handedOverMessages}
             {...(onRemoveQueued ? { onRemoveQueued } : {})}
             {...(canRemoveQueued ? { canRemoveQueued } : {})}
             {...(composer?.recall ? { onEditQueued: editQueued } : {})}
