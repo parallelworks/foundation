@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.7](https://github.com/parallelworks/foundation/compare/dev/v0.18.6...dev/v0.18.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** ui works with Base UI 1.10, with Go and npm packages at their latest ([#1010](https://github.com/parallelworks/foundation/issues/1010)) ([d4ba13b](https://github.com/parallelworks/foundation/commit/d4ba13bee00e362bfb0140b79b18ef0eb6d7dde0))
+
 ## [0.18.6](https://github.com/parallelworks/foundation/compare/dev/v0.18.5...dev/v0.18.6) (2026-12-10)
 
 
