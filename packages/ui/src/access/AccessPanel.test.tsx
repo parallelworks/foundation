@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { UIProvider } from '../components/Provider'
+import { toast } from '../components/Toast'
 import {
   applyChange,
   WORKSPACE,
@@ -40,8 +41,11 @@ function Panel({
           restricted,
           openLabel: 'Everyone in the workspace',
           onChange: async (next) => {
-            await onVisibility?.(next)
-            setRestricted(next)
+            const saved = await onVisibility?.(next)
+            if (saved !== false) {
+              setRestricted(next)
+            }
+            return saved
           },
         }}
         rules={[
@@ -114,6 +118,28 @@ describe('AccessPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(onVisibility).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(shown(switcher, 'Only people with access')).toBeInTheDocument())
+  })
+
+  it('says nothing when switching who can see it is declined', async () => {
+    const success = vi.spyOn(toast, 'success')
+    const onVisibility = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(undefined)
+    render(<Panel onVisibility={onVisibility} />)
+    const switcher = screen.getByRole('combobox', { name: 'Who can see it' })
+    const restrict = async () => {
+      fireEvent.click(switcher)
+      const restricted = await screen.findByRole('option', { name: 'Only people with access' })
+      fireEvent.pointerDown(restricted)
+      fireEvent.click(restricted)
+    }
+    await restrict()
+    await waitFor(() => expect(onVisibility).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(shown(switcher, 'Everyone in the workspace')).toBeInTheDocument()
+    expect(success).not.toHaveBeenCalled()
+    await restrict()
+    await waitFor(() => expect(success).toHaveBeenCalledTimes(1))
+    expect(success).toHaveBeenCalledWith('Changed to Only people with access', expect.anything())
+    success.mockRestore()
   })
 
   it('shows a fixed rule ahead of the grants, locked, with who it covers', () => {
