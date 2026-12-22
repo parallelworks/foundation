@@ -211,6 +211,7 @@ export function Select<Value, Multiple extends boolean | undefined = false>({
           alignItemWithTrigger={false}
           align={align}
           sideOffset={4}
+          positionMethod="fixed"
           className={positionerClassName}
         >
           <BaseSelect.Popup

@@ -146,6 +146,7 @@ export function Popover({
           collisionPadding={8}
           {...(keepSide && { collisionAvoidance: { side: 'none' } as const })}
           {...(at ? { anchor: toPositionerAnchor(at) } : anchor ? { anchor } : {})}
+          positionMethod="fixed"
           className={cx(positionerClassName, asSheet && sheetPositionerClassName)}
         >
           <BasePopover.Popup

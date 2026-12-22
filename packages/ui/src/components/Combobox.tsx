@@ -1046,6 +1046,7 @@ function ListPopup<Value>({
       <BaseCombobox.Positioner
         align={align}
         sideOffset={4}
+        positionMethod="fixed"
         className={positionerClassName}
         {...(collisionBoundary && { collisionBoundary })}
       >

@@ -37,6 +37,7 @@ function TooltipPopup({ content, shortcut, side, placedAgainst }: TooltipPayload
         side={side}
         sideOffset={6}
         anchor={placedAgainst}
+        positionMethod="fixed"
         className={positionerClassName}
       >
         <BaseTooltip.Popup className={tipClassName}>
