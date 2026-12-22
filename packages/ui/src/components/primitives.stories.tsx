@@ -1529,6 +1529,69 @@ export const CreateModalWide: StoryObj = {
   },
 }
 
+const reproSteps = Array.from({ length: 24 }, (_, i) => i + 1)
+
+function LongDescriptionDemo() {
+  const [open, setOpen] = useState(false)
+  const [shared, setShared] = useState(false)
+  const [priority, setPriority] = useState('none')
+  return (
+    <>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        New issue
+      </Button>
+      <CreateModal
+        open={open}
+        onClose={() => setOpen(false)}
+        typeLabel="Web"
+        namePlaceholder="Issue title"
+        size="xl"
+        onSubmit={async () => true}
+        descriptionField={
+          <div className="flex flex-col gap-3 text-sm">
+            {reproSteps.map((step) => (
+              <p key={step} className="m-0">
+                Step {step}: open the settings page, change the region, save, and reload. The saved
+                region shows the old value until the page is opened a second time.
+              </p>
+            ))}
+          </div>
+        }
+        properties={
+          <>
+            <CreateModalSelect
+              label="Priority"
+              value={priority}
+              onValueChange={setPriority}
+              items={[
+                { label: 'No priority', value: 'none' },
+                { label: 'Urgent', value: 'urgent' },
+                { label: 'High', value: 'high' },
+              ]}
+            />
+            <CreateModalSwitch label="Public" checked={shared} onCheckedChange={setShared} />
+          </>
+        }
+      />
+    </>
+  )
+}
+
+export const CreateModalLongDescription: StoryObj = {
+  name: 'Create modal, properties in view over a long description',
+  render: () => <LongDescriptionDemo />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'New issue' }))
+    const dialog = await screen.findByRole('dialog')
+    const body = dialog.querySelector<HTMLElement>('.overflow-y-auto')
+    await waitFor(() => expect(body && body.scrollHeight > body.clientHeight).toBe(true))
+    const property = within(dialog).getByRole('switch', { name: 'Public' })
+    await expect(property.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      body?.getBoundingClientRect().bottom ?? 0,
+    )
+  },
+}
+
 function LoadingPillsDemo({ loading }: { loading: boolean }) {
   const [open, setOpen] = useState(false)
   const [target, setTarget] = useState<string>('workspace')

@@ -387,7 +387,9 @@ export function CreateModal({
           {children && <div className="mb-3 flex flex-col gap-3">{children}</div>}
         </div>
         {properties && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 pb-3">{properties}</div>
+          <div className="sticky -bottom-4 z-[1] flex flex-wrap items-center gap-1.5 bg-(--theme-panel-bg) pt-1 pb-3">
+            {properties}
+          </div>
         )}
         {advanced && (
           <div className="pb-3">
