@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.173.2](https://github.com/parallelworks/foundation/compare/ui-v0.173.1...ui-v0.173.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** a create dialog's property pills scroll out of view when its description is long ([#1005](https://github.com/parallelworks/foundation/issues/1005)) ([d80580d](https://github.com/parallelworks/foundation/commit/d80580d0e027f81633164f5edcaccc34b6ddf878))
+
 ## [0.173.1](https://github.com/parallelworks/foundation/compare/ui-v0.173.0...ui-v0.173.1) (2026-12-22)
 
 
