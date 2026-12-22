@@ -918,6 +918,39 @@ describe('ChatMessageList queued messages', () => {
     },
   )
 
+  it.each([false, true])(
+    'waits for handoff even when nothing can be withdrawn (grouped: %s)',
+    (grouped) => {
+      const queued = ['first', 'second'].map((id) => createMockMessage({ id }))
+      const batch = new Set(queued.map((m) => m.id))
+      const list = (sent: number) => (
+        <ChatMessageList
+          messages={[]}
+          allMessages={queued}
+          queuedMessages={queued}
+          handedOverMessages={queued.slice(0, sent)}
+          canRemoveQueued={() => false}
+          queueDelivery="nextStep"
+          onEditQueued={grouped ? vi.fn() : undefined}
+          onRemoveQueued={vi.fn()}
+          onSendQueuedNow={vi.fn()}
+          sendingQueuedNow={batch}
+        />
+      )
+      const { getAllByTestId, getByRole, queryByRole, rerender } = render(list(0))
+      const lines = () => getAllByTestId('queued-status').map((el) => el.textContent)
+      expect(lines()).toEqual(grouped ? ['Sending…'] : ['Sending…', 'Sending…'])
+      expect(queryByRole('button', { name: /Edit|Remove/ })).toBeNull()
+      rerender(list(1))
+      expect(lines()).toEqual(['Sent to the running turn', 'Sending…'])
+      expect(getByRole('button', { name: 'Sending…', busy: true })).toBeDisabled()
+      expect(getByRole('status')).toHaveTextContent('Sending…')
+      rerender(list(2))
+      expect(getByRole('status')).toBeEmptyDOMElement()
+      expect(queryByRole('button', { name: 'Sending…' })).toBeNull()
+    },
+  )
+
   it('keeps messages queued during a send separate until the batch clears', () => {
     const batch = new Set(['first', 'second'])
     const queued = [...batch, 'later'].map((id) => createMockMessage({ id }))
