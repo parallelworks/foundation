@@ -701,7 +701,10 @@ function OptionValuePicker({
   const list = multiple ? (
     rows
   ) : (
-    <Menu.RadioGroup value={selected[0] ?? null} onValueChange={(v: string) => set([v])}>
+    <Menu.RadioGroup<string | null>
+      value={selected[0] ?? null}
+      onValueChange={(v) => v !== null && set([v])}
+    >
       {rows}
     </Menu.RadioGroup>
   )
@@ -849,9 +852,9 @@ function BooleanValuePicker(props: PickerProps) {
   const t = useStrings().filters
   return (
     <PickerMenu {...props}>
-      <Menu.RadioGroup
+      <Menu.RadioGroup<string | null>
         value={filter.values[0] ?? null}
-        onValueChange={(v: string) => filters.update(filter.field, { values: [v] })}
+        onValueChange={(v) => v !== null && filters.update(filter.field, { values: [v] })}
       >
         <MenuRadioItem value="true">{t.yes}</MenuRadioItem>
         <MenuRadioItem value="false">{t.no}</MenuRadioItem>
@@ -1047,9 +1050,9 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
   if (!defaultOp) {
     return (
       <PickerMenu open={open} onOpenChange={setOpen} trigger={trigger} submenu>
-        <Menu.RadioGroup
+        <Menu.RadioGroup<FilterOperator | null>
           value={active?.op ?? null}
-          onValueChange={(op: FilterOperator) => filters.add(field.key, op)}
+          onValueChange={(op) => op !== null && filters.add(field.key, op)}
         >
           {operators.map((op) => (
             <MenuRadioItem key={op} value={op}>

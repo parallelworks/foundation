@@ -257,4 +257,22 @@ describe('popups outside any dialog', () => {
     press(screen.getByRole('combobox', { name: 'Size' }))
     expect(container).toContainElement(await screen.findByRole('listbox'))
   })
+
+  it('open in the popup they were opened from', () => {
+    render(
+      <Modal open onClose={() => {}} title="New issue">
+        <Select aria-label="Size" items={sizes} defaultValue="small" />
+      </Modal>,
+    )
+    const parent = [...document.body.children].find((child) =>
+      child.contains(screen.getByRole('dialog', { name: 'New issue' })),
+    )
+    press(screen.getByRole('combobox', { name: 'Size' }))
+    expect(parent).toContainElement(screen.getByRole('listbox'))
+  })
+
+  it('are open as soon as they are asked to be', () => {
+    render(<Modal open onClose={() => {}} title="Discard draft?" />)
+    expect(screen.getByRole('dialog', { name: 'Discard draft?' })).toBeInTheDocument()
+  })
 })

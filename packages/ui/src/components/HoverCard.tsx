@@ -1,7 +1,7 @@
 import { PreviewCard } from '@base-ui/react/preview-card'
 import type { PointerEventHandler, ReactElement, ReactNode, SyntheticEvent } from 'react'
 import { cardClassName, positionerClassName } from './floating'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 /** What a hover card opens from: its own anchor, which opens it on hover or focus,
  *  or an element the host watches itself and opens it at, such as a term in
@@ -66,7 +66,6 @@ export function HoverCard({
   onPointerEnter,
   onPointerLeave,
 }: HoverCardProps) {
-  const portal = usePopupContainer()
   const delegated = at !== undefined
   // Opened at an element, it is closed while there is none to open at.
   const shown = delegated ? Boolean(open && at) : open
@@ -77,7 +76,7 @@ export function HoverCard({
       {...(onOpenChange ? { onOpenChange: (next: boolean) => onOpenChange(next) } : {})}
     >
       {children && <PreviewCard.Trigger delay={350} closeDelay={150} render={children} />}
-      <PreviewCard.Portal {...portal}>
+      <PopupPortal as={PreviewCard.Portal}>
         <PreviewCard.Positioner
           side="bottom"
           align="start"
@@ -95,7 +94,7 @@ export function HoverCard({
             {card}
           </PreviewCard.Popup>
         </PreviewCard.Positioner>
-      </PreviewCard.Portal>
+      </PopupPortal>
     </PreviewCard.Root>
   )
 }

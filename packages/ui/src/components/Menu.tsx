@@ -8,7 +8,7 @@ import {
   panelListClassName,
   positionerClassName,
 } from './floating'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 // Root, Trigger, Group, RadioGroup and FilterProvider carry no styles, so callers
 // use Base UI's directly; the parts below give every menu one look.
@@ -81,7 +81,6 @@ export function MenuPopup({
   footer,
   disableAnchorTracking,
 }: MenuPopupProps) {
-  const portal = usePopupContainer()
   const inherited = use(MenuLookContext)
   const look: MenuLook = {
     size: size ?? inherited.size,
@@ -90,7 +89,7 @@ export function MenuPopup({
   const pinned = header !== undefined || footer !== undefined
   return (
     <MenuLookContext value={look}>
-      <BaseMenu.Portal {...portal} keepMounted={keepMounted}>
+      <PopupPortal as={BaseMenu.Portal} keepMounted={keepMounted}>
         <BaseMenu.Positioner
           side={side}
           align={align}
@@ -137,7 +136,7 @@ export function MenuPopup({
             )}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
-      </BaseMenu.Portal>
+      </PopupPortal>
     </MenuLookContext>
   )
 }

@@ -9,7 +9,7 @@ import { type FieldBoxSize, fieldBox } from './fieldBox'
 import { panelClassName, panelListClassName, positionerClassName } from './floating'
 import { ListboxOption, useListboxNavigation } from './Listbox'
 import { useLocale, useStrings } from './Provider'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 import { Tooltip } from './Tooltip'
 import { formatNumericDate, formatTime, parseTypedDate, parseTypedTime } from './typedDate'
 
@@ -189,7 +189,6 @@ export function DatePicker({
   triggerTooltip,
   align = 'start',
 }: DatePickerProps) {
-  const portal = usePopupContainer()
   const t = useStrings().datePicker
   const { common } = useStrings()
   // The trigger is a button Base UI doesn't name from a Field's label, so it reads the Field.
@@ -272,7 +271,7 @@ export function DatePicker({
           </Popover.Trigger>
         )}
       </Tooltip>
-      <Popover.Portal {...portal}>
+      <PopupPortal as={Popover.Portal}>
         <Popover.Positioner align={align} sideOffset={4} className={positionerClassName}>
           {/* Typing is the quickest way in; the calendar is a Tab away. */}
           <Popover.Popup initialFocus={typedBox} className={panelClassName}>
@@ -358,7 +357,7 @@ export function DatePicker({
             )}
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>
+      </PopupPortal>
     </Popover.Root>
   )
   // A trigger of the host's own stands where the host puts it, as one button.
@@ -420,7 +419,6 @@ function TimeField({
   size: FieldBoxSize
   onPick: (minutes: number) => void
 }) {
-  const portal = usePopupContainer()
   const t = useStrings().datePicker
   const locale = useLocale()
   const uid = useId()
@@ -512,7 +510,7 @@ function TimeField({
           {shown ?? t.time}
         </span>
       </Popover.Trigger>
-      <Popover.Portal {...portal}>
+      <PopupPortal as={Popover.Portal}>
         <Popover.Positioner align="start" sideOffset={4} className={positionerClassName}>
           {/* As the date's: typing is the quickest way in, and the arrow keys walk the list. */}
           <Popover.Popup initialFocus={box} className={cx(panelClassName, 'w-44')}>
@@ -596,7 +594,7 @@ function TimeField({
             </div>
           </Popover.Popup>
         </Popover.Positioner>
-      </Popover.Portal>
+      </PopupPortal>
     </Popover.Root>
   )
 }

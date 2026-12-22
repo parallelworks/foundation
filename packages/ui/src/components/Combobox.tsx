@@ -37,7 +37,7 @@ import { panelClassName, positionerClassName } from './floating'
 import { Loader } from './Loader'
 import { OptionDescription } from './OptionDescription'
 import { useLocale, useStrings } from './Provider'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 import { useQueryMatch } from './search'
 import { tagClasses } from './Tag'
 import { Tooltip } from './Tooltip'
@@ -1014,7 +1014,6 @@ function ListPopup<Value>({
   label?: string | undefined
   labelledBy?: string | undefined
 }) {
-  const portal = usePopupContainer()
   const withDetails = details !== undefined
   const list = (
     <>
@@ -1043,7 +1042,7 @@ function ListPopup<Value>({
     </>
   )
   return (
-    <BaseCombobox.Portal {...portal}>
+    <PopupPortal as={BaseCombobox.Portal}>
       <BaseCombobox.Positioner
         align={align}
         sideOffset={4}
@@ -1089,7 +1088,7 @@ function ListPopup<Value>({
           {sizer}
         </BaseCombobox.Popup>
       </BaseCombobox.Positioner>
-    </BaseCombobox.Portal>
+    </PopupPortal>
   )
 }
 
