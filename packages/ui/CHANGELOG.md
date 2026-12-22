@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.173.0](https://github.com/parallelworks/foundation/compare/ui-v0.172.3...ui-v0.173.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** FilePreviewDialog previews one file a host names ([#1001](https://github.com/parallelworks/foundation/issues/1001)) ([334e106](https://github.com/parallelworks/foundation/commit/334e10696adfa098198c6d3a5437414ca2879f8f))
+
 ## [0.172.3](https://github.com/parallelworks/foundation/compare/ui-v0.172.2...ui-v0.172.3) (2026-12-22)
 
 
