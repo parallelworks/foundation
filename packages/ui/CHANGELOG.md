@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.172.3](https://github.com/parallelworks/foundation/compare/ui-v0.172.2...ui-v0.172.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** Send now gives no feedback while queued messages are being sent ([#999](https://github.com/parallelworks/foundation/issues/999)) ([05d5305](https://github.com/parallelworks/foundation/commit/05d53053f8f37ce5a4ba5abd7fc2b76bba1968b3))
+
 ## [0.172.2](https://github.com/parallelworks/foundation/compare/ui-v0.172.1...ui-v0.172.2) (2026-12-21)
 
 
