@@ -272,7 +272,12 @@ export function DatePicker({
         )}
       </Tooltip>
       <PopupPortal as={Popover.Portal}>
-        <Popover.Positioner align={align} sideOffset={4} className={positionerClassName}>
+        <Popover.Positioner
+          align={align}
+          sideOffset={4}
+          positionMethod="fixed"
+          className={positionerClassName}
+        >
           {/* Typing is the quickest way in; the calendar is a Tab away. */}
           <Popover.Popup initialFocus={typedBox} className={panelClassName}>
             <div className="border-b border-(--theme-border) p-2">
@@ -511,7 +516,12 @@ function TimeField({
         </span>
       </Popover.Trigger>
       <PopupPortal as={Popover.Portal}>
-        <Popover.Positioner align="start" sideOffset={4} className={positionerClassName}>
+        <Popover.Positioner
+          align="start"
+          sideOffset={4}
+          positionMethod="fixed"
+          className={positionerClassName}
+        >
           {/* As the date's: typing is the quickest way in, and the arrow keys walk the list. */}
           <Popover.Popup initialFocus={box} className={cx(panelClassName, 'w-44')}>
             <div className="border-b border-(--theme-border) p-2">

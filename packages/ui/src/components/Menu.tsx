@@ -96,6 +96,7 @@ export function MenuPopup({
           anchor={anchor}
           sideOffset={4}
           disableAnchorTracking={disableAnchorTracking}
+          positionMethod="fixed"
           className={positionerClassName}
         >
           <BaseMenu.Popup

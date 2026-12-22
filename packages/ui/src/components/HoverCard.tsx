@@ -83,6 +83,7 @@ export function HoverCard({
           sideOffset={8}
           collisionPadding={8}
           {...(at ? { anchor: at } : {})}
+          positionMethod="fixed"
           className={positionerClassName}
         >
           <PreviewCard.Popup

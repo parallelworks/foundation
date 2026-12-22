@@ -276,3 +276,17 @@ describe('popups outside any dialog', () => {
     expect(screen.getByRole('dialog', { name: 'Discard draft?' })).toBeInTheDocument()
   })
 })
+
+describe('popups on the page', () => {
+  it.each(popups.filter(([name]) => name !== 'a modal'))(
+    'fixes %s to the viewport, so one hanging below the window does not make the page taller',
+    async (_, ui, open) => {
+      render(<UIProvider>{ui}</UIProvider>)
+      let positioner: HTMLElement | null = await open()
+      while (positioner && !positioner.style.position) {
+        positioner = positioner.parentElement
+      }
+      expect(positioner).toHaveStyle({ position: 'fixed' })
+    },
+  )
+})
