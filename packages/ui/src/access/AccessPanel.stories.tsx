@@ -30,6 +30,7 @@ interface StoryArgs {
   withErrorMessage: boolean
   /** Story only: every save fails. */
   failSaves: boolean
+  declineSwitch: boolean
   /** Story only: milliseconds a save takes. */
   saveDelay: number
 }
@@ -45,6 +46,7 @@ const meta: Meta<StoryArgs> = {
     withFooter: false,
     withErrorMessage: false,
     failSaves: false,
+    declineSwitch: false,
     saveDelay: 400,
   },
   parameters: { layout: 'fullscreen' },
@@ -63,7 +65,11 @@ const RULES: AccessRule[] = [
   },
 ]
 
-function useAccess({ failSaves, saveDelay }: Pick<StoryArgs, 'failSaves' | 'saveDelay'>) {
+function useAccess({
+  failSaves,
+  declineSwitch,
+  saveDelay,
+}: Pick<StoryArgs, 'failSaves' | 'declineSwitch' | 'saveDelay'>) {
   const [grants, setGrants] = useState<AccessGrant[]>(WORKSPACE_GRANTS)
   const [restricted, setRestricted] = useState(true)
   const save = async () => {
@@ -83,7 +89,11 @@ function useAccess({ failSaves, saveDelay }: Pick<StoryArgs, 'failSaves' | 'save
       openLabel: 'Everyone in the workspace',
       onChange: async (next: boolean) => {
         await save()
+        if (declineSwitch) {
+          return false
+        }
         setRestricted(next)
+        return true
       },
     },
   }
@@ -192,6 +202,18 @@ export const VisibilityFailed: Story = {
     await chooseVisibility(canvasElement, 'Everyone in the workspace')
     await expect(
       await canvas.findByText('Couldn’t change to Everyone in the workspace'),
+    ).toBeVisible()
+  },
+}
+
+export const VisibilityDeclined: Story = {
+  args: { declineSwitch: true },
+  render: (args) => <Settings {...args} />,
+  play: async ({ canvasElement }) => {
+    const field = await chooseVisibility(canvasElement, 'Everyone in the workspace')
+    await waitFor(() => expect(field).not.toHaveAttribute('data-disabled'))
+    await expect(
+      within(field).getByText('Only people with access', { ignore: '[aria-hidden="true"]' }),
     ).toBeVisible()
   },
 }
