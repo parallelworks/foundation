@@ -107,6 +107,7 @@ export interface ChatStrings {
     editHint: string
     /** Under a message waiting for the agent's next step: hands it over at once. */
     sendNow: string
+    sendingNow?: string
     /** Names that button for assistive technology. */
     sendNowLabel: string
     /** That button's tooltip. */
@@ -516,6 +517,7 @@ export const defaultChatStrings: ChatStrings = {
     editLabel: 'Edit queued messages',
     editHint: 'Press ↑ to edit queued messages',
     sendNow: 'Send now',
+    sendingNow: 'Sending…',
     sendNowLabel: 'Send queued messages now',
     sendNowHint: 'The agent reads it right away',
   },

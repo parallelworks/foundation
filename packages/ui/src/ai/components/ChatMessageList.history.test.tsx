@@ -211,7 +211,7 @@ describe('ChatMessageList asking for earlier messages', () => {
       scrollWithin(log, 100)
       const top = rowTop(reply.id)
       rerender(turns(1, 2), { ...stream, isStreaming: true })
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(screen.queryByRole('status', { name: 'Loading earlier messages' })).toBeNull()
       expect(rowTop(reply.id)).toBe(top)
       scrollWithin(log, 0)
       expect(drawnIds()[0]).toBe('u1')

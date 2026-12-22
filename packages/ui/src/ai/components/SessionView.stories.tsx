@@ -457,6 +457,43 @@ function heldMessages(withPaste: boolean): ChatMessage[] {
   ]
 }
 
+function SendNowExample({ sendingQueuedNow }: { sendingQueuedNow: boolean }) {
+  const [state, setState] = useState<'queued' | 'sending' | 'sent'>('queued')
+  const [held] = useState(() => heldMessages(false).slice(0, 1))
+  useEffect(() => {
+    if (state !== 'sending') return
+    const timer = setTimeout(() => setState('sent'), 2_000)
+    return () => clearTimeout(timer)
+  }, [state])
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-send-now"
+          messages={RUNNING_TURN}
+          queuedMessages={held}
+          queueDelivery="nextStep"
+          canRemoveQueued={() => state !== 'sent'}
+          onSend={() => false}
+          composer={{ attachments: false, requireModel: false }}
+          onSendQueuedNow={() => setState('sending')}
+          sendingQueuedNow={sendingQueuedNow || state === 'sending'}
+          sendQueuedNowShortcut="Mod+Enter"
+          flush
+          foldEveryRun
+          workingIndicator={false}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+export const SendNow: StoryObj<{ sendingQueuedNow: boolean }> = {
+  args: { sendingQueuedNow: false },
+  argTypes: { sendingQueuedNow: { control: 'boolean' } },
+  render: (args) => <SendNowExample {...args} />,
+}
+
 function TakeBackExample({ withPaste, takeMs }: TakeBackArgs) {
   const [held, setHeld] = useState(() => heldMessages(withPaste))
   const [running, setRunning] = useState(true)

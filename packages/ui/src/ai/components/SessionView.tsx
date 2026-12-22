@@ -50,6 +50,7 @@ export interface SessionViewProps {
   canRemoveQueued?: (id: string) => boolean
   queueDelivery?: ListProps['queueDelivery']
   onSendQueuedNow?: ListProps['onSendQueuedNow']
+  sendingQueuedNow?: ListProps['sendingQueuedNow']
   sendQueuedNowShortcut?: ListProps['sendQueuedNowShortcut']
   /** A turn the chat provider does not run, such as an agent session's: it
    *  drives the composer's Stop and Escape in place of the provider's stream. */
@@ -140,6 +141,7 @@ export default function SessionView({
   canRemoveQueued,
   queueDelivery,
   onSendQueuedNow,
+  sendingQueuedNow,
   sendQueuedNowShortcut,
   turn,
   onSend,
@@ -352,6 +354,7 @@ export default function SessionView({
             {...(composer?.recall ? { onEditQueued: editQueued } : {})}
             {...(queueDelivery ? { queueDelivery } : {})}
             onSendQueuedNow={onSendQueuedNow}
+            sendingQueuedNow={sendingQueuedNow}
             sendQueuedNowShortcut={sendQueuedNowShortcut}
             {...(turn ? { isStreaming: turn.running } : {})}
             editingMessageId={editingId}
