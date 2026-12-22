@@ -51,6 +51,7 @@ interface CreateModalProps {
   hideSubmit?: boolean
   nameOptional?: boolean
   onNameChange?: (name: string) => void
+  onNameEnter?: (() => void) | undefined
   /** Additional unsaved input in `children`/`properties` that should block an
    * accidental dismiss (name/description/favorite are already tracked). */
   dirty?: boolean
@@ -72,11 +73,12 @@ interface CreateModalProps {
     name: string,
     description: string,
     favorite: boolean,
-    how: { modifier: boolean },
+    how: { modifier: boolean; alt: boolean },
   ) => Promise<boolean>
 }
 
-/** Submits on Enter in the name field or ⌘/Ctrl+Enter from anywhere in the panel. */
+/** Submits on Enter in the name field, unless `onNameEnter` takes it, or ⌘/Ctrl+Enter from
+ *  anywhere in the panel. */
 export function CreateModal({
   open,
   onClose,
@@ -102,6 +104,7 @@ export function CreateModal({
   hideSubmit = false,
   nameOptional = false,
   onNameChange,
+  onNameEnter,
   dirty = false,
   showFavorite = false,
   footerHint,
@@ -166,7 +169,7 @@ export function CreateModal({
     requestAnimationFrame(() => setNameFlash(true))
   }
 
-  const handleSubmit = async (modifier = false) => {
+  const handleSubmit = async (how = { modifier: false, alt: false }) => {
     if (!canSubmit) {
       if (!hideName && !submitting && (!name.trim() || nameError)) {
         flashName()
@@ -179,7 +182,7 @@ export function CreateModal({
     // their own errors, and letting it escape would leave the button stuck on
     // its submitting label with no way back.
     try {
-      close = await onSubmit(name.trim(), description.trim(), favorite, { modifier })
+      close = await onSubmit(name.trim(), description.trim(), favorite, how)
     } catch (error) {
       console.error(error)
     } finally {
@@ -204,7 +207,7 @@ export function CreateModal({
       initialFocus={() => nameRef.current ?? true}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-          handleSubmit(true)
+          handleSubmit({ modifier: true, alt: e.altKey })
         }
       }}
       onMouseDown={(e) => {
@@ -268,7 +271,7 @@ export function CreateModal({
             <Button
               variant="primary"
               size="sm"
-              onClick={() => handleSubmit(false)}
+              onClick={() => handleSubmit()}
               aria-disabled={!canSubmit}
               loading={submitting}
             >
@@ -312,7 +315,7 @@ export function CreateModal({
           ) : (
             <>
               {/* A textarea so a long name wraps and stays readable from its start, still one
-                  value: Enter submits rather than adding a line. */}
+                  value: Enter submits, or goes to `onNameEnter`, rather than adding a line. */}
               <textarea
                 ref={(element) => {
                   nameRef.current = element
@@ -336,7 +339,11 @@ export function CreateModal({
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.metaKey && !e.ctrlKey) {
                     e.preventDefault()
                     e.stopPropagation()
-                    handleSubmit(false)
+                    if (onNameEnter) {
+                      onNameEnter()
+                    } else {
+                      handleSubmit()
+                    }
                   }
                 }}
                 placeholder={namePlaceholder}
