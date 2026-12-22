@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/parallelworks/foundation/compare/i18n-v0.3.2...i18n-v0.3.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** ui works with Base UI 1.10, with Go and npm packages at their latest ([#1010](https://github.com/parallelworks/foundation/issues/1010)) ([d4ba13b](https://github.com/parallelworks/foundation/commit/d4ba13bee00e362bfb0140b79b18ef0eb6d7dde0))
+
 ## [0.3.2](https://github.com/parallelworks/foundation/compare/i18n-v0.3.1...i18n-v0.3.2) (2026-11-25)
 
 
