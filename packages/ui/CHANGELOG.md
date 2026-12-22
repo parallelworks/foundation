@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.173.2](https://github.com/parallelworks/foundation/compare/ui-v0.173.1...ui-v0.173.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** a create dialog's property pills scroll out of view when its description is long ([#1005](https://github.com/parallelworks/foundation/issues/1005)) ([d80580d](https://github.com/parallelworks/foundation/commit/d80580d0e027f81633164f5edcaccc34b6ddf878))
+* **ui:** canceling a change to who can see a resource still says it changed ([#1007](https://github.com/parallelworks/foundation/issues/1007)) ([035bb07](https://github.com/parallelworks/foundation/commit/035bb071cdeb967ab93647d9d6f4c376e3970b48))
+
 ## [0.173.1](https://github.com/parallelworks/foundation/compare/ui-v0.173.0...ui-v0.173.1) (2026-12-22)
 
 
