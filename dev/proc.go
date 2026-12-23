@@ -55,6 +55,15 @@ func startProc(args []string, dir string, env []string, out io.Writer) (*proc, e
 	return p, nil
 }
 
+func (p *proc) exited() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return false
+	}
+}
+
 // drain waits briefly for output still in flight after the command exited.
 // A process that left its group can hold the pipe open indefinitely.
 func (p *proc) drain() {

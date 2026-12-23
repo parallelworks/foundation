@@ -357,6 +357,134 @@ func TestUpRebuildsTheServerAndRunsProcesses(t *testing.T) {
 	}
 }
 
+func TestAServerKeepsRunningWhenItsProgramIsTheSame(t *testing.T) {
+	const left = "left it running"
+	for name, tc := range map[string]struct {
+		run        []string
+		extensions []string
+		change     string // the source file changed
+		to         string
+		restarts   bool
+	}{
+		"a change the program lacks": {run: []string{"bin/server"}, change: "server_test.go", to: "package a"},
+		"a change to the program":    {run: []string{"bin/server"}, change: "server.go", to: "echo started again; exec sleep 300", restarts: true},
+		"a script the build did not write": {
+			run: []string{"./start.sh"}, change: "server_test.go", to: "package a", restarts: true,
+		},
+		"a command from PATH": {run: []string{"sh", "bin/server"}, change: "server_test.go", to: "package a", restarts: true},
+		"sources that are not Go": {
+			run: []string{"bin/server"}, extensions: []string{".go", ".yaml"}, change: "config.yaml", to: "a: 1", restarts: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, filepath.Join(root, "src", "server.go"), "echo started; exec sleep 300")
+			write(t, filepath.Join(root, "start.sh"), "#!/bin/sh\nexec bin/server\n")
+			if err := os.Chmod(filepath.Join(root, "start.sh"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			// A stand-in for go build.
+			script := `mkdir -p bin && { echo '#!/bin/sh'; cat src/server.go; } > bin/new && chmod +x bin/new && mv bin/new bin/server`
+			cfg := Config{Root: root, Services: []Service{{
+				Name: "server", Build: []string{"sh", "-c", script}, Run: tc.run, Watch: []string{"src"}, Extensions: tc.extensions,
+			}}}
+
+			var out syncBuffer
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				_ = Up(ctx, cfg, slog.New(slog.NewTextHandler(&out, nil)), &out)
+				close(done)
+			}()
+			t.Cleanup(func() {
+				cancel()
+				<-done
+			})
+			starts := func() int { return strings.Count(out.String(), "│ started") }
+			eventually(t, "the server", func() bool { return starts() == 1 })
+
+			write(t, filepath.Join(root, "src", tc.change), tc.to)
+			if tc.restarts {
+				eventually(t, "a restart", func() bool { return starts() == 2 })
+				if strings.Contains(out.String(), left) {
+					t.Errorf("reported a server left running that restarted:\n%s", out.String())
+				}
+				return
+			}
+			eventually(t, "the build", func() bool { return strings.Contains(out.String(), left) })
+			if n := starts(); n != 1 {
+				t.Errorf("the server started %d times, want 1:\n%s", n, out.String())
+			}
+
+			// A real change after that still restarts it.
+			write(t, filepath.Join(root, "src", "server.go"), "echo started again; exec sleep 300")
+			eventually(t, "a restart", func() bool { return starts() == 2 })
+		})
+	}
+}
+
+// go build sets the time of a program that is already up to date, which is how
+// dev knows that the build wrote it.
+func TestAGoServerKeepsRunningWhenItsProgramIsTheSame(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "go.mod"), "module example.com/app\n\ngo 1.27\n")
+	write(t, filepath.Join(root, "main.go"), "package main\n\nimport (\n\t\"os\"\n\t\"time\"\n\n\t\"example.com/app/lib\"\n)\n\nfunc main() {\n\tos.Stdout.WriteString(lib.V)\n\ttime.Sleep(time.Hour)\n}\n")
+	write(t, filepath.Join(root, "lib", "lib.go"), "package lib\n\nconst V = \"serving one\\n\"\n")
+	write(t, filepath.Join(root, "unused", "unused.go"), "package unused\n")
+	cfg := Config{Root: root, Services: []Service{{
+		Name: "server", Build: []string{"go", "build", "-o", "tmp/main", "."}, Run: []string{"./tmp/main"}, Exclude: []string{"tmp"},
+	}}}
+
+	var out syncBuffer
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		_ = Up(ctx, cfg, slog.New(slog.NewTextHandler(&out, nil)), &out)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	eventually(t, "the server", func() bool { return strings.Contains(out.String(), "serving one") })
+
+	kept := func() int { return strings.Count(out.String(), "left it running") }
+	write(t, filepath.Join(root, "lib", "lib_test.go"), "package lib\n")
+	eventually(t, "the build after a change to a test", func() bool { return kept() == 1 })
+	write(t, filepath.Join(root, "unused", "unused.go"), "package unused\n\nconst X = 1\n")
+	eventually(t, "the build after a change to an unused package", func() bool { return kept() == 2 })
+	if n := strings.Count(out.String(), "serving"); n != 1 {
+		t.Errorf("the server started %d times, want 1:\n%s", n, out.String())
+	}
+
+	write(t, filepath.Join(root, "lib", "lib.go"), "package lib\n\nconst V = \"serving two\\n\"\n")
+	eventually(t, "a restart", func() bool { return strings.Contains(out.String(), "serving two") })
+}
+
+func TestAnExitedServerStartsAgainWithTheSameProgram(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "src", "server.go"), "echo started")
+	script := `mkdir -p bin && { echo '#!/bin/sh'; cat src/server.go; } > bin/new && chmod +x bin/new && mv bin/new bin/server`
+	cfg := Config{Root: root, Services: []Service{{
+		Name: "server", Build: []string{"sh", "-c", script}, Run: []string{"bin/server"}, Watch: []string{"src"},
+	}}}
+
+	var out syncBuffer
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		_ = Up(ctx, cfg, slog.New(slog.NewTextHandler(&out, nil)), &out)
+		close(done)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	eventually(t, "the server to exit", func() bool { return strings.Contains(out.String(), "waiting for a change") })
+	write(t, filepath.Join(root, "src", "server_test.go"), "package a")
+	eventually(t, "a second start", func() bool { return strings.Count(out.String(), "│ started") == 2 })
+}
+
 func TestUpRunsBeforeCommandsFirst(t *testing.T) {
 	root := t.TempDir()
 	cfg := Config{
