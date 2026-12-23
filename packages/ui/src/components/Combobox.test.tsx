@@ -613,6 +613,20 @@ describe('Combobox group headings', () => {
     expect(within(list).getAllByRole('option')).toHaveLength(2)
   })
 
+  it('puts the options under a heading in a group it names, for a screen reader to say', async () => {
+    render(<Picker />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Model' }))
+    const list = await screen.findByRole('listbox')
+    const names = (group: string) =>
+      within(within(list).getByRole('group', { name: group }))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    expect(names('Gateway')).toEqual(['Large'])
+    expect(names('Pool')).toEqual(['Small'])
+    // A heading that only reports a status has no options to group.
+    expect(within(list).getAllByRole('group')).toHaveLength(2)
+  })
+
   it('lists items between groups where they sit, without a heading', async () => {
     render(
       <Combobox
@@ -628,6 +642,7 @@ describe('Combobox group headings', () => {
     )
     const list = await open()
     expect(headings(list)).toEqual(['Americas'])
+    expect(within(list).getAllByRole('group')).toHaveLength(1)
     expect(
       within(list)
         .getAllByRole('option')
