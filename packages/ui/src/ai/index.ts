@@ -3,7 +3,7 @@ export {
   languageForPath,
   tokenizeDiffLines,
 } from './agent/diffHighlight'
-export { default as AllocationSelector } from './components/AllocationSelector'
+export { default as AllocationSelector, useChatAllocations } from './components/AllocationSelector'
 export {
   default as AttachmentImageViewer,
   type ViewableImage,
@@ -86,6 +86,7 @@ export {
   ShareButton,
 } from './components/ShareDialog'
 export {
+  type SlashArgumentCompletion,
   type SlashCommandOption,
   type SlashMenuConfig,
   slashMatches,
