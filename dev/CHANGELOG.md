@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.19.0](https://github.com/parallelworks/foundation/compare/dev/v0.18.7...dev/v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a Go server keeps running when a change leaves its program the same ([#1021](https://github.com/parallelworks/foundation/issues/1021)) ([5313cb9](https://github.com/parallelworks/foundation/commit/5313cb99a61e8c094f00c81e9ea7db132b98b1f8))
+* **dev:** dev clean trims other Go build caches too ([#1020](https://github.com/parallelworks/foundation/issues/1020)) ([511ca91](https://github.com/parallelworks/foundation/commit/511ca9132040e4c9d7dd66fde55c7bdd9716f500))
+
 ## [0.18.7](https://github.com/parallelworks/foundation/compare/dev/v0.18.6...dev/v0.18.7) (2026-12-22)
 
 
