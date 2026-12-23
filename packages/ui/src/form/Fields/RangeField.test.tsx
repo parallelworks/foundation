@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { renderInForm } from '../../test/form'
 import type { FieldComponentProps } from '../types/fieldComponentTypes'
 import type { IRangeField } from './RangeField'
@@ -41,5 +41,14 @@ describe('RangeField default seeding', () => {
   it('is unchanged for fields where default equals min (e.g. lustre)', () => {
     renderUnset(createProps({ default: 72, min: 72, max: 72 }))
     expect(screen.getByRole('textbox')).toHaveValue('72')
+  })
+  it('keeps its number when a comma cannot separate thousands, and shows it on blur', () => {
+    const { form } = renderUnset(createProps({ default: 300 }))
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: '12,5' } })
+    expect(form.getValues('flexStartWaitTime')).toBe(300)
+    fireEvent.blur(input)
+    expect(form.getValues('flexStartWaitTime')).toBe(300)
+    expect(input).toHaveValue('300')
   })
 })
