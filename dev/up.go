@@ -2,6 +2,8 @@ package dev
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -172,6 +174,7 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 	go w.run(ctx, changed)
 
 	var server *proc
+	var running string // the builtProgram of server
 	var retry backoff
 	var serverStarted time.Time
 	defer func() {
@@ -186,20 +189,29 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 		if ctx.Err() != nil {
 			return
 		}
-		if server != nil {
+		var program string
+		if built {
+			program = builtProgram(svc, start)
+		}
+		same := program != "" && program == running && server != nil && !server.exited()
+		if server != nil && !same {
 			server.stop()
 			server = nil
 		}
-		if built {
+		switch {
+		case same:
+			logger.InfoContext(ctx, "built the same program; left it running", "in", time.Since(start).Round(time.Millisecond))
+			set(stateRunning, "")
+		case built:
 			logger.InfoContext(ctx, "built", "in", time.Since(start).Round(time.Millisecond))
-			serverStarted = time.Now()
+			serverStarted, running = time.Now(), program
 			if server, err = startProc(svc.Run, svc.Dir, env, out); err != nil {
 				logger.ErrorContext(ctx, "start", "error", err)
 				set(stateExited, err.Error())
 			} else {
 				set(stateRunning, "")
 			}
-		} else {
+		default:
 			logger.ErrorContext(ctx, "build failed; waiting for a change")
 			set(stateFailed, "build failed")
 		}
@@ -237,6 +249,35 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 			}
 		}
 	}
+}
+
+// builtProgram identifies, by its contents, the program a build that began at
+// start wrote for svc to run. It is "" when a change could matter without
+// changing that program: when the build wrote no such file, as for a script
+// that starts the real server, or when sources other than Go files, which the
+// server may read as it runs, rebuild it too.
+func builtProgram(svc Service, start time.Time) string {
+	if !strings.Contains(svc.Run[0], "/") || slices.ContainsFunc(svc.Extensions, func(e string) bool { return e != ".go" }) {
+		return ""
+	}
+	name := svc.Run[0]
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(svc.Dir, name)
+	}
+	f, err := os.Open(name) //nolint:gosec // the developer's own program
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	// go build sets the time of a program that is already up to date too.
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(start) {
+		return ""
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func build(ctx context.Context, svc Service, env []string, builds chan struct{}, out io.Writer) bool {

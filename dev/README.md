@@ -186,7 +186,11 @@ A service with `build` is a server: built, run, and rebuilt and restarted when
 a file with one of its `extensions` (default `.go`) changes under its `watch`
 directories (default its `dir`). A build that fails stops it until the next
 change, so nothing runs stale code, and only one service builds at a time, so
-several servers do not exhaust a laptop's memory. A service without `build`
+several servers do not exhaust a laptop's memory. A Go server keeps running
+when a build writes the same program again, as after a change to a test or to
+a package it does not use; `dev restart` restarts it anyway. That needs `run`
+to start the file the build writes, and `extensions` to be only `.go`: any
+other server restarts after every build. A service without `build`
 runs once; if it exits, it is left stopped so its error is not buried under
 restarts.
 
