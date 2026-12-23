@@ -273,6 +273,10 @@ goes below `--go-cache`, oldest first, until the disk has that much free or
 the cache is empty, so a burst of builds between runs cannot fill the disk.
 `--min-free 0` sets no floor, and `--go-cache 0` leaves the cache alone.
 
+That is the cache `go env GOCACHE` names. Tools that build in a sandbox often
+keep one of their own, which grows the same way: `--go-cache-dir <directory>`
+trims it too, to `--go-cache` as well, and can be given more than once.
+
 Removing entries under a running build breaks it ("could not import ...: no
 such file or directory"), so while any `go build`, `test`, `vet`, `fix`,
 `run`, `install`, `list` or `generate`, a compiler or linker, or
@@ -290,12 +294,14 @@ finished worktree changes nothing, and one during builds leaves what they may
 be reading, so running often is cheap and keeps up with bursts of builds.
 Each install adds its repositories (default: the one here) to those already
 scheduled, and the flags it is given replace the schedule's, while the rest
-keep their scheduled values; `--replace` schedules only this call's
+keep their scheduled values (`--go-cache-dir ''` drops the extra caches);
+`--replace` schedules only this call's
 repositories and flags instead. Every change prints the whole schedule:
 
 ```sh
 dev clean --install ~/src/app ~/src/lib
 dev clean --install --go-cache 25GB   # in ~/src/app: lower one limit, keeping the rest
+dev clean --install --go-cache-dir ~/.cache/sandbox/go-build   # trim a second cache too
 dev clean --status                    # show the schedule, changing nothing
 dev clean --uninstall ~/src/lib       # stop cleaning one repository
 dev clean --uninstall                 # stop the schedule

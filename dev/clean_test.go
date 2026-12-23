@@ -168,7 +168,7 @@ func TestTrimGoCacheEvictsTheLeastRecentlyUsed(t *testing.T) {
 	newer := goCacheEntry(t, dir, "dd-newer", 3*time.Hour)
 
 	var out strings.Builder
-	if err := trimGoCache(dir, 250, 0, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 250, 0, time.Now(), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{oldest: false, older: false, newer: true, recent: true, filepath.Join(dir, "README"): true} {
@@ -178,7 +178,7 @@ func TestTrimGoCacheEvictsTheLeastRecentlyUsed(t *testing.T) {
 	}
 	// Go marks an entry used at most once an hour, so one marked 90 minutes
 	// ago may have been read a moment ago: it stays, over the limit if need be.
-	if err := trimGoCache(dir, 0, 0, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 0, 0, time.Now(), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(recent); err != nil {
@@ -216,7 +216,7 @@ func TestTrimGoCacheTrimsOnlyItsEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := trimGoCache(dir, 0, 0, time.Now(), false, io.Discard); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 0, 0, time.Now(), false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{corpus: true, filepath.Join(ran, "server"): true, idle: false} {
@@ -708,7 +708,7 @@ func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 	// before it started, but nothing older.
 	procs = []process{{pid: 42, ppid: 1, start: time.Now().Add(-4 * time.Hour), args: []string{"go", "test", "./..."}}}
 	var out strings.Builder
-	if err := cleanGoCache(t.Context(), 10, 0, false, &out); err != nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, &out); err != nil {
 		t.Fatal(err)
 	}
 	if exists(old) || !exists(read) {
@@ -719,7 +719,7 @@ func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 	}
 
 	procs = nil
-	if err := cleanGoCache(t.Context(), 10, 0, false, io.Discard); err != nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if exists(read) {
@@ -728,8 +728,114 @@ func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 
 	listProcesses = func(context.Context) ([]process, error) { return nil, errors.New("no ps") }
 	goCacheEntry(t, dir, "cc-old", 48*time.Hour)
-	if err := cleanGoCache(t.Context(), 10, 0, false, io.Discard); err == nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, io.Discard); err == nil {
 		t.Error("trimmed without knowing whether a build runs")
+	}
+}
+
+func goCacheIn(t *testing.T, dir string) goCache {
+	t.Helper()
+	c, err := readGoCache(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestCleanGoCachesTrimsTheOthersToo(t *testing.T) {
+	own, sandbox, missing := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "gone")
+	t.Setenv("GOCACHE", own)
+	list, disk := listProcesses, diskFree
+	listProcesses = func(context.Context) ([]process, error) { return nil, nil }
+	t.Cleanup(func() { listProcesses, diskFree = list, disk })
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+
+	ownOld := goCacheEntry(t, own, "aa-old", 72*time.Hour)
+	ownNew := goCacheEntry(t, own, "bb-new", 24*time.Hour)
+	var held []string
+	for i, name := range []string{"aa-1", "bb-2", "cc-3", "dd-4"} {
+		held = append(held, goCacheEntry(t, sandbox, name, time.Duration(96-i)*time.Hour))
+	}
+	// The disk is 150 bytes short of the floor, which bringing the sandbox's
+	// cache to its limit already meets, so Go's own keeps what it holds.
+	diskFree = func(string) (int64, error) {
+		free := int64(350)
+		for _, p := range held {
+			if !exists(p) {
+				free += 100
+			}
+		}
+		return free, nil
+	}
+
+	var out strings.Builder
+	if err := cleanGoCaches(t.Context(), []string{missing, sandbox, own}, 200, 500, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	for p, stays := range map[string]bool{ownOld: true, ownNew: true, held[0]: false, held[1]: false, held[2]: true, held[3]: true} {
+		if exists(p) != stays {
+			t.Errorf("%s exists = %v, want %v", p, !stays, stays)
+		}
+	}
+	for want, n := range map[string]int{
+		"Go build cache " + sandbox + ": freed 200B, 200B left": 1,
+		"Go build cache " + own + ": freed 0B, 200B left":       1,
+		"Go build cache " + missing + ": not found":             1,
+	} {
+		if strings.Count(out.String(), want) != n {
+			t.Errorf("want %q once in:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestCleanScheduleKeepsOtherCaches(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			stubScheduler(t)
+			repo, sandbox := t.TempDir(), filepath.Join(t.TempDir(), "go build")
+			install := func(dirs []string, names ...string) (string, *cleanSchedule) {
+				t.Helper()
+				flags := defaultSchedule()
+				flags.goCacheDirs = dirs
+				var out strings.Builder
+				if err := scheduleInstall(t.Context(), goos, scheduleChange{exe: "/bin/dev", add: []string{repo}, flags: flags, given: given(names...)}, &out); err != nil {
+					t.Fatal(err)
+				}
+				s, err := readSchedule(goos)
+				if err != nil || s == nil {
+					t.Fatalf("readSchedule: %v, %v", s, err)
+				}
+				return out.String(), s
+			}
+
+			out, s := install([]string{sandbox}, "go-cache-dir")
+			if !slices.Equal(s.goCacheDirs, []string{sandbox}) || !slices.Equal(s.repos, []string{repo}) {
+				t.Errorf("schedule read back as %+v", s)
+			}
+			if !strings.Contains(out, "besides Go's own:\n  "+sandbox+"  (added)  (not found)\n") {
+				t.Errorf("summary of adding a cache:\n%s", out)
+			}
+			if _, s := install(nil, "idle"); !slices.Equal(s.goCacheDirs, []string{sandbox}) {
+				t.Errorf("an install without the flag left %v", s.goCacheDirs)
+			}
+			out, s = install(nil, "go-cache-dir")
+			if len(s.goCacheDirs) != 0 || !strings.Contains(out, sandbox+"  (removed)") {
+				t.Errorf("after dropping the cache: %v\n%s", s.goCacheDirs, out)
+			}
+		})
+	}
+}
+
+func TestAbsolute(t *testing.T) {
+	wd := t.TempDir()
+	t.Chdir(wd)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := absolute([]string{"", "cache", "/other", filepath.Join(wd, "cache")})
+	if err != nil || !slices.Equal(got, []string{filepath.Join(wd, "cache"), "/other"}) {
+		t.Errorf("absolute = %v, %v", got, err)
 	}
 }
 
@@ -748,7 +854,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 	// Under its limit, with the disk above the floor, nothing goes.
 	free = 1000
 	var out strings.Builder
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now(), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(oldest) || strings.Contains(out.String(), "min-free") {
@@ -758,7 +864,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 	// 150 bytes short of the floor: the two oldest go, though under the limit.
 	free = 350
 	out.Reset()
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now(), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{oldest: false, older: false, newer: true, recent: true} {
@@ -772,7 +878,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 
 	// Far short, it empties the cache but for what a build may be reading.
 	free = 0
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, io.Discard); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now(), false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if exists(newer) || !exists(recent) {
