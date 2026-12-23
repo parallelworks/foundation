@@ -1,6 +1,7 @@
 package dev
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -301,26 +302,18 @@ func writable(dir string) {
 // looks up what its tools read before it starts them.
 const cacheGrace = 2 * time.Hour
 
-// trimGoCache removes the least recently used entries of Go's build cache in
-// dir until it holds at most limit bytes, and further while the disk holding
+// trimGoCache removes the least recently used entries of c, a Go build cache,
+// until it holds at most limit bytes, and further while the disk holding
 // it has less than minFree bytes free (0: no floor). It keeps every entry used
 // within cacheGrace before since: now, or when the oldest build running
 // started. Go trims only entries unused for five days, which never bounds the
 // cache of a machine building every day. Entries are content-addressed and
 // written by rename, so a removed one is rebuilt, never corrupt.
-func trimGoCache(dir string, limit, minFree int64, since time.Time, dryRun bool, out io.Writer) error {
-	entries, err := goCacheEntries(dir)
-	if err != nil {
-		return err
-	}
-	var total int64
-	for _, e := range entries {
-		total += e.size
-	}
-	before := total
+func trimGoCache(c goCache, limit, minFree int64, since time.Time, dryRun bool, out io.Writer) error {
+	total := c.size
 	target, floor := limit, ""
 	if minFree > 0 {
-		free, err := diskFree(dir)
+		free, err := diskFree(c.dir)
 		if err != nil {
 			return err
 		}
@@ -330,8 +323,8 @@ func trimGoCache(dir string, limit, minFree int64, since time.Time, dryRun bool,
 		}
 	}
 	cutoff := since.Add(-cacheGrace)
-	slices.SortFunc(entries, func(a, b cacheEntry) int { return a.used.Compare(b.used) })
-	for _, e := range entries {
+	slices.SortFunc(c.entries, func(a, b cacheEntry) int { return a.used.Compare(b.used) })
+	for _, e := range c.entries {
 		if total <= target || !e.used.Before(cutoff) {
 			break
 		}
@@ -350,8 +343,24 @@ func trimGoCache(dir string, limit, minFree int64, since time.Time, dryRun bool,
 	if dryRun {
 		verb = "would free"
 	}
-	fmt.Fprintf(out, "Go build cache: %s %s, %s left (limit %s%s)\n", verb, formatSize(before-total), formatSize(total), formatSize(limit), floor)
+	fmt.Fprintf(out, "Go build cache %s: %s %s, %s left (limit %s%s)\n", c.dir, verb, formatSize(c.size-total), formatSize(total), formatSize(limit), floor)
 	return nil
+}
+
+// goCache is a Go build cache: its directory, and what it holds.
+type goCache struct {
+	dir     string
+	entries []cacheEntry
+	size    int64
+}
+
+func readGoCache(dir string) (goCache, error) {
+	entries, err := goCacheEntries(dir)
+	c := goCache{dir: dir, entries: entries}
+	for _, e := range entries {
+		c.size += e.size
+	}
+	return c, err
 }
 
 // cacheEntry is one entry of Go's build cache.
@@ -368,9 +377,6 @@ type cacheEntry struct {
 // rebuilt, and Go never trims it.
 func goCacheEntries(dir string) ([]cacheEntry, error) {
 	subdirs, err := os.ReadDir(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -556,17 +562,36 @@ func goRunProgram(exe string) bool {
 	return len(entry) > 4 && strings.HasSuffix(entry, "-d") && filepath.Base(filepath.Dir(dir)) == entry[:2]
 }
 
-// cleanGoCache trims Go's build cache, keeping what the builds running may
-// read: everything used since an hour before the oldest of them started.
-func cleanGoCache(ctx context.Context, limit, minFree int64, dryRun bool, out io.Writer) error {
-	dir, err := goCacheDir(ctx)
-	if err != nil {
-		return err
-	}
+// cleanGoCaches trims Go's build cache and the ones in also, each to limit,
+// keeping what the builds running may read: everything used since an hour
+// before the oldest of them started.
+func cleanGoCaches(ctx context.Context, also []string, limit, minFree int64, dryRun bool, out io.Writer) error {
 	procs, err := listProcesses(ctx)
 	if err != nil {
 		return fmt.Errorf("left Go's build cache untrimmed, as dev cannot tell whether a build is using it: %w", err)
 	}
+	var errs []error
+	dirs := slices.Clone(also)
+	if dir, err := goCacheDir(ctx); err != nil {
+		errs = append(errs, err)
+	} else if !slices.Contains(dirs, dir) {
+		dirs = append(dirs, dir)
+	}
+	var caches []goCache
+	for _, dir := range dirs {
+		c, err := readGoCache(dir)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			fmt.Fprintf(out, "Go build cache %s: not found\n", dir)
+		case err != nil:
+			errs = append(errs, err)
+		default:
+			caches = append(caches, c)
+		}
+	}
+	// The largest first: the space it frees may already meet --min-free,
+	// which would otherwise take the others below the limit.
+	slices.SortStableFunc(caches, func(a, b goCache) int { return cmp.Compare(b.size, a.size) })
 	since := time.Now()
 	if p := oldestBuild(procs); p != nil {
 		since = p.start
@@ -576,7 +601,10 @@ func cleanGoCache(ctx context.Context, limit, minFree int64, dryRun bool, out io
 		}
 		fmt.Fprintf(out, "Go build cache: keeping what a build running %s may read (%d %s)\n", when, p.pid, strings.Join(p.args, " "))
 	}
-	return trimGoCache(dir, limit, minFree, since, dryRun, out)
+	for _, c := range caches {
+		errs = append(errs, trimGoCache(c, limit, minFree, since, dryRun, out))
+	}
+	return errors.Join(errs...)
 }
 
 // goCacheDir is Go's build cache, as the go command finds it.
@@ -590,6 +618,25 @@ func goCacheDir(ctx context.Context) (string, error) {
 		return "", errors.New("the Go build cache is off")
 	}
 	return dir, nil
+}
+
+// absolute makes each directory absolute, as a schedule runs from elsewhere,
+// and drops the empty and repeated ones.
+func absolute(dirs []string) ([]string, error) {
+	var out []string
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, abs) {
+			out = append(out, abs)
+		}
+	}
+	return out, nil
 }
 
 var sizeUnits = []struct {
@@ -641,6 +688,7 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 			"Ignored files in a removed worktree, such as build output and .devstack, go with it.\n\n" +
 			"Then trim Go's build cache to --go-cache, least recently used first: Go itself only drops what has been " +
 			"unused for five days, which never bounds the cache of a machine that builds every day. " +
+			"--go-cache-dir trims another cache as well, to the same size, such as the one a sandbox builds with. " +
 			"While the disk holding the cache has less than --min-free free, trim further, until it has or the cache is empty. " +
 			"While a go build, test, vet or similar, or golangci-lint, is running, the trim keeps everything used since " +
 			"an hour before it started: removing entries under a build breaks it.\n\n" +
@@ -653,6 +701,7 @@ func newCleanCmd(verbose *bool) *cobra.Command {
   dev clean ~/src/app ~/src/lib
   dev clean --install ~/src/app          # every 15m from now on, with any already scheduled
   dev clean --install --go-cache 25GB    # add the repository here, lowering one limit
+  dev clean --install --go-cache-dir ~/.cache/sandbox/go-build
   dev clean --status
   dev clean --uninstall ~/src/lib        # stop cleaning one repository
   dev clean --uninstall                  # stop the schedule`,
@@ -689,6 +738,9 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if sched.goCacheDirs, err = absolute(sched.goCacheDirs); err != nil {
+				return err
+			}
 			if len(repos) == 0 {
 				repos = []string{"."}
 			}
@@ -723,7 +775,7 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 				errs = append(errs, cleanWorktrees(ctx, r, opts, roots, out))
 			}
 			if limit > 0 {
-				errs = append(errs, cleanGoCache(ctx, limit, minFree, opts.dryRun, out))
+				errs = append(errs, cleanGoCaches(ctx, sched.goCacheDirs, limit, minFree, opts.dryRun, out))
 			}
 			return errors.Join(errs...)
 		},
