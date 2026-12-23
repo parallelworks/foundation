@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.176.0](https://github.com/parallelworks/foundation/compare/ui-v0.175.0...ui-v0.176.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** suggest slash command arguments in the chat composer ([#1025](https://github.com/parallelworks/foundation/issues/1025)) ([80d5996](https://github.com/parallelworks/foundation/commit/80d59963d2509bf1cc6de32422bca947ac023f58))
+
 ## [0.175.0](https://github.com/parallelworks/foundation/compare/ui-v0.174.1...ui-v0.175.0) (2026-12-23)
 
 
