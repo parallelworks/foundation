@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePersistedState } from '../components/Provider'
 import {
   type ActiveFilter,
@@ -158,6 +158,9 @@ export interface ListFilters {
   /** Whether a chip row is mounted. */
   barMounted: boolean
   registerBar: () => () => void
+  /** The Filter button outside the chip row, where focus goes once the row has nothing left to
+   *  hold it. `AddFilterMenu` sets it; a host that builds its own filters may leave it out. */
+  menuTrigger?: RefObject<HTMLButtonElement | null> | undefined
 }
 
 const NO_QUICK: readonly QuickFilter[] = []
@@ -415,6 +418,7 @@ export function useListFilters<T>({
   }, [defaultFilters, write, setDraft])
 
   const [optionLabels] = useState(() => new Map<string, Map<string, FilterOption>>())
+  const menuTrigger = useRef<HTMLButtonElement>(null)
   const [bars, setBars] = useState(0)
   const registerBar = useCallback(() => {
     setBars((n) => n + 1)
@@ -459,5 +463,6 @@ export function useListFilters<T>({
     clearEditRequest,
     barMounted: bars > 0,
     registerBar,
+    menuTrigger,
   }
 }

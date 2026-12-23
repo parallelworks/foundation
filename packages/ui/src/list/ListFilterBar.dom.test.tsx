@@ -212,6 +212,75 @@ describe('the filter row', () => {
     expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument()
   })
 
+  it('moves focus to the next chip, then the Filter button, as each remove button goes', async () => {
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'], owner: ['alice'] }))
+    render(<Harness />)
+    const removeStatus = screen.getByRole('button', { name: 'Remove Status filter' })
+    removeStatus.focus()
+    fireEvent.click(removeStatus)
+    const next = screen.getByRole('group', { name: 'Owner is alice' })
+    await waitFor(() => expect(next).toContainElement(document.activeElement as HTMLElement))
+
+    const removeOwner = screen.getByRole('button', { name: 'Remove Owner filter' })
+    removeOwner.focus()
+    fireEvent.click(removeOwner)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+  })
+
+  it('moves focus to the Filter button from Clear, and from the last chip Backspace removes', async () => {
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'], owner: ['alice'] }))
+    const { unmount } = render(<Harness />)
+    const clear = screen.getByRole('button', { name: 'Clear' })
+    clear.focus()
+    fireEvent.click(clear)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+    unmount()
+
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'] }))
+    render(<Harness />)
+    const value = screen.getByRole('button', { name: 'Value: Running' })
+    value.focus()
+    fireEvent.keyDown(value, { key: 'Backspace' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+  })
+
+  it('moves focus once a store that applies changes later drops the chip', async () => {
+    const field = {
+      kind: 'enum' as const,
+      options: [{ value: 'a', label: 'A' }],
+    }
+    let applyLater = () => {}
+    function Later() {
+      const [active, setActive] = useState<readonly ActiveFilter[]>([
+        { field: 'queue', op: 'is', values: ['a'] },
+        { field: 'zone', op: 'is', values: ['a'] },
+      ])
+      const filters = useListFilters({
+        storageKey: 'later',
+        fields: [
+          { key: 'queue', label: 'Queue', ...field },
+          { key: 'zone', label: 'Zone', ...field },
+        ],
+        remember: false,
+        store: {
+          value: active,
+          onChange: (next) => {
+            applyLater = () => setActive(next)
+          },
+        },
+      })
+      return <ListFilterBar filters={filters} />
+    }
+    render(<Later />)
+    const remove = screen.getByRole('button', { name: 'Remove Queue filter' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(remove).toHaveFocus()
+    act(() => applyLater())
+    const next = screen.getByRole('group', { name: 'Zone is A' })
+    await waitFor(() => expect(next).toContainElement(document.activeElement as HTMLElement))
+  })
+
   it('offers Reset to the page defaults only once they have changed', () => {
     render(<Harness defaultFilters={[{ field: 'status', op: 'is', values: ['running'] }]} />)
     expect(rows()).toBe('alice,carol')
@@ -663,6 +732,44 @@ describe('a narrow row', () => {
     )
     expect(document.querySelector('[data-filter-chip]')).toBeNull()
     expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  it('moves focus on again when the chip that took it goes into the sheet', async () => {
+    const field = { kind: 'enum' as const, options: [{ value: 'a', label: 'A' }] }
+    function Two() {
+      const [active, setActive] = useState<readonly ActiveFilter[]>([
+        { field: 'queue', op: 'is', values: ['a'] },
+        { field: 'zone', op: 'is', values: ['a'] },
+      ])
+      const filters = useListFilters({
+        storageKey: 'narrow-focus',
+        fields: [
+          { key: 'queue', label: 'Queue', ...field },
+          { key: 'zone', label: 'Zone', ...field },
+        ],
+        remember: false,
+        store: { value: active, onChange: setActive },
+      })
+      return <ListFilterBar filters={filters} />
+    }
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 300,
+    } as DOMRect)
+    // "+" wraps under the chip left alone, which then gives way to the sheet.
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const add =
+        this.hasAttribute('data-filter-add') || this.querySelector('[data-filter-add]') !== null
+      return add && document.querySelectorAll('[data-filter-chip]').length === 1 ? 40 : 0
+    })
+    render(<Two />)
+    const remove = screen.getByRole('button', { name: 'Remove Queue filter' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(await screen.findByRole('button', { name: '+1 filter' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
     vi.restoreAllMocks()
   })
 
