@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -59,7 +60,9 @@ type supervisor struct {
 	started  time.Time
 	stack    string // what the stack is doing, for the TUI's header
 	since    time.Time
-	changed  chan struct{}
+	// lastClient is when a client last reached dev, for --idle.
+	lastClient atomic.Int64
+	changed    chan struct{}
 }
 
 type runner struct {
@@ -132,6 +135,9 @@ func (s *supervisor) run(ctx context.Context, names ...string) error {
 	s.mu.Unlock()
 	every := checkoutCheck
 	watch.Go(func() { s.watchCheckout(ctx, stop, every) })
+	if s.cfg.Idle > 0 {
+		watch.Go(func() { s.watchIdle(ctx, stop, s.cfg.Idle, idleCheck) })
+	}
 	selected, err := s.cfg.selectServices(names)
 	if err != nil {
 		return err

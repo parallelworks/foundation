@@ -20,6 +20,10 @@ type controlRequest struct {
 	Command  string   `json:"command"` // status, start, stop, restart, info, env, shutdown or use
 	Service  string   `json:"service,omitempty"`
 	Profiles []string `json:"profiles,omitempty"`
+	// Probe is set by a command that lists every running dev, such as
+	// `dev ps`: it reaches this dev without knowing it is there, so it is
+	// not a client for --idle.
+	Probe bool `json:"probe,omitempty"`
 }
 
 type controlResponse struct {
@@ -135,6 +139,9 @@ func (s *supervisor) answer(ctx context.Context, conn net.Conn) {
 		err = s.restart(ctx, req.Service)
 	default:
 		err = fmt.Errorf("unknown command %q", req.Command)
+	}
+	if !req.Probe {
+		s.reached()
 	}
 	resp.Services, resp.Starting = s.statuses(), s.starting()
 	if err != nil {
