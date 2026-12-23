@@ -74,20 +74,22 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** Marks the text in an overflowOnly anchor that may be cut off, where that isn't the anchor
+ *  itself: a link around an icon and a name, whose focus opens the tooltip. */
+export const CLIPPED_TEXT = { 'data-clipped-text': '' } as const
+
 /** An overflowOnly anchor opens only while its text is cut off, at its end or, clamped to a few
  *  lines, below them. */
 function skipUnclipped(open: boolean, details: BaseTooltip.Root.ChangeEventDetails) {
   const anchor = details.trigger
+  if (!open || !(anchor instanceof HTMLElement) || !anchor.hasAttribute('data-overflow-only')) {
+    return
+  }
+  const text = anchor.querySelector('[data-clipped-text]') ?? anchor
   if (
-    open &&
-    anchor instanceof HTMLElement &&
-    anchor.hasAttribute('data-overflow-only') &&
-    anchor.scrollWidth <= anchor.clientWidth &&
+    text.scrollWidth <= text.clientWidth &&
     // Text clamped to a few lines is cut off below them.
-    !(
-      getComputedStyle(anchor).webkitLineClamp !== 'none' &&
-      anchor.scrollHeight > anchor.clientHeight
-    )
+    !(getComputedStyle(text).webkitLineClamp !== 'none' && text.scrollHeight > text.clientHeight)
   ) {
     details.cancel()
   }

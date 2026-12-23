@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UIProvider } from '../components/Provider'
 import { Table } from '../components/Table'
 import { memoryStorage } from '../test/storage'
+import { hoverTooltip, openTooltip } from '../test/tooltip'
 import { ListFilterBar } from './ListFilterBar'
 import { GroupRow, ListColumns, ListPage, ListRow, ListRowActionsProvider } from './ListPage'
 import {
@@ -491,6 +492,65 @@ describe('list columns and cells', () => {
     const slot = screen.getByTestId('icon').parentElement
     expect(slot).toHaveClass('w-7')
     expect(slot).not.toHaveClass('size-7', 'border')
+  })
+})
+
+describe('a long name', () => {
+  const LONG = 'quarterly-capacity-planning-and-forecasting-northeast-region-archive-tier'
+
+  function renderName(props: Partial<Parameters<typeof NameCell>[0]> = {}) {
+    render(
+      <UIProvider>
+        <table>
+          <tbody>
+            <tr>
+              <NameCell icon={null} name={LONG} subtitle="12 GB" href="/buckets/a" {...props} />
+            </tr>
+          </tbody>
+        </table>
+      </UIProvider>,
+    )
+    return screen.getByText(LONG)
+  }
+
+  const clip = (text: HTMLElement) => {
+    Object.defineProperty(text, 'scrollWidth', { configurable: true, value: 200 })
+    Object.defineProperty(text, 'clientWidth', { configurable: true, value: 100 })
+  }
+
+  it('wraps on a narrow or touch screen, and keeps to one line elsewhere', () => {
+    expect(renderName()).toHaveClass(
+      'truncate',
+      'max-sm:whitespace-normal',
+      'pointer-coarse:whitespace-normal',
+    )
+  })
+
+  it('shows whole when its link takes keyboard focus, only while it is cut off', async () => {
+    const text = renderName()
+    const link = screen.getByRole('link')
+    act(() => link.focus())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(openTooltip()).toBeNull()
+    act(() => link.blur())
+    clip(text)
+    act(() => link.focus())
+    await waitFor(() => expect(openTooltip()).toHaveTextContent(LONG))
+    expect(link).toHaveAccessibleName(`${LONG} 12 GB`)
+  })
+
+  it('shows whole under the pointer without a link, and once', async () => {
+    const text = renderName({ href: null, title: LONG })
+    clip(text)
+    expect(text).not.toHaveAttribute('title')
+    const anchor = text.closest<HTMLElement>('[data-overflow-only]')
+    expect(await hoverTooltip(anchor)).toHaveTextContent(LONG)
+  })
+
+  it('leaves an element given as the name, and its title, to the host', () => {
+    const text = renderName({ name: <b>{LONG}</b>, title: 'More about it' })
+    expect(text.parentElement).toHaveAttribute('title', 'More about it')
+    expect(text.closest('[data-overflow-only]')).toBeNull()
   })
 })
 
