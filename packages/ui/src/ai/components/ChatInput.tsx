@@ -623,7 +623,7 @@ export default function ChatInput({
     pendingCount: pendingCount + (pastesBlocking ? 1 : 0),
   })
 
-  const handleSubmit = () => {
+  const handleSubmit = (message = input) => {
     if (!canSend) {
       return
     }
@@ -644,12 +644,12 @@ export default function ChatInput({
         size: a.size,
       }
     }
-    const sent: SentInput = { conversationId, input, cards, attachments }
+    const sent: SentInput = { conversationId, input: message, cards, attachments }
     const sentPastes = takeCards()
-    const content = joinPastes(input, sentPastes)
+    const content = joinPastes(message, sentPastes)
     const ids = attachmentIds.length > 0 ? attachmentIds : undefined
     const attachmentMeta = attachmentIds.length > 0 ? meta : undefined
-    composerHistory.record(input.trim())
+    composerHistory.record(message.trim())
     const answer =
       sentPastes.length > 0
         ? onSend(content, ids, attachmentMeta, sentPastes)
@@ -688,8 +688,9 @@ export default function ChatInput({
   const slashMenu = useSlashMenu(
     input,
     caret,
-    composerHistory.recalled || shellMode ? undefined : slash,
+    composerHistory.recalled || shellMode || disabled ? undefined : slash,
     putChoice,
+    handleSubmit,
   )
   const emojiMenu = useEmojiMenu(
     input,
@@ -699,6 +700,9 @@ export default function ChatInput({
   )
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) {
+      return
+    }
     if (shellMode && leavesShell(e, boxText)) {
       e.preventDefault()
       setInputAndPersist(boxText)
@@ -759,7 +763,7 @@ export default function ChatInput({
       </button>
     ) : (
       <SendButton
-        onClick={handleSubmit}
+        onClick={() => handleSubmit()}
         enabled={canSend}
         emphasized={emphasized}
         label={sendLabel ?? t.sendMessage}

@@ -2,15 +2,30 @@ import { useEffect } from 'react'
 import useSWR from 'swr'
 import { LazyCombobox } from '../../components/LazyCombobox'
 import { ChevronDownIcon } from '../../icons'
+import type { AllocationsAdapter } from '../adapter/types'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
 import { defaultAllocation, isOrgModel } from '../core/models'
-import type { BoundSetting } from '../types'
+import type { Allocation, BoundSetting } from '../types'
 import { chipClassName } from '../ui/chip'
 
 // Allocations are billed in US dollars; the amount reads in the reader's locale.
 const dollars = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
 const money = (amount: number) => dollars.format(amount)
+
+export function useChatAllocations(
+  model: string | null | undefined,
+  adapter: AllocationsAdapter | undefined,
+): Allocation[] | undefined {
+  const enabled = isOrgModel(model) && !!adapter
+  const { data, isLoading } = useSWR(enabled ? ['ai-chat-allocations'] : null, () =>
+    adapter?.list(),
+  )
+  if (!enabled) {
+    return []
+  }
+  return data ?? (isLoading ? undefined : [])
+}
 
 /** Which allocation an organization model bills, with its spend so far. Shows
  *  only for an organization model, and picks the first allocation it can charge. */
@@ -30,14 +45,7 @@ export default function AllocationSelector({
   const selectedProvider = bound ? (model ?? null) : chat.selectedProvider
   const selectedAllocation = bound ? (allocation.value ?? null) : chat.selectedAllocation
 
-  const isOrgProvider = isOrgModel(selectedProvider)
-  const allocationsAdapter = adapter.allocations
-
-  const { data: allocations } = useSWR(
-    isOrgProvider && allocationsAdapter ? ['ai-chat-allocations'] : null,
-    // The key is null without an adapter, so the fetcher only runs with one.
-    () => allocationsAdapter?.list(),
-  )
+  const allocations = useChatAllocations(selectedProvider, adapter.allocations)
 
   const resolved = defaultAllocation({
     model: selectedProvider,
@@ -51,7 +59,7 @@ export default function AllocationSelector({
     }
   }, [bound, resolved, selectedAllocation, chat.setSelectedAllocation])
 
-  if (!isOrgProvider || !allocations?.length) {
+  if (!allocations?.length) {
     return null
   }
 
