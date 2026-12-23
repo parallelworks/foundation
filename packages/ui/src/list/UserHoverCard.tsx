@@ -42,8 +42,8 @@ export function UserHoverCard({
   const header = (
     <>
       <Avatar src={avatarSrc} name={displayName} size="lg" className="shrink-0" />
-      {/* The card is narrow, so the name wraps (even mid-word) rather than truncating:
-          a person's name stays readable in their own card. The badge sits beside the
+      {/* The card is narrow, so the name and username wrap (even mid-word) rather than
+          truncating: both stay readable in the person's own card. The badge sits beside the
           name when it fits and wraps below it when it doesn't. */}
       {/* The username sits at the bottom of a column at least as tall as the avatar, so
           the copy button beside the header lines up with it. */}
@@ -58,7 +58,7 @@ export function UserHoverCard({
             </span>
           )}
         </div>
-        <div data-copy-value className="truncate text-xs text-(--theme-muted-text-color)">
+        <div data-copy-value className="wrap-anywhere text-xs text-(--theme-muted-text-color)">
           {username}
         </div>
       </div>

@@ -140,10 +140,10 @@ export const OnHover: StoryObj = {
 }
 
 const UNBROKEN_NAME = 'Bartholomewaloysiuswetheringtonfairweather'
+const LONG_EMAIL = 'bartholomew.wetherington@research.example.com'
 
 /** Names wrap instead of truncating: the badge drops below a name it no longer
- * fits beside, and an unbroken name breaks mid-word. The username stays one
- * truncated line. */
+ * fits beside, and an unbroken name or a long email address breaks mid-word. */
 export const LongNames: StoryObj = {
   render: () => (
     <div className="flex" style={{ gap: 288 }}>
@@ -164,7 +164,7 @@ export const LongNames: StoryObj = {
         anchor="bwetherington"
         card={
           <UserHoverCard
-            username="bartholomew.aloysius.wetherington.fairweather"
+            username={LONG_EMAIL}
             name={UNBROKEN_NAME}
             avatarSrc={PHOTO}
             badge="Admin"
@@ -177,7 +177,7 @@ export const LongNames: StoryObj = {
     </div>
   ),
   play: async () => {
-    for (const name of ['Katherine Johnson', UNBROKEN_NAME]) {
+    for (const name of ['Katherine Johnson', UNBROKEN_NAME, LONG_EMAIL]) {
       const el = await screen.findByText(name)
       await waitFor(() => expect(el).toBeVisible())
       await expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth)
