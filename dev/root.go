@@ -36,6 +36,7 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 	var verbose, plain bool
 	var profiles []string
 	var lifetime time.Duration
+	var idle time.Duration
 	logger := func() *slog.Logger {
 		level := slog.LevelInfo
 		if verbose {
@@ -77,10 +78,12 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 			if !plain && interactive() {
 				return runTUI(ctx, cfg, names, ext)
 			}
+			cfg.Idle = idle
 			return Up(ctx, cfg, logger(), os.Stdout, names...)
 		},
 	}
 	root.Flags().DurationVar(&lifetime, "for", 0, "stop after this long, such as 2h (default: until interrupted)")
+	root.Flags().DurationVar(&idle, "idle", defaultIdle, "stop after this long with no client reaching dev, such as 6h (0 never)")
 	root.Flags().BoolVar(&plain, "plain", false, "print prefixed output instead of the interactive view")
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "log debug output")
 	var dir string
@@ -179,14 +182,17 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 		Short: "Start dev in the background, and return once its services are up",
 		Long: "Start dev in the background, in its own session so that closing the terminal does not stop it, " +
 			"and return once the services named (or every one not marked manual) are up, or with why they are not. " +
-			"`dev down` stops it; it also stops itself if the checkout is deleted, or after --for.",
+			"`dev down` stops it; it also stops itself if the checkout is deleted, after --for, " +
+			"and once no client has reached it for --idle (12h by default).",
 		Example: `  dev up                  # every service not marked manual
-  dev up --for 2h api     # api and what it depends on, stopping after two hours`,
+  dev up --for 2h api     # api and what it depends on, stopping after two hours
+  dev up --idle 0         # until dev down, however long no client reaches it`,
 		RunE: func(cmd *cobra.Command, names []string) error {
 			args := slices.Clone(names)
 			if lifetime > 0 {
 				args = append(args, "--for", lifetime.String())
 			}
+			args = append(args, "--idle", idle.String())
 			if dir != "" {
 				args = append(args, "--dir", cfg.Dir)
 			}
@@ -197,6 +203,7 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 		},
 	}
 	upCmd.Flags().DurationVar(&lifetime, "for", 0, "stop after this long, such as 2h")
+	upCmd.Flags().DurationVar(&idle, "idle", defaultIdle, "stop once no client has reached dev for this long (0 never)")
 	upCmd.Flags().DurationVar(&upTimeout, "timeout", 5*time.Minute, "how long to wait for the services")
 	root.AddCommand(upCmd)
 

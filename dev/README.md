@@ -98,7 +98,7 @@ Describe the app in `dev.json` at the repository root:
 | `dev status [--json]` | Show the running dev's services, their states and URLs; `--json` adds its ports, pid and version |
 | `dev start`, `stop`, `restart` *service* | Drive one service of the running dev; `restart` rebuilds a server |
 | `dev logs [service...] [-f]` | Print services' output from the latest run (all of them when none is named), and with `-f` keep following it |
-| `dev up [service...]` | Start dev in the background, and return once its services are up (or with why not); `--for 2h` stops it later |
+| `dev up [service...]` | Start dev in the background, and return once its services are up (or with why not); `--for 2h` stops it later, and it stops itself once no client has reached it for `--idle` (12h; `--idle 0` never) |
 | `dev down [checkout]` | Stop the dev running here, or the one running in a checkout `dev ps` lists, from anywhere; `kill <pid>` does the same |
 | `dev use profile[,profile]` | Switch this checkout's profiles, restarting the dev running here |
 | `dev profiles` | List the profiles `dev.json` defines, marking those in use |
@@ -234,7 +234,13 @@ terminal: `dev up` starts it in the background and returns once it is up (or
 with the services' errors), `dev status --json` gives its URLs and ports,
 `dev exec -- make test` runs tests against that checkout's stack, `dev logs`
 reads output, and `dev down` stops it. A detached dev also stops itself when
-its checkout is deleted, as a finished worktree is, and after `--for`.
+its checkout is deleted, as a finished worktree is, after `--for`, and once no
+client has reached it for `--idle` (12 hours by default; `--idle 0` never): a
+client is any `dev` command for it, such as `status`, `logs`, `exec` or
+`restart`, or a view attached to it; `dev ps`, which reaches every dev, does not
+count. One a tool starts and never stops would otherwise run until the machine
+does, and a worktree's dev holds its memory and its file watchers the whole
+time.
 
 `dev mcp` offers the same as tools over the Model Context Protocol: `up`,
 `status`, `logs` (with `match` to filter), `start`, `stop`, `restart`, `wait`
