@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.175.0](https://github.com/parallelworks/foundation/compare/ui-v0.174.1...ui-v0.175.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** Combobox options can be found by keywords their row doesn't show ([#1018](https://github.com/parallelworks/foundation/issues/1018)) ([7dcb07d](https://github.com/parallelworks/foundation/commit/7dcb07d09c266e07a41b8ee44f4c10f79551cf3c))
+* **ui:** the file preview draws .xlsx workbooks ([#1016](https://github.com/parallelworks/foundation/issues/1016)) ([f1153d0](https://github.com/parallelworks/foundation/commit/f1153d0290101f9738cc5e78eaad5536a0360a5c))
+
+
+### Bug Fixes
+
+* **ui:** the code editor's right-click menu has no background ([#1017](https://github.com/parallelworks/foundation/issues/1017)) ([c837ae5](https://github.com/parallelworks/foundation/commit/c837ae5207ec5ebbbf034e5bc1d92e1012390f29))
+
 ## [0.174.1](https://github.com/parallelworks/foundation/compare/ui-v0.174.0...ui-v0.174.1) (2026-12-22)
 
 
