@@ -29,7 +29,7 @@ type PreviewStyle = 'compact' | 'overlay'
 /** Document views run their own chrome and text to the edge of the stage, which
  * full-window bars would float on top of; they get the bars in flow instead. */
 function isDocumentView(kind: PreviewKind): boolean {
-  return kind === 'code' || kind === 'csv' || kind === 'notebook'
+  return kind === 'code' || kind === 'csv' || kind === 'workbook' || kind === 'notebook'
 }
 
 interface FilePreviewProps extends PreviewTarget {

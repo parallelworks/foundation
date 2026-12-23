@@ -39,11 +39,17 @@ export interface FileExplorerText {
     unsupportedTitle: string
     unsupportedMessage: string
     notebookParseError: string
+    workbookParseError: string
     copyUri: string
     previousFile: string
     nextFile: string
     csvRows: (count: number, columns: number) => string
     csvFirstRows: (count: number, columns: number) => string
+    /** A sheet with more columns than show, and maybe more rows. */
+    sheetFirstColumns: (count: number, columns: number) => string
+    /** Names the tabs that choose which of a workbook's sheets shows. */
+    sheets: string
+    sheetEmpty: string
     head: string
     tail: string
     firstLines: (count: number) => string
@@ -297,11 +303,17 @@ export const FILE_EXPLORER_STRINGS: FileExplorerText = {
     unsupportedMessage:
       "This file type can't be previewed in the browser. Download the file to view it.",
     notebookParseError: "This notebook couldn't be parsed.",
+    workbookParseError:
+      "This workbook couldn't be read. It may be damaged or protected with a password.",
     copyUri: 'Copy URI',
     previousFile: 'Previous file',
     nextFile: 'Next file',
     csvRows: (count: number, columns: number) => `${count} rows · ${columns} columns`,
     csvFirstRows: (count: number, columns: number) => `First ${count} rows · ${columns} columns`,
+    sheetFirstColumns: (count: number, columns: number) =>
+      `First ${count} rows · first ${columns} columns`,
+    sheets: 'Sheets',
+    sheetEmpty: 'This sheet is empty.',
     head: 'Head',
     tail: 'Tail',
     firstLines: (count: number) => `First ${count} lines`,
