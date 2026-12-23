@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/parallelworks/foundation/compare/dev/v0.19.0...dev/v0.20.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a detached dev stops itself once no client reaches it for --idle ([#1023](https://github.com/parallelworks/foundation/issues/1023)) ([a6d0d30](https://github.com/parallelworks/foundation/commit/a6d0d30940d7afea3bacceed807b0e8a51c8bfa2))
+
 ## [0.19.0](https://github.com/parallelworks/foundation/compare/dev/v0.18.7...dev/v0.19.0) (2026-12-23)
 
 
