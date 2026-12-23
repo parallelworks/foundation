@@ -137,6 +137,30 @@ function ShortGroupsDemo(args: FieldArgs) {
   )
 }
 
+const LONG_LABEL = 'Quarterly capacity planning and forecasting, northeast region, archive tier'
+
+/** On a phone, where nothing hovers to show a cut label's tooltip, a long label wraps in full. */
+export const LongLabelsOnPhone: StoryObj<FieldArgs> = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: (args) => (
+    <Combobox
+      aria-label="Queue"
+      items={[
+        { label: LONG_LABEL, value: 'archive', description: 'Runs overnight' },
+        { label: LONG_LABEL.replace('archive', 'standard'), value: 'standard' },
+      ]}
+      placeholder={args.placeholder}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: 'Queue' }))
+    const label = await screen.findByText(LONG_LABEL)
+    if (window.matchMedia('(width < 40rem)').matches) {
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    }
+  },
+}
+
 /** The last row highlighted: it sits in the same gutter at the panel's bottom as at its sides. */
 export const LastItemHighlighted: StoryObj<FieldArgs> = {
   args: { placeholder: 'Load a preset' },

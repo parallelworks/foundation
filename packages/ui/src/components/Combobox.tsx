@@ -854,7 +854,11 @@ function ItemContent<Value>({
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <Tooltip content={entry.label} overflowOnly>
-            <span id={`${id}label`} className="truncate">
+            {/* A narrow or touch screen has no room or no hover for the tooltip, so it wraps there. */}
+            <span
+              id={`${id}label`}
+              className="truncate wrap-anywhere max-sm:whitespace-normal pointer-coarse:whitespace-normal"
+            >
               {entry.label}
             </span>
           </Tooltip>
