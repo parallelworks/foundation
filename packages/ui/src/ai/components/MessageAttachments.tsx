@@ -1,4 +1,11 @@
-import { type MouseEvent, type ReactNode, useRef, useState } from 'react'
+import {
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react'
 import { isPlainClick } from '../../components/AppLink'
 import { cx } from '../../cx'
 import { formatBytes } from '../../format'
@@ -33,6 +40,51 @@ function thumbnailSize({ previewWidth: width, previewHeight: height }: Attachmen
   return { width: width * scale, height: height * scale }
 }
 
+/** A picture that stays drawn while its source changes, as it does when an uploaded file takes the
+ *  place of the one the reader picked: the new one is drawn once it has decoded, never a blank.
+ *  `drawn` keeps what it shows by its place, for the element that takes over when the picture
+ *  becomes a link: a browser draws a source the page already shows at once. */
+function Thumbnail({
+  src,
+  alt,
+  place,
+  drawn,
+  ...props
+}: ComponentProps<'img'> & {
+  src: string | undefined
+  alt: string
+  place: string
+  drawn: Map<string, string | undefined>
+}) {
+  const [shown, setShown] = useState(() => drawn.get(place) ?? src)
+  useEffect(() => {
+    drawn.set(place, shown)
+    // By now the element that takes over, if any does, has read it.
+    return () => {
+      drawn.delete(place)
+    }
+  }, [drawn, place, shown])
+  useEffect(() => {
+    if (src === shown) {
+      return
+    }
+    let current = true
+    const swap = () => {
+      if (current) {
+        setShown(src)
+      }
+    }
+    const next = new Image()
+    next.src = src ?? ''
+    // Without decode, as in a page a test draws, it is swapped as it is.
+    Promise.resolve(next.decode?.()).then(swap, swap)
+    return () => {
+      current = false
+    }
+  }, [src, shown])
+  return <img {...props} src={shown} alt={alt} />
+}
+
 /** The files sent with a message. One the reader can download is a link to
  *  it, so it can be saved or opened in a new tab like any other; a host that
  *  previews attachments takes the plain click, and without one a picture opens
@@ -51,10 +103,11 @@ export default function MessageAttachments({
   const t = useChatConfig().strings.attachmentManager
   const uploads = useImageUploads()
   const [viewing, setViewing] = useState<number | null>(null)
+  const [drawn] = useState(() => new Map<string, string | undefined>())
   const thumbnails = useRef(new Map<number, HTMLElement>())
   // Without a host viewer, the message's pictures open in the page's own.
   const images: ViewableImage[] = []
-  const items = attachments.map((att) => {
+  const items = attachments.map((att, i) => {
     const isImage = att.contentType?.startsWith('image/')
     const name = att.filename || (isImage ? t.unnamedImage : t.unnamedFile)
     const url = att.id && downloadUrl ? downloadUrl(att.id) : undefined
@@ -66,12 +119,15 @@ export default function MessageAttachments({
     const fullUrl = isOwnPreview(att) ? undefined : url
     const viewer =
       src && !onOpen ? images.push({ name, filename: att.filename, src, fullUrl, href }) - 1 : -1
-    return { att, name, href, src, viewer }
+    // A message's files keep their order, so each is known by its place among them: once it
+    // uploads, the host names it by another id, and the picture on screen is still the same one.
+    const place = `${i}/${attachments.length}`
+    return { place, att, name, href, src, viewer }
   })
   return (
     // Top-aligned: a chip beside a thumbnail keeps its own height.
     <div className={cx('mt-3 flex flex-wrap items-start gap-2', className)}>
-      {items.map(({ att, name, href, src, viewer }) => {
+      {items.map(({ place, att, name, href, src, viewer }) => {
         const thumbnail = Boolean(src)
         const open = onOpen ? () => onOpen(att) : viewer >= 0 ? () => setViewing(viewer) : undefined
         const keepThumbnail = (element: HTMLElement | null) => {
@@ -85,7 +141,9 @@ export default function MessageAttachments({
           }
         }
         const body: ReactNode = thumbnail ? (
-          <img
+          <Thumbnail
+            place={place}
+            drawn={drawn}
             src={src}
             alt={name}
             className="max-h-[200px] max-w-[200px] object-cover"
@@ -112,7 +170,7 @@ export default function MessageAttachments({
         if (href) {
           return (
             <a
-              key={att.id}
+              key={place}
               ref={keepThumbnail}
               href={href}
               download={att.filename || true}
@@ -131,7 +189,7 @@ export default function MessageAttachments({
         if (open) {
           return (
             <button
-              key={att.id}
+              key={place}
               ref={keepThumbnail}
               type="button"
               onClick={open}
@@ -143,7 +201,7 @@ export default function MessageAttachments({
           )
         }
         return (
-          <span key={att.id} className={className}>
+          <span key={place} className={className}>
             {body}
           </span>
         )

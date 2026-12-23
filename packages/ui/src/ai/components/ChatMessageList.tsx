@@ -4,6 +4,7 @@ import {
   memo,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -19,10 +20,11 @@ import { useElapsed } from '../../components/relativeTime'
 import { Tooltip } from '../../components/Tooltip'
 import { cx } from '../../cx'
 import { formatDuration } from '../../format'
-import { CheckIcon, ClockIcon } from '../../icons'
+import { CheckIcon, ClockIcon, UploadIcon, WarningIcon } from '../../icons'
 import { prefersReducedMotion } from '../../reducedMotion'
 import { useChat, useChatStream } from '../core/ChatProvider'
 import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
+import { createGlide } from '../core/glide'
 import { ReaderHoldContext } from '../core/readerHold'
 import { replyOf, SLICE_PARTS, sliceReplies } from '../core/replySlices'
 import { createRowMemory, type RowMemory, RowMemoryContext, useExpandAll } from '../core/rowMemory'
@@ -43,6 +45,17 @@ const GLIDE_MS = 300
 
 // How near the end, in pixels, the reader still counts as at it.
 const BOTTOM_SLACK = 24
+
+// The most the rows move at once, as a reply grows or the composer changes height, that they ease
+// into: a few lines. More, such as a file's diff, would take the reader's eyes along with it.
+const FOLLOW_GLIDE_PX = 96
+
+// A conversation just opened settles as its code and pictures are drawn, before the reader has
+// taken it in, and gliding then would only blur the first look at it.
+const SETTLING_MS = 600
+
+// How long a send waits for the host to show its message before the rows stop easing for it.
+const SEND_WAIT_MS = 1500
 
 const NO_MESSAGES: Message[] = []
 
@@ -139,6 +152,9 @@ function turnEnd(messages: Message[], i: number): number {
 function holdHeight(floor: HTMLElement, content: HTMLElement) {
   floor.style.minHeight = `${content.offsetHeight}px`
 }
+
+/** What a message's row is known by, from being sent to being named by the server. */
+const rowKey = (message: Message) => message.rowId ?? message.id
 
 /** Rows the list must not let go of: one a reader is selecting text in, or
  *  one they reached with the keyboard, which would otherwise lose its place. */
@@ -298,6 +314,13 @@ const pinFrameClasses = 'relative flex min-h-0 flex-1 flex-col'
 
 export type QueueDelivery = 'afterReply' | 'nextStep'
 
+/** Where a message the host shows before it has gone stands. */
+export interface UnsentMessage {
+  state: 'uploading' | 'failed'
+  /** What its line says, in the reader's language. */
+  text: string
+}
+
 interface ChatMessageListProps {
   messages: Message[]
   allMessages: Message[]
@@ -329,6 +352,11 @@ interface ChatMessageListProps {
   /** The composer's keys for the same, shown as keycaps in Send now's
    *  tooltip, written as `Kbd` takes them, such as `Mod+Enter`. */
   sendQueuedNowShortcut?: string | undefined
+  /** Messages drawn, queued or in the conversation, that have not gone, by id: one waiting for
+   *  its files to upload, or one whose files did not. Each says so under it, in place of its
+   *  queue line, and one that failed offers Retry, and Edit where `onEditQueued` is set. */
+  unsent?: ReadonlyMap<string, UnsentMessage> | undefined
+  onRetryUnsent?: ((messageId: string) => void) | undefined
   editingMessageId?: string | null | undefined
   showAuthor?: boolean
   currentUsername?: string
@@ -397,6 +425,9 @@ interface ChatMessageListProps {
 export interface ChatMessageListHandle {
   /** Returns to the newest content and follows it again. */
   jumpToLatest: () => void
+  /** Returns to the newest content for a message being sent, which the rows make room for as it
+   *  shows. Called before the host adds the message. */
+  send: () => void
   /** Draws the turn a message is in and brings the message into view;
    *  resolves once it is drawn. One drawn already stays drawn. */
   reveal: (messageId: string) => Promise<void>
@@ -416,6 +447,8 @@ export default function ChatMessageList({
   onSendQueuedNow,
   sendingQueuedNow = false,
   sendQueuedNowShortcut,
+  unsent,
+  onRetryUnsent,
   editingMessageId,
   showAuthor,
   currentUsername,
@@ -638,37 +671,54 @@ export default function ChatMessageList({
   }, [memory, textIndex])
   // The first row in view and where it was, so the rows drawn or let go of
   // around it leave what the reader is looking at where it is.
-  const keptRef = useRef<{ row: Element; top: number } | null>(null)
+  const keptRef = useRef<{ row: HTMLElement; top: number; offset: number } | null>(null)
   const jumpedRef = useRef(false)
   // A message reveal is drawing, and what to call once it shows.
   const revealRef = useRef<{ id: string; done: () => void } | null>(null)
   // The glide to a pinned prompt under way, which the reader's own scroll or another jump stops.
   const glideRef = useRef<AbortController | null>(null)
+  // Set below, once what a rest settles is defined.
+  const restRef = useRef(() => {})
+  const [glide] = useState(() =>
+    createGlide(
+      () => contentRef.current,
+      () => restRef.current(),
+    ),
+  )
+  useEffect(() => glide.stop, [glide])
 
   // Notes the first row in view and where it is, for the rows drawn or let go of next to keep.
   // A reader already at the top as the loading row arrives is shown it instead.
-  const keepPlace = useCallback((loaderArrives = false) => {
-    const el = containerRef.current
-    const content = contentRef.current
-    if (!el || !content) {
-      return null
-    }
-    const rows = [...content.querySelectorAll<HTMLElement>(':scope > [data-row]')]
-    // With no message drawn, as while the only reply loaded is still being written, the reply
-    // stands for the place.
-    const marks =
-      rows.length > 0 ? rows : [...content.querySelectorAll<HTMLElement>(':scope > [data-reply]')]
-    const box = el.getBoundingClientRect()
-    // While the reply being written fills the view no row is in it, and the
-    // last row, just above, stands for the place to keep.
-    const shown = marks.find((row) => row.getBoundingClientRect().bottom > box.top) ?? marks.at(-1)
-    // Not laid out, the list has no row in view.
-    keptRef.current =
-      shown && el.clientHeight > 0 && !(loaderArrives && el.scrollTop < 1)
-        ? { row: shown, top: shown.getBoundingClientRect().top }
-        : null
-    return { el, content, rows, box, shown }
-  }, [])
+  const keepPlace = useCallback(
+    (loaderArrives = false) => {
+      const el = containerRef.current
+      const content = contentRef.current
+      if (!el || !content) {
+        return null
+      }
+      const rows = [...content.querySelectorAll<HTMLElement>(':scope > [data-row]')]
+      // With no message drawn, as while the only reply loaded is still being written, the reply
+      // stands for the place.
+      const marks =
+        rows.length > 0 ? rows : [...content.querySelectorAll<HTMLElement>(':scope > [data-reply]')]
+      const box = el.getBoundingClientRect()
+      // While the reply being written fills the view no row is in it, and the
+      // last row, just above, stands for the place to keep.
+      const shown =
+        marks.find((row) => row.getBoundingClientRect().bottom > box.top) ?? marks.at(-1)
+      // Not laid out, the list has no row in view.
+      keptRef.current =
+        shown && el.clientHeight > 0 && !(loaderArrives && el.scrollTop < 1)
+          ? {
+              row: shown,
+              top: shown.getBoundingClientRect().top - glide.offset(),
+              offset: shown.offsetTop,
+            }
+          : null
+      return { el, content, rows, box, shown }
+    },
+    [glide],
+  )
 
   // Draws the turns beyond either edge of the window once the reader is
   // within DRAW_SCREENS of it, or the window doesn't fill the view, and lets
@@ -796,36 +846,73 @@ export default function ChatMessageList({
   // flip the flag back.
   const isNearBottomRef = useRef(true)
   const lastScrollTopRef = useRef(0)
+  // The position the rows on screen were last put at, which a browser moving a list that got
+  // shorter does not change: what following then moves them by is what they ease over.
+  const placedAtRef = useRef(0)
   // Mirrors the ref for the jump control; the ref stays the source of truth
   // for the scroll effects so a re-render never races them.
   const [pinned, setPinned] = useChangingState(true)
+  const openedAtRef = useRef(0)
+  // The composer's height as the position was last read.
+  const dockHeightRef = useRef(0)
+  // The last row drawn as a message is sent and where it was last painted, until the message is.
+  const sentRef = useRef<{ row: Element | null; top: number; shown: boolean } | null>(null)
   // When the reader last clicked or typed in the rows: growth that soon after is theirs.
   const touchedAtRef = useRef(Number.NEGATIVE_INFINITY)
   const releaseReaderHold = useCallback(() => {
     touchedAtRef.current = Number.NEGATIVE_INFINITY
   }, [])
 
+  // Ends following. Rows still easing stay where they are drawn, with the position taking up what
+  // was left of the way, so nothing moves on under a reader who scrolled, or searched, to it. At
+  // its end the list has no room to take up any, and they ease the rest.
+  const releasedAtRef = useRef<number | null>(null)
+  const release = useCallback(() => {
+    isNearBottomRef.current = false
+    setPinned(false)
+    const el = containerRef.current
+    const left = glide.offset()
+    if (el && left !== 0) {
+      const before = el.scrollTop
+      el.scrollTop -= left
+      glide.leave(left - (before - el.scrollTop))
+      releasedAtRef.current = el.scrollTop
+      lastScrollTopRef.current = el.scrollTop
+      placedAtRef.current = el.scrollTop
+    }
+  }, [glide, setPinned])
+
   const handleScroll = useCallback(() => {
     if (!containerRef.current) {
       return
     }
     const { scrollTop, scrollHeight, clientHeight } = containerRef.current
-    const scrolledDown = scrollTop >= lastScrollTopRef.current
+    // A composer that gets shorter, as one does by sending, leaves a list at its end past it, and
+    // the browser moves the list back by as much. That is not the reader scrolling up.
+    const dockHeight = dockRef.current?.offsetHeight ?? 0
+    const shrank = Math.max(0, dockHeightRef.current - dockHeight)
+    dockHeightRef.current = dockHeight
+    const scrolledUp = scrollTop < lastScrollTopRef.current - (shrank && shrank + 1)
+    // The event of the move `release` made says nothing of where the reader wants to be.
+    const scrolledDown =
+      scrollTop >= lastScrollTopRef.current && scrollTop !== releasedAtRef.current
+    releasedAtRef.current = null
     lastScrollTopRef.current = scrollTop
+    placedAtRef.current = scrollTop
     const { messages: all, end: last } = windowRef.current
     if (scrollHeight - scrollTop - clientHeight < BOTTOM_SLACK) {
       // The foot of a window that doesn't reach the end is not the latest.
       if (scrolledDown && last === all.length) {
         isNearBottomRef.current = true
       }
-    } else if (!scrolledDown) {
+    } else if (scrolledUp) {
       // Only moving up leaves the bottom. Content that grows before a scroll to
       // it reports, such as a picture loading, opens a gap on the way down.
-      isNearBottomRef.current = false
+      release()
     }
     setPinned(isNearBottomRef.current)
     fitWindow()
-  }, [fitWindow, setPinned])
+  }, [fitWindow, release, setPinned])
 
   // Reads the position first: a jump up that its scroll event has not reported
   // yet has to count, or following would undo it before it was ever seen.
@@ -834,12 +921,22 @@ export default function ChatMessageList({
     if (!el || !isNearBottomRef.current) {
       return
     }
+    const before = placedAtRef.current
     handleScroll()
     if (isNearBottomRef.current) {
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
+      placedAtRef.current = el.scrollTop
+      const moved = el.scrollTop - before
+      if (
+        !sentRef.current &&
+        Math.abs(moved) <= FOLLOW_GLIDE_PX &&
+        performance.now() - openedAtRef.current > SETTLING_MS
+      ) {
+        glide.by(moved, FOLLOW_GLIDE_PX)
+      }
     }
-  }, [handleScroll])
+  }, [glide, handleScroll])
 
   // Assigned, not animated: smooth scroll is throttled to nothing in a hidden tab.
   const jumpToLatest = useCallback(() => {
@@ -848,6 +945,7 @@ export default function ChatMessageList({
     if (el) {
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
+      placedAtRef.current = el.scrollTop
       isNearBottomRef.current = true
       setPinned(true)
     }
@@ -862,10 +960,46 @@ export default function ChatMessageList({
     setFill(null)
   }, [setPinned])
 
+  // Notes where the last row is each frame until the host shows the message: what the composer
+  // does as it empties has then been painted, and only what the message itself moves is left.
+  const sendFrameRef = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(sendFrameRef.current), [])
+  const send = useCallback(() => {
+    const until = performance.now() + SEND_WAIT_MS
+    const watch = () => {
+      const row = [...(contentRef.current?.children ?? [])].findLast((child) =>
+        child.matches('[data-row], [data-reply], [data-queued]'),
+      )
+      const top = row?.getBoundingClientRect().top ?? 0
+      sentRef.current = { row: row ?? null, top, shown: false }
+      sendFrameRef.current = requestAnimationFrame(next)
+    }
+    const next = () => {
+      const sent = sentRef.current
+      if (sent?.shown) {
+        // This frame lays the message out and paints it; the observer that holds the rows for it
+        // runs after this callback.
+        sendFrameRef.current = requestAnimationFrame(() => {
+          sentRef.current = null
+        })
+      } else if (sent && performance.now() < until) {
+        watch()
+      } else {
+        sentRef.current = null
+      }
+    }
+    // One sent just before may still be watched for.
+    cancelAnimationFrame(sendFrameRef.current)
+    watch()
+    jumpToLatest()
+  }, [jumpToLatest])
+
   const reveal = useCallback(
     (id: string) =>
       new Promise<void>((resolve) => {
         glideRef.current?.abort()
+        // Whoever asked measures the message next, where it is rather than on its way there.
+        glide.stop()
         const { messages: all, indexOf: at, start: first, end: last } = windowRef.current
         const i = at.get(id)
         if (i === undefined) {
@@ -887,14 +1021,13 @@ export default function ChatMessageList({
         }
         revealRef.current?.done()
         revealRef.current = { id, done: resolve }
-        isNearBottomRef.current = false
-        setPinned(false)
+        release()
         const from = turnStart(all, i)
         const to = Math.max(windowEnd(all, from), turnEnd(all, i))
         setFrom(all[from]?.id ?? null)
         setTo(to >= all.length ? null : (all[to - 1]?.id ?? null))
       }),
-    [setPinned],
+    [glide, release],
   )
 
   // A reader who left the end keeps the turns they left it from, as new
@@ -913,7 +1046,7 @@ export default function ChatMessageList({
     }
   }, [whole])
 
-  useImperativeHandle(ref, () => ({ jumpToLatest, reveal }), [jumpToLatest, reveal])
+  useImperativeHandle(ref, () => ({ jumpToLatest, send, reveal }), [jumpToLatest, send, reveal])
 
   // Attach listeners once the container ref is set (the empty state leaves it unset)
   const queuedCount = queuedMessages?.length ?? 0
@@ -925,7 +1058,8 @@ export default function ChatMessageList({
     const removable = canRemoveQueued?.(msg.id) ?? true
     const handedOver = handedOverIds?.has(msg.id) ?? !removable
     const delivery = typeof queueDelivery === 'function' ? queueDelivery(msg.id) : queueDelivery
-    const reads = handedOver ? 'handedOver' : delivery
+    const note = unsent?.get(msg.id)
+    const reads = note ? note.state : handedOver ? 'handedOver' : delivery
     const sending =
       reads === 'nextStep' &&
       (typeof sendingQueuedNow === 'boolean' ? sendingQueuedNow : sendingQueuedNow.has(msg.id))
@@ -934,9 +1068,16 @@ export default function ChatMessageList({
       handedOver,
       removable: removable && !handedOver,
       delivery,
+      note,
       reads: sending ? 'sending' : reads,
     }
   })
+  // As of the last commit, so a message the turn takes from the queue joins the rows without
+  // entering again: the reader has it on screen already.
+  const queuedIdsRef = useRef<ReadonlySet<string>>(new Set())
+  useLayoutEffect(() => {
+    queuedIdsRef.current = new Set(queuedMessages?.map(rowKey))
+  }, [queuedMessages])
   const editable = queued.some((q) => q.removable)
   const hasContent = messages.length > 0 || replying || queuedCount > 0
   const awaitingApproval = streamingParts.some((part) => part.kind === 'approval' && !part.resolved)
@@ -955,23 +1096,18 @@ export default function ChatMessageList({
     }
     const releaseOnWheelUp = (e: WheelEvent) => {
       if (e.deltaY < 0) {
-        isNearBottomRef.current = false
-        setPinned(false)
+        release()
       }
-    }
-    const releaseOnTouch = () => {
-      isNearBottomRef.current = false
-      setPinned(false)
     }
     container.addEventListener('scroll', handleScroll)
     container.addEventListener('wheel', releaseOnWheelUp, { passive: true })
-    container.addEventListener('touchmove', releaseOnTouch, { passive: true })
+    container.addEventListener('touchmove', release, { passive: true })
     return () => {
       container.removeEventListener('scroll', handleScroll)
       container.removeEventListener('wheel', releaseOnWheelUp)
-      container.removeEventListener('touchmove', releaseOnTouch)
+      container.removeEventListener('touchmove', release)
     }
-  }, [handleScroll, hasContent])
+  }, [handleScroll, hasContent, release])
 
   // The prompt the pin shows, and the scrollbar's width so the pin lines up
   // with the column it overlays.
@@ -1010,8 +1146,7 @@ export default function ChatMessageList({
     const el = containerRef.current
     // A prompt before the first message given: as near as the messages go, which asks for more.
     if (el && anchor === EARLIER_PROMPT) {
-      isNearBottomRef.current = false
-      setPinned(false)
+      release()
       el.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
       return
     }
@@ -1022,8 +1157,7 @@ export default function ChatMessageList({
       : undefined
     // A prompt the list let go of, above the slices of a long reply: drawn, then gone to.
     if (el && !row && typeof anchor === 'string') {
-      isNearBottomRef.current = false
-      setPinned(false)
+      release()
       void reveal(anchor).then(() => {
         const drawn = [...el.querySelectorAll<HTMLElement>('[data-prompt]')].find(
           (r) => r.dataset['prompt'] === anchor,
@@ -1035,8 +1169,7 @@ export default function ChatMessageList({
     if (!el || !row) {
       return
     }
-    isNearBottomRef.current = false
-    setPinned(false)
+    release()
     glideRef.current?.abort()
     const left = () => row.getBoundingClientRect().top - el.getBoundingClientRect().top
     if (prefersReducedMotion()) {
@@ -1069,7 +1202,7 @@ export default function ChatMessageList({
     }
     // The pin goes once its prompt shows, so focus moves to the prompt rather than to the page.
     row.focus({ preventScroll: true })
-  }, [anchor, reveal, setPinned])
+  }, [anchor, release, reveal])
 
   // Scroll to bottom on initial load / conversation switch — runs before paint
   const hadMessagesRef = useRef(false)
@@ -1080,6 +1213,7 @@ export default function ChatMessageList({
     if (!hadMessagesRef.current) {
       // First time we have messages — snap to bottom before paint
       hadMessagesRef.current = true
+      openedAtRef.current = performance.now()
       containerRef.current.scrollTop = containerRef.current.scrollHeight
     }
   }, [messageCount])
@@ -1098,8 +1232,10 @@ export default function ChatMessageList({
         (r) => r instanceof HTMLElement && r.dataset['row'] === revealing.id,
       )
       if (el && row) {
+        glide.stop()
         el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top
         lastScrollTopRef.current = el.scrollTop
+        placedAtRef.current = el.scrollTop
       }
       revealing.done()
     } else if (el && jumpedRef.current) {
@@ -1111,12 +1247,15 @@ export default function ChatMessageList({
       }
       el.scrollTop = el.scrollHeight
       lastScrollTopRef.current = el.scrollTop
+      placedAtRef.current = el.scrollTop
     } else if (el && kept?.row.isConnected) {
-      const moved = kept.row.getBoundingClientRect().top - kept.top
+      const moved = kept.row.getBoundingClientRect().top - glide.offset() - kept.top
       if (Math.abs(moved) >= 1) {
         el.scrollTop += moved
         lastScrollTopRef.current = el.scrollTop
       }
+      // What went in or out above moved every row by this much, which none of them shows.
+      placedAtRef.current += kept.row.offsetTop - kept.offset
     }
     // Rows let go of can leave the list shorter than the position, and the
     // browser moves it up to the new end. That move is not the reader's: read
@@ -1139,7 +1278,7 @@ export default function ChatMessageList({
       windowRef.current.filling ? fillWindow() : fitWindow(),
     )
     return () => cancelAnimationFrame(frame)
-  }, [start, end, loadingRow, asksForEarlier, fitWindow, fillWindow])
+  }, [start, end, loadingRow, asksForEarlier, fitWindow, fillWindow, glide])
 
   // Reset hadMessages when conversation switches (messages go to 0 then back)
   useEffect(() => {
@@ -1149,12 +1288,15 @@ export default function ChatMessageList({
         lastScrollTopRef.current = 0
       }
       hadMessagesRef.current = false
+      placedAtRef.current = 0
+      sentRef.current = null
+      glide.stop()
       setFrom(null)
       setTo(null)
       setFill(undefined)
       setConversations((n) => n + 1)
     }
-  }, [messageCount])
+  }, [glide, messageCount])
 
   // Follows new content before it paints, streamed or not. Not animated: the
   // rest of a transcript a host catches up on after the list opened would
@@ -1164,6 +1306,28 @@ export default function ChatMessageList({
   useLayoutEffect(() => {
     followBottom()
   }, [streamingText, streamingParts, streamingMessageParts, messageCount, isStreaming, queuedCount])
+
+  // The message sent shows where the composer held it: the rows above start from where they were
+  // and rise with it, rather than jump by its height.
+  const riseFromSend = useCallback(() => {
+    const el = containerRef.current
+    const sent = sentRef.current
+    if (!el || !sent?.shown || !sent.row?.isConnected) {
+      return
+    }
+    const moved = sent.top - sent.row.getBoundingClientRect().top
+    // A reader far up the conversation goes to its end at once, not past all of it.
+    if (Math.abs(moved) <= el.clientHeight) {
+      glide.by(moved)
+    }
+  }, [glide])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs as a message is added, after the list has followed it
+  useLayoutEffect(() => {
+    if (sentRef.current) {
+      sentRef.current.shown = true
+      riseFromSend()
+    }
+  }, [messageCount, queuedCount])
 
   // Follows content that grows after its reply finished, such as a card that
   // keeps showing what a tool is doing, while the reader sits at the bottom.
@@ -1195,6 +1359,12 @@ export default function ChatMessageList({
       if (performance.now() - touchedAtRef.current > READER_GROWTH_MS) {
         followBottom()
       }
+      // The turns drawn again above as the list returned to its end took several commits, and
+      // only now, about to be painted, is the message where it will be.
+      riseFromSend()
+      if (sentRef.current?.shown) {
+        sentRef.current = null
+      }
       findAnchor()
       fitWindow()
     })
@@ -1210,6 +1380,11 @@ export default function ChatMessageList({
       content.removeEventListener('keydown', touched, true)
     }
   }, [hasContent, findAnchor, fitWindow])
+
+  restRef.current = () => {
+    findAnchor()
+    fitWindow()
+  }
 
   // A touch screen's keyboard takes the bottom of the view, and the composer sticking above it
   // would cover a field typed in among the rows, such as an answer to a question. While one has
@@ -1289,7 +1464,12 @@ export default function ChatMessageList({
 
   const sendStatus = (
     <span key="send-status" role="status" className="sr-only">
-      {queued.some((q) => q.reads === 'sending') && strings.queue.sendingNow}
+      {queued.some((q) => q.reads === 'sending')
+        ? strings.queue.sendingNow
+        : // Each its own, so one more that failed for the same reason is said too.
+          [...(unsent ?? [])].map(
+            ([id, note]) => note.state === 'failed' && <span key={id}>{note.text} </span>,
+          )}
     </span>
   )
 
@@ -1409,6 +1589,11 @@ export default function ChatMessageList({
                 messages={drawn}
                 attached={attached}
                 streaming={replying}
+                queuedIds={queuedIdsRef}
+                sent={sentRef}
+                unsent={unsent}
+                onRetryUnsent={onRetryUnsent}
+                onEditUnsent={onEditQueued}
               />
               {/* Thinking / "Thought for" section — visible during and after thinking */}
               {attached && isStreaming && streamingReasoning && (
@@ -1496,9 +1681,9 @@ export default function ChatMessageList({
                 </div>
               )}
               {attached &&
-                queued.map(({ msg, handedOver, removable, delivery, reads }, i) => (
+                queued.map(({ msg, handedOver, removable, delivery, note, reads }, i) => (
                   <QueuedMessage
-                    key={msg.id}
+                    key={rowKey(msg)}
                     message={msg}
                     allMessages={rowMessages}
                     flush={flush}
@@ -1506,8 +1691,16 @@ export default function ChatMessageList({
                     onOpenAttachment={onOpenAttachment}
                     handedOver={handedOver}
                     delivery={delivery}
-                    // Grouped, a run of messages that read alike says so once, under its last.
-                    showStatus={!grouped || queued[i + 1]?.reads !== reads}
+                    unsent={note}
+                    onRetryUnsent={onRetryUnsent}
+                    // Grouped, a run of messages that read alike says so once, under its last. One
+                    // that failed always does, as its line is where it is sent again.
+                    showStatus={
+                      !grouped ||
+                      reads === 'failed' ||
+                      queued[i + 1]?.reads !== reads ||
+                      queued[i + 1]?.note?.text !== note?.text
+                    }
                     grouped={grouped}
                     stacked={grouped && i > 0}
                     onRemove={!grouped && removable ? onRemoveQueued : undefined}
@@ -1805,6 +1998,68 @@ function QueueSeparator({ last }: { last: boolean }) {
   )
 }
 
+/** The line under a message that has not reached the model, along the bubble's edge. */
+function StatusLine({ testId, children }: { testId: string; children: ReactNode }) {
+  return (
+    // Clips what reaches past the edge: the separator ending each line.
+    // The padding keeps the actions' focus rings inside the clip.
+    <div className="-m-0.5 overflow-hidden p-0.5">
+      <div
+        data-testid={testId}
+        className="-mr-5 flex flex-wrap items-center justify-end gap-y-0.5 text-xs theme-muted-text"
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function UnsentIcon({ state }: { state: UnsentMessage['state'] }) {
+  return state === 'failed' ? (
+    <WarningIcon className="mr-2 h-3 w-3 shrink-0 text-(--theme-error-text)" />
+  ) : (
+    <UploadIcon className="mr-2 h-3 w-3 shrink-0" />
+  )
+}
+
+/** Under a message of the conversation that has not gone, as the queue says it of its own. */
+function UnsentStatus({
+  unsent,
+  onRetry,
+  onEdit,
+}: {
+  unsent: UnsentMessage
+  onRetry: (() => void) | undefined
+  onEdit: (() => void) | undefined
+}) {
+  const { queue } = useChatConfig().strings
+  const { common } = useStrings()
+  const retry = unsent.state === 'failed' ? onRetry : undefined
+  return (
+    <StatusLine testId="unsent-status">
+      <span className="flex items-center">
+        <UnsentIcon state={unsent.state} />
+        <span>{unsent.text}</span>
+        <QueueSeparator last={!(retry || onEdit)} />
+      </span>
+      {(retry || onEdit) && (
+        <span className="flex items-center whitespace-nowrap">
+          {retry && (
+            <QueueAction label={common.retry} last={!onEdit} onClick={retry}>
+              {common.retry}
+            </QueueAction>
+          )}
+          {onEdit && (
+            <QueueAction label={queue.edit} last onClick={onEdit}>
+              {queue.edit}
+            </QueueAction>
+          )}
+        </span>
+      )}
+    </StatusLine>
+  )
+}
+
 function QueueAction({
   label,
   hint,
@@ -1904,6 +2159,8 @@ const QueuedMessage = memo(function QueuedMessage({
   onOpenAttachment,
   handedOver,
   delivery,
+  unsent,
+  onRetryUnsent,
   showStatus,
   grouped,
   stacked,
@@ -1921,6 +2178,8 @@ const QueuedMessage = memo(function QueuedMessage({
   /** Already given to the running turn, so sent and no longer removable. */
   handedOver: boolean
   delivery: QueueDelivery
+  unsent: UnsentMessage | undefined
+  onRetryUnsent: ((id: string) => void) | undefined
   showStatus: boolean
   /** In a queue that says its status once and offers Edit for all of it, so
    *  the message keeps no actions of its own. */
@@ -1936,11 +2195,13 @@ const QueuedMessage = memo(function QueuedMessage({
   const { queue } = useChatConfig().strings
   const { common } = useStrings()
   const showSendNow = sending || !!onSendNow
+  const retry = unsent?.state === 'failed' ? onRetryUnsent : undefined
+  const acts = showSendNow || retry || onEdit || onRemove
   return (
     // Waiting, not faded: full-contrast text in an outline rather than a
     // filled bubble, with a line saying when it reaches the model. One already
     // handed to the running turn is sent, so it is filled.
-    <div className={cx('animate-chat-enter', !handedOver && 'chat-queued')}>
+    <div data-queued="" className={cx('animate-chat-enter', !handedOver && 'chat-queued')}>
       <ChatMessage
         message={message}
         allMessages={allMessages}
@@ -1951,59 +2212,65 @@ const QueuedMessage = memo(function QueuedMessage({
         stacked={stacked}
         status={
           showStatus && (
-            // Clips what reaches past the edge: the separator ending each line.
-            // The padding keeps the actions' focus rings inside the clip.
-            <div className="-m-0.5 overflow-hidden p-0.5">
-              <div
-                data-testid="queued-status"
-                className="-mr-5 flex flex-wrap items-center justify-end gap-y-0.5 text-xs theme-muted-text"
-              >
-                {!sending && (
-                  <span className="flex items-center">
-                    {handedOver ? (
-                      <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
-                    ) : (
-                      <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
-                    )}
-                    <span>
-                      {handedOver
+            <StatusLine testId="queued-status">
+              {!sending && (
+                <span className="flex items-center">
+                  {unsent ? (
+                    <UnsentIcon state={unsent.state} />
+                  ) : handedOver ? (
+                    <CheckIcon className="mr-2 h-3 w-3 shrink-0" />
+                  ) : (
+                    <ClockIcon className="mr-2 h-3 w-3 shrink-0" />
+                  )}
+                  <span>
+                    {unsent
+                      ? unsent.text
+                      : handedOver
                         ? queue.handedOver
                         : delivery === 'nextStep'
                           ? queue.waitingNextStep
                           : queue.waiting}
-                    </span>
-                    <QueueSeparator last={!(showSendNow || onEdit || onRemove)} />
                   </span>
-                )}
-                {/* Kept together, so a narrow line moves them below the status as one. */}
-                {(showSendNow || onEdit || onRemove) && (
-                  <span className="flex items-center whitespace-nowrap">
-                    {showSendNow && (
-                      <QueueAction
-                        label={queue.sendNowLabel}
-                        hint={queue.sendNowHint}
-                        shortcut={sendNowShortcut}
-                        busy={sending}
-                        last={!(onEdit || onRemove)}
-                        onClick={onSendNow}
-                      >
-                        {sending ? queue.sendingNow : queue.sendNow}
-                      </QueueAction>
-                    )}
-                    {onEdit && (
-                      <QueueAction label={queue.editLabel} last={!onRemove} onClick={onEdit}>
-                        {queue.edit}
-                      </QueueAction>
-                    )}
-                    {onRemove && (
-                      <QueueAction label={queue.remove} last onClick={() => onRemove(message.id)}>
-                        {common.remove}
-                      </QueueAction>
-                    )}
-                  </span>
-                )}
-              </div>
-            </div>
+                  <QueueSeparator last={!acts} />
+                </span>
+              )}
+              {/* Kept together, so a narrow line moves them below the status as one. */}
+              {acts && (
+                <span className="flex items-center whitespace-nowrap">
+                  {retry && (
+                    <QueueAction
+                      label={common.retry}
+                      last={!(showSendNow || onEdit || onRemove)}
+                      onClick={() => retry(message.id)}
+                    >
+                      {common.retry}
+                    </QueueAction>
+                  )}
+                  {showSendNow && (
+                    <QueueAction
+                      label={queue.sendNowLabel}
+                      hint={queue.sendNowHint}
+                      shortcut={sendNowShortcut}
+                      busy={sending}
+                      last={!(onEdit || onRemove)}
+                      onClick={onSendNow}
+                    >
+                      {sending ? queue.sendingNow : queue.sendNow}
+                    </QueueAction>
+                  )}
+                  {onEdit && (
+                    <QueueAction label={queue.editLabel} last={!onRemove} onClick={onEdit}>
+                      {queue.edit}
+                    </QueueAction>
+                  )}
+                  {onRemove && (
+                    <QueueAction label={queue.remove} last onClick={() => onRemove(message.id)}>
+                      {common.remove}
+                    </QueueAction>
+                  )}
+                </span>
+              )}
+            </StatusLine>
           )
         }
       />
@@ -2048,6 +2315,13 @@ type MessageRowsProps = Pick<ChatMessageListProps, 'messages' | 'allMessages'> &
     seams: ReadonlyMap<string, ReplySeam>
     attachmentDownloadUrl: ((id: string) => string) | undefined
     onOpenAttachment: ComponentProps<typeof ChatMessage>['onOpenAttachment']
+    /** The messages the queue showed at the last commit. */
+    queuedIds?: RefObject<ReadonlySet<string>> | undefined
+    /** Holds something while a message is being sent. */
+    sent?: RefObject<unknown> | undefined
+    unsent?: ReadonlyMap<string, UnsentMessage> | undefined
+    onRetryUnsent?: ((id: string) => void) | undefined
+    onEditUnsent?: (() => void) | undefined
   }
 
 /** The conversation so far. Memoized apart from the list, which re-renders
@@ -2076,6 +2350,11 @@ const MessageRows = memo(function MessageRows({
   onOpenReasoning,
   onApprovalAnswer,
   messageActions,
+  queuedIds,
+  sent,
+  unsent,
+  onRetryUnsent,
+  onEditUnsent,
 }: MessageRowsProps) {
   // Rows enter with a short animation only when they are new to the
   // conversation; one loaded or switched to appears at once, and so do the
@@ -2087,15 +2366,29 @@ const MessageRows = memo(function MessageRows({
   const known = knownRef.current
   // Rows drawn above the first that showed are earlier turns, not new ones:
   // the rest of a conversation the host gave its end of first among them.
-  const firstKnown = known.size > 0 ? messages.findIndex((m) => known.has(m.id)) : -1
-  const appended = firstKnown >= 0
+  const firstKnown = known.size > 0 ? messages.findIndex((m) => known.has(rowKey(m))) : -1
+  // A conversation's first message has none before it to be new after, but for being sent here.
+  const appended = firstKnown >= 0 || (known.size === 0 && !!sent?.current)
+  // Rows still entering keep their animation through a render that comes meanwhile, such as the
+  // one that says the message was accepted.
+  const enteringRef = useRef(new Set<string>())
   // The reply that just finished streaming was already on screen as the
   // streaming row; it takes that row's place without entering again.
   const streamFinished = wasStreamingRef.current && !streaming
+  const enters = (message: Message, i: number) =>
+    enteringRef.current.has(rowKey(message)) ||
+    (appended &&
+      i > firstKnown &&
+      !known.has(rowKey(message)) &&
+      !queuedIds?.current.has(rowKey(message)) &&
+      !(streamFinished && message.role === 'assistant'))
   useLayoutEffect(() => {
-    knownRef.current = new Set(conversation.map((m) => m.id))
+    // Read before the ids below change what is new. One let go of as it entered is not kept.
+    // With less motion asked for none animates, so none would say when it ends.
+    enteringRef.current = new Set(prefersReducedMotion() ? [] : messages.filter(enters).map(rowKey))
+    knownRef.current = new Set(conversation.map(rowKey))
     wasStreamingRef.current = streaming
-  }, [conversation, streaming])
+  })
 
   // Pseudo messages render nothing, so the latest is the last one that shows,
   // and only once the window reaches the conversation's end.
@@ -2106,19 +2399,22 @@ const MessageRows = memo(function MessageRows({
     if (message.pseudo) {
       return null
     }
-    const isNew =
-      appended &&
-      i > firstKnown &&
-      !known.has(message.id) &&
-      !(streamFinished && message.role === 'assistant')
+    const note = unsent?.get(message.id)
     // Every prompt marks its turn, text or not: a turn opened by a picture
     // alone hides the pin rather than leaving the previous turn's prompt there.
     const prompt = prompts && message.role === 'user'
     return (
       <div
-        key={message.id}
+        key={rowKey(message)}
         data-row={message.id}
-        className={cx(isNew && 'animate-chat-enter', prompt && 'outline-none') || undefined}
+        className={
+          cx(enters(message, i) && 'animate-chat-enter', prompt && 'outline-none') || undefined
+        }
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) {
+            enteringRef.current.delete(rowKey(message))
+          }
+        }}
         {...(prompt ? { 'data-prompt': message.id, tabIndex: -1 } : {})}
       >
         <ChatMessage
@@ -2142,6 +2438,15 @@ const MessageRows = memo(function MessageRows({
           onApprovalAnswer={onApprovalAnswer}
           messageActions={messageActions}
           seam={seams.get(message.id)}
+          status={
+            note && (
+              <UnsentStatus
+                unsent={note}
+                onRetry={onRetryUnsent && (() => onRetryUnsent(message.id))}
+                onEdit={onEditUnsent}
+              />
+            )
+          }
         />
       </div>
     )
