@@ -150,6 +150,8 @@ export interface UIStrings {
   datePicker: {
     /** The button's text while no date is chosen. */
     pickDate: string
+    /** Read with the button of a date that must be chosen. */
+    required: string
     /** Names the button beside the date that opens its times, before the time it shows. */
     time: string
     previousMonth: string
@@ -727,6 +729,7 @@ const DEFAULT_STRINGS: UIStrings = {
   },
   datePicker: {
     pickDate: 'Pick a date',
+    required: 'Required',
     time: 'Time',
     previousMonth: 'Previous month',
     nextMonth: 'Next month',
