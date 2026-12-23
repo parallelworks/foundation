@@ -64,6 +64,22 @@ describe('a setting row error', () => {
   })
 })
 
+describe('a text field in a setting row', () => {
+  it('grows on a phone from its own size, so one stacked under a label keeps its height', () => {
+    render(
+      <SettingRow label="Sender">
+        <div className="flex flex-col">
+          <label htmlFor="sender">Address</label>
+          <input id="sender" />
+        </div>
+      </SettingRow>,
+    )
+    const control = screen.getByRole('textbox', { name: 'Address' }).parentElement?.parentElement
+    expect(control?.className).toMatch(/max-md:\[&_:is\(input\S+\]:grow( |$)/)
+    expect(control?.className).not.toMatch(/textarea\)\]:flex-1/)
+  })
+})
+
 describe('a settings card error', () => {
   it('shows inside the card above its rows, announced, and nothing without one', () => {
     const { rerender } = render(
