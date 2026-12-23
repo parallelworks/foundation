@@ -214,8 +214,8 @@ function useEntries<Value>(items: ComboboxItems<Value>) {
   }, [items])
 }
 
-// Matches the label, a string value (what free-text fields store) and the group heading, so
-// generic labels like "Login node" are found by the name of the group they sit under.
+// Matches the label, a string value (what free-text fields store), its keywords and the group
+// heading, so generic labels like "Login node" are found by the name of the group they sit under.
 function useEntryFilter() {
   const match = useQueryMatch()
   return useCallback(
@@ -226,6 +226,7 @@ function useEntryFilter() {
         entry.label,
         typeof entry.value === 'string' ? entry.value : undefined,
         entry.group,
+        entry.keywords,
       ),
     [match],
   )
