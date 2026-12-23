@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { UIProvider } from '../../components/Provider'
+import { BUDGET, workbookBytes } from '../../test/workbook'
 import type { TreeNode } from '../lib/types'
 import { FilePreview } from '.'
 
@@ -28,6 +29,7 @@ function renderPreview(node: TreeNode, siblings: TreeNode[] = [node]) {
   )
   return {
     ...view,
+    onNavigate: props.onNavigate,
     navigate: (next: TreeNode) =>
       view.rerender(
         <UIProvider>
@@ -37,7 +39,10 @@ function renderPreview(node: TreeNode, siblings: TreeNode[] = [node]) {
   }
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('file preview zoom', () => {
   it('fits a picture, zooms it by a quarter a step, and fits the next file again', async () => {
@@ -84,5 +89,21 @@ describe('file preview stage', () => {
     const image = within(dialog).getByRole('img', { name: 'wide.png' })
     expect(image).toHaveClass('shrink-0')
     expect(image.parentElement).toHaveClass('items-center-safe', 'justify-center-safe')
+  })
+})
+
+describe('workbook preview', () => {
+  it('moves between sheets, not files, with the arrow keys on a sheet tab', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(workbookBytes(BUDGET))),
+    )
+    const book = { name: 'budget.xlsx', path: 'bucket/budget.xlsx', type: 'file' } as const
+    const { onNavigate } = renderPreview(book, [book, picture('next.png')])
+    const tab = await screen.findByRole('tab', { name: 'Plan' })
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'ArrowRight' })
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Notes' })).toHaveFocus())
+    expect(onNavigate).not.toHaveBeenCalled()
   })
 })
