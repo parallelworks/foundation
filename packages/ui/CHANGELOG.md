@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.178.0](https://github.com/parallelworks/foundation/compare/ui-v0.177.0...ui-v0.178.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a hover card can open beside a list row, in place of the row's title tooltip ([#1033](https://github.com/parallelworks/foundation/issues/1033)) ([7070455](https://github.com/parallelworks/foundation/commit/7070455ac4c432475e01aa86738496c09a7ba3e5))
+
+
+### Bug Fixes
+
+* **ui:** a solid caret sits after finished text while the turn keeps running ([#1035](https://github.com/parallelworks/foundation/issues/1035)) ([2e9fc60](https://github.com/parallelworks/foundation/commit/2e9fc601a847b175ebc8c7ca3697fb4da8998280))
+
 ## [0.177.0](https://github.com/parallelworks/foundation/compare/ui-v0.176.0...ui-v0.177.0) (2026-12-24)
 
 
