@@ -1,7 +1,6 @@
 package dev
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -188,12 +187,11 @@ func up(ctx context.Context, cfg Config, args, names []string, timeout time.Dura
 	if err != nil {
 		return err
 	}
-	logs := filepath.Join(c.Dir, "logs")
-	if err := os.MkdirAll(logs, 0o750); err != nil {
+	outPath := upLogPath(c.Dir)
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o750); err != nil {
 		return err
 	}
-	outPath := filepath.Join(logs, "dev.out")
-	logFile, err := os.Create(outPath) //nolint:gosec // under the stack's own directory
+	logFile, err := createLog(outPath)
 	if err != nil {
 		return err
 	}
@@ -201,7 +199,7 @@ func up(ctx context.Context, cfg Config, args, names []string, timeout time.Dura
 
 	cmd := exec.Command(self, append([]string{"--plain"}, args...)...) //nolint:gosec,noctx // dev itself; it outlives this command by design
 	cmd.Dir = c.Root
-	cmd.Stdout, cmd.Stderr = logFile, logFile
+	cmd.Stdout, cmd.Stderr = logFile.f, logFile.f
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -232,7 +230,7 @@ func up(ctx context.Context, cfg Config, args, names []string, timeout time.Dura
 		fmt.Fprintf(out, "dev is running in %s (pid %d); `dev status` shows it, `dev down` stops it\n", c.Root, cmd.Process.Pid)
 		return nil
 	case err := <-exited:
-		return fmt.Errorf("dev exited (%s):\n%s", exitStatus(err), tail(outPath, 20))
+		return fmt.Errorf("dev exited (%s):\n%s", exitStatus(err), strings.Join(lastLines(outPath, 20), "\n"))
 	}
 }
 
@@ -255,23 +253,6 @@ func waitUp(ctx context.Context, cfg Config, names []string, timeout time.Durati
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-}
-
-func tail(path string, n int) string {
-	f, err := os.Open(path) //nolint:gosec // dev's own output
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	var lines []string
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		lines = append(lines, scanner.Text())
-		if len(lines) > n {
-			lines = lines[1:]
-		}
-	}
-	return strings.Join(lines, "\n")
 }
 
 // down asks the dev running here to stop, and waits until it has.

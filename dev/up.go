@@ -307,13 +307,13 @@ type outputs struct {
 	mu     sync.Mutex
 	out    io.Writer
 	logs   string
-	files  []*os.File
+	files  []*cappedLog
 	width  int
 	color  bool
 	next   int
 	rings  map[string]*ring
-	all    *ring    // every source's lines, prefixed
-	allLog *os.File // the same, for a view attached from elsewhere
+	all    *ring      // every source's lines, prefixed
+	allLog *cappedLog // the same, for a view attached from elsewhere
 }
 
 func newOutputs(out io.Writer, cfg Config, services []Service) (*outputs, error) {
@@ -322,7 +322,7 @@ func newOutputs(out io.Writer, cfg Config, services []Service) (*outputs, error)
 		return nil, err
 	}
 	o := &outputs{out: out, logs: logs, width: len("before"), color: colorEnabled(out), rings: map[string]*ring{}, all: newRing(allLines)}
-	if f, err := os.Create(LogPath(logs, "all")); err == nil {
+	if f, err := createLog(LogPath(logs, "all")); err == nil {
 		o.allLog = f
 		o.files = append(o.files, f)
 	}
@@ -348,12 +348,12 @@ func (o *outputs) writer(name string) *lineWriter {
 		r.add(line)
 		o.all.add(plain + line)
 		if o.allLog != nil {
-			_, _ = o.allLog.WriteString(plain + line + "\n")
+			_, _ = io.WriteString(o.allLog, plain+line+"\n")
 		}
 	}}
 	// Each run starts its logs afresh; a log that cannot be opened only
 	// costs the copy, never the terminal output.
-	if f, err := os.Create(LogPath(o.logs, name)); err == nil {
+	if f, err := createLog(LogPath(o.logs, name)); err == nil {
 		o.files = append(o.files, f)
 		w.log = f
 	}
@@ -411,7 +411,8 @@ func (o *outputs) close() {
 }
 
 // LogPath is where a service's output from the latest run is kept, given the
-// directory of a stack's logs.
+// directory of a stack's logs. Past logLimit, older output moves to the .1
+// file beside it.
 func LogPath(logs, service string) string {
 	return filepath.Join(logs, service+".log")
 }
