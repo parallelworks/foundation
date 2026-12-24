@@ -15,15 +15,11 @@ import { useChatConfig } from '../core/config'
 import type { AttachmentRef } from '../types'
 import AttachmentImageViewer, { type ViewableImage } from './AttachmentImageViewer'
 import { thumbnailProps, useImageUploads } from './ImageUploadProgress'
+import { useOpenTranscriptImage } from './TranscriptImages'
+import { attachmentUrl, viewableImage } from './viewableImage'
 
 const chipClasses =
   'inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-(--theme-muted-panel-bg)'
-
-/** A small file can be its own preview, which leaves nothing larger to load. */
-function isOwnPreview({ previewUrl, size }: AttachmentRef): boolean {
-  const base64 = previewUrl?.match(/^data:[^,]*;base64,([^=]*)/)?.[1]
-  return base64 !== undefined && Math.floor((base64.length * 3) / 4) === size
-}
 
 // The longest side a thumbnail draws at: the `max-h` and `max-w` of its image.
 const THUMBNAIL_MAX = 200
@@ -102,23 +98,21 @@ export default function MessageAttachments({
 }) {
   const t = useChatConfig().strings.attachmentManager
   const uploads = useImageUploads()
+  const openInTranscript = useOpenTranscriptImage()
   const [viewing, setViewing] = useState<number | null>(null)
   const [drawn] = useState(() => new Map<string, string | undefined>())
   const thumbnails = useRef(new Map<number, HTMLElement>())
-  // Without a host viewer, the message's pictures open in the page's own.
+  // Without a host viewer, the message's pictures open in the transcript's, or in one of their
+  // own where no transcript holds them.
   const images: ViewableImage[] = []
   const items = attachments.map((att, i) => {
     const isImage = att.contentType?.startsWith('image/')
     const name = att.filename || (isImage ? t.unnamedImage : t.unnamedFile)
-    const url = att.id && downloadUrl ? downloadUrl(att.id) : undefined
-    // Only a URL that cannot run script becomes a link; an image still
-    // shows from any URL the host gives, since loading one runs nothing.
-    // The preview is only ever an image's source, so a data: URL suits it.
-    const href = safeUrl(url)
-    const src = isImage ? att.previewUrl || url : undefined
-    const fullUrl = isOwnPreview(att) ? undefined : url
-    const viewer =
-      src && !onOpen ? images.push({ name, filename: att.filename, src, fullUrl, href }) - 1 : -1
+    // Only a URL that cannot run script becomes a link.
+    const href = safeUrl(attachmentUrl(att, downloadUrl))
+    const image = viewableImage(att, downloadUrl, t.unnamedImage)
+    const src = image?.src
+    const viewer = image && !onOpen ? images.push(image) - 1 : -1
     // A message's files keep their order, so each is known by its place among them: once it
     // uploads, the host names it by another id, and the picture on screen is still the same one.
     const place = `${i}/${attachments.length}`
@@ -129,7 +123,12 @@ export default function MessageAttachments({
     <div className={cx('mt-3 flex flex-wrap items-start gap-2', className)}>
       {items.map(({ place, att, name, href, src, viewer }) => {
         const thumbnail = Boolean(src)
-        const open = onOpen ? () => onOpen(att) : viewer >= 0 ? () => setViewing(viewer) : undefined
+        const view = () => {
+          if (!openInTranscript?.(att, () => thumbnails.current.get(viewer))) {
+            setViewing(viewer)
+          }
+        }
+        const open = onOpen ? () => onOpen(att) : viewer >= 0 ? view : undefined
         const keepThumbnail = (element: HTMLElement | null) => {
           if (viewer < 0) {
             return

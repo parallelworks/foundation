@@ -11,6 +11,8 @@ import { useChatConfig } from '../core/config'
 
 /** An image sent or about to be sent, as the viewer shows it. */
 export interface ViewableImage {
+  /** What it is known by while others come and go around it; its place among them, without one. */
+  id?: string | undefined
   name: string
   /** The name a download saves it under. */
   filename?: string | undefined
@@ -89,7 +91,8 @@ export default function AttachmentImageViewer({
   const several = images.length > 1
   // Held against the image it was set for, so stepping starts at fit and closing keeps it
   // while the viewer fades; opening again starts at fit.
-  const [zoomed, setZoomed] = useState<{ index: number; zoom: number } | null>(null)
+  const known = image?.id ?? shown
+  const [zoomed, setZoomed] = useState<{ of: typeof known; zoom: number } | null>(null)
   const [wasOpen, setWasOpen] = useState(index !== null)
   if (wasOpen !== (index !== null)) {
     setWasOpen(index !== null)
@@ -97,10 +100,10 @@ export default function AttachmentImageViewer({
       setZoomed(null)
     }
   }
-  const zoom = zoomed && zoomed.index === shown ? zoomed.zoom : ZOOM_FIT
+  const zoom = zoomed && zoomed.of === known ? zoomed.zoom : ZOOM_FIT
   const setZoom = (next: number) => {
     if (index !== null) {
-      setZoomed({ index, zoom: next })
+      setZoomed({ of: known, zoom: next })
     }
   }
   // From the open index, not the closing one, so a key pressed while it fades out can't reopen it.
@@ -182,7 +185,7 @@ export default function AttachmentImageViewer({
           <div className="relative min-h-0 flex-1">
             {/* Keyed by image, so stepping never shows the last one's picture under the next one's name. */}
             <ImageStage
-              key={shown}
+              key={known}
               src={src}
               alt={image.name}
               zoom={zoom}

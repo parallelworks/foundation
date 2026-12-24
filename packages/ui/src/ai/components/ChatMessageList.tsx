@@ -36,6 +36,7 @@ import Markdown from '../ui/Markdown'
 import AgentMessageParts, { splitReply } from './agent/AgentMessageParts'
 import ChatMessage, { type MessageActions, type ReplySeam } from './ChatMessage'
 import { Reasoning, ReasoningBody } from './Reasoning'
+import { TranscriptImages } from './TranscriptImages'
 
 // How long after a click or key press inside the thread its growth counts as
 // the reader's own.
@@ -1584,89 +1585,86 @@ export default function ChatMessageList({
           <KeepPlace start={start} end={end} loadingRow={loadingRow} keep={keepPlace} />
           <ReaderHoldContext value={releaseReaderHold}>
             <RowMemoryContext value={memory}>
-              <MessageRows
-                {...rowProps}
-                messages={drawn}
-                attached={attached}
-                streaming={replying}
-                queuedIds={queuedIdsRef}
-                sent={sentRef}
-                unsent={unsent}
-                onRetryUnsent={onRetryUnsent}
-                onEditUnsent={onEditQueued}
-              />
-              {/* Thinking / "Thought for" section — visible during and after thinking */}
-              {attached && isStreaming && streamingReasoning && (
-                <div key="thinking" className="animate-chat-enter">
-                  <div className={cx('pt-3', !flush && 'sm:px-4')}>
-                    <Reasoning
-                      label={
-                        <ThinkingLabel
-                          startedAt={isThinking ? thinkingStartTime : undefined}
-                          finalDuration={finalThinkingDuration}
-                        />
-                      }
-                      shimmer={isThinking}
-                      open={reasoningOpen}
-                      onOpenChange={setReasoningOpen}
-                      onOpenPanel={
-                        onOpenReasoning &&
-                        (() => onOpenReasoning(streamingReasoning, finalThinkingDuration))
-                      }
-                      // While thinking, its tail, faded at the top, so the work shows without taking the page.
-                      preview={
-                        isThinking && (
-                          <ReasoningBody className="chat-reasoning-tail">
-                            <div ref={reasoningScrollRef} className="max-h-20 overflow-y-hidden">
-                              <Markdown isStreaming>{streamingReasoning}</Markdown>
-                            </div>
-                          </ReasoningBody>
-                        )
-                      }
-                    >
-                      <Markdown isStreaming={isThinking}>{streamingReasoning}</Markdown>
-                    </Reasoning>
+              <TranscriptImages
+                messages={given}
+                reply={[streamingPartsMessage, streamingMessage]}
+                streamingStore={streamingStore}
+                queued={queued.map(({ msg }) => msg)}
+                downloadUrl={attachmentDownloadUrl}
+                hostOpensSent={!!onOpenAttachment}
+              >
+                <MessageRows
+                  {...rowProps}
+                  messages={drawn}
+                  attached={attached}
+                  streaming={replying}
+                  queuedIds={queuedIdsRef}
+                  sent={sentRef}
+                  unsent={unsent}
+                  onRetryUnsent={onRetryUnsent}
+                  onEditUnsent={onEditQueued}
+                />
+                {/* Thinking / "Thought for" section — visible during and after thinking */}
+                {attached && isStreaming && streamingReasoning && (
+                  <div key="thinking" className="animate-chat-enter">
+                    <div className={cx('pt-3', !flush && 'sm:px-4')}>
+                      <Reasoning
+                        label={
+                          <ThinkingLabel
+                            startedAt={isThinking ? thinkingStartTime : undefined}
+                            finalDuration={finalThinkingDuration}
+                          />
+                        }
+                        shimmer={isThinking}
+                        open={reasoningOpen}
+                        onOpenChange={setReasoningOpen}
+                        onOpenPanel={
+                          onOpenReasoning &&
+                          (() => onOpenReasoning(streamingReasoning, finalThinkingDuration))
+                        }
+                        // While thinking, its tail, faded at the top, so the work shows without taking the page.
+                        preview={
+                          isThinking && (
+                            <ReasoningBody className="chat-reasoning-tail">
+                              <div ref={reasoningScrollRef} className="max-h-20 overflow-y-hidden">
+                                <Markdown isStreaming>{streamingReasoning}</Markdown>
+                              </div>
+                            </ReasoningBody>
+                          )
+                        }
+                      >
+                        <Markdown isStreaming={isThinking}>{streamingReasoning}</Markdown>
+                      </Reasoning>
+                    </div>
                   </div>
-                </div>
-              )}
-              {/* Tool calls and other parts streamed this turn, between the
-                thinking header and the answer — mirrors the stored-message
-                layout where parts precede content. */}
-              {attached && isStreaming && streamingParts.length > 0 && (
-                <div
-                  key="streaming-parts"
-                  className={cx('animate-chat-enter py-1', !flush && 'sm:px-4')}
-                >
-                  <AgentMessageParts message={streamingPartsMessage} isStreaming={isStreaming} />
-                </div>
-              )}
-              {/* Working indicator — until the answer starts streaming */}
-              {attached && showWorkingIndicator && (
-                <div key="waiting" className="animate-chat-enter">
-                  <div className={cx('py-3', !flush && 'sm:px-4')}>
-                    <div className="animate-shimmer text-shimmer text-sm">{tThinking.ellipsis}</div>
+                )}
+                {/* Tool calls and other parts streamed this turn, between the
+                  thinking header and the answer — mirrors the stored-message
+                  layout where parts precede content. */}
+                {attached && isStreaming && streamingParts.length > 0 && (
+                  <div
+                    key="streaming-parts"
+                    className={cx('animate-chat-enter py-1', !flush && 'sm:px-4')}
+                  >
+                    <AgentMessageParts message={streamingPartsMessage} isStreaming={isStreaming} />
                   </div>
-                </div>
-              )}
-              {attached && replying && (
-                <div key="streaming" data-reply="" className="animate-chat-enter">
-                  {streamingStore ? (
-                    <StoredReply
-                      store={streamingStore}
-                      onDraw={followBottom}
-                      allMessages={rowMessages}
-                      flush={flush}
-                      foldEveryRun={foldEveryRun}
-                      isStreaming={isStreaming}
-                      seam={writingSeam}
-                      attachmentDownloadUrl={attachmentDownloadUrl}
-                      onOpenAttachment={onOpenAttachment}
-                      onApprovalAnswer={onApprovalAnswer}
-                    />
-                  ) : (
-                    streamingMessage && (
-                      <ChatMessage
-                        message={streamingMessage}
+                )}
+                {/* Working indicator — until the answer starts streaming */}
+                {attached && showWorkingIndicator && (
+                  <div key="waiting" className="animate-chat-enter">
+                    <div className={cx('py-3', !flush && 'sm:px-4')}>
+                      <div className="animate-shimmer text-shimmer text-sm">
+                        {tThinking.ellipsis}
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {attached && replying && (
+                  <div key="streaming" data-reply="" className="animate-chat-enter">
+                    {streamingStore ? (
+                      <StoredReply
+                        store={streamingStore}
+                        onDraw={followBottom}
                         allMessages={rowMessages}
                         flush={flush}
                         foldEveryRun={foldEveryRun}
@@ -1676,43 +1674,59 @@ export default function ChatMessageList({
                         onOpenAttachment={onOpenAttachment}
                         onApprovalAnswer={onApprovalAnswer}
                       />
-                    )
-                  )}
-                </div>
-              )}
-              {attached &&
-                queued.map(({ msg, handedOver, removable, delivery, note, reads }, i) => (
-                  <QueuedMessage
-                    key={rowKey(msg)}
-                    message={msg}
-                    allMessages={rowMessages}
-                    flush={flush}
-                    attachmentDownloadUrl={attachmentDownloadUrl}
-                    onOpenAttachment={onOpenAttachment}
-                    handedOver={handedOver}
-                    delivery={delivery}
-                    unsent={note}
-                    onRetryUnsent={onRetryUnsent}
-                    // Grouped, a run of messages that read alike says so once, under its last. One
-                    // that failed always does, as its line is where it is sent again.
-                    showStatus={
-                      !grouped ||
-                      reads === 'failed' ||
-                      queued[i + 1]?.reads !== reads ||
-                      queued[i + 1]?.note?.text !== note?.text
-                    }
-                    grouped={grouped}
-                    stacked={grouped && i > 0}
-                    onRemove={!grouped && removable ? onRemoveQueued : undefined}
-                    onEdit={
-                      grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
-                    }
-                    onSendNow={reads === 'nextStep' && !batchPending ? onSendQueuedNow : undefined}
-                    sending={reads === 'sending'}
-                    sendNowShortcut={sendQueuedNowShortcut}
-                  />
-                ))}
-              {attached && footer}
+                    ) : (
+                      streamingMessage && (
+                        <ChatMessage
+                          message={streamingMessage}
+                          allMessages={rowMessages}
+                          flush={flush}
+                          foldEveryRun={foldEveryRun}
+                          isStreaming={isStreaming}
+                          seam={writingSeam}
+                          attachmentDownloadUrl={attachmentDownloadUrl}
+                          onOpenAttachment={onOpenAttachment}
+                          onApprovalAnswer={onApprovalAnswer}
+                        />
+                      )
+                    )}
+                  </div>
+                )}
+                {attached &&
+                  queued.map(({ msg, handedOver, removable, delivery, note, reads }, i) => (
+                    <QueuedMessage
+                      key={rowKey(msg)}
+                      message={msg}
+                      allMessages={rowMessages}
+                      flush={flush}
+                      attachmentDownloadUrl={attachmentDownloadUrl}
+                      onOpenAttachment={onOpenAttachment}
+                      handedOver={handedOver}
+                      delivery={delivery}
+                      unsent={note}
+                      onRetryUnsent={onRetryUnsent}
+                      // Grouped, a run of messages that read alike says so once, under its last. One
+                      // that failed always does, as its line is where it is sent again.
+                      showStatus={
+                        !grouped ||
+                        reads === 'failed' ||
+                        queued[i + 1]?.reads !== reads ||
+                        queued[i + 1]?.note?.text !== note?.text
+                      }
+                      grouped={grouped}
+                      stacked={grouped && i > 0}
+                      onRemove={!grouped && removable ? onRemoveQueued : undefined}
+                      onEdit={
+                        grouped && editable && i === queued.length - 1 ? onEditQueued : undefined
+                      }
+                      onSendNow={
+                        reads === 'nextStep' && !batchPending ? onSendQueuedNow : undefined
+                      }
+                      sending={reads === 'sending'}
+                      sendNowShortcut={sendQueuedNowShortcut}
+                    />
+                  ))}
+                {attached && footer}
+              </TranscriptImages>
             </RowMemoryContext>
           </ReaderHoldContext>
           <div className="h-8" />

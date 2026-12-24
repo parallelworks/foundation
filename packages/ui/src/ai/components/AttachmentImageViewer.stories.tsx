@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useMemo, useState } from 'react'
-import { makeStaticAdapter, StoryChat } from '../stories/harness'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { makeMessage, makeStaticAdapter, StoryChat, StoryViewport } from '../stories/harness'
+import type { AttachmentRef } from '../types'
 import AttachmentImageViewer from './AttachmentImageViewer'
+import ChatMessageList from './ChatMessageList'
 
 const meta: Meta = {
   title: 'Chat/Image viewer',
@@ -77,4 +80,67 @@ export const Arrives: StoryObj = {
 // The full image never comes, so the preview goes back to its own size and says so.
 export const Failed: StoryObj = {
   render: () => <Viewer fullUrl="data:image/png;base64,unreadable" />,
+}
+
+function picture(filename: string, width: number, height: number): AttachmentRef {
+  return {
+    id: `img-${filename}`,
+    filename,
+    contentType: 'image/png',
+    size: 48_200,
+    uploadedAt: '2026-08-16T10:12:00Z',
+    previewUrl: chart(width, height),
+    previewWidth: width,
+    previewHeight: height,
+  }
+}
+
+const conversation = [
+  makeMessage({
+    role: 'user',
+    content: 'The queue looks stuck. This is from this morning.',
+    attachments: [picture('queue-morning.png', 1200, 600)],
+  }),
+  makeMessage({
+    role: 'assistant',
+    content: '',
+    parts: [
+      { kind: 'text', text: 'I opened the dashboard to compare it with now.' },
+      {
+        kind: 'image',
+        images: [picture('queue-now.png', 1000, 500), picture('nodes-now.png', 900, 600)],
+      },
+      { kind: 'text', text: 'The queue has drained since, so it was the maintenance window.' },
+    ],
+  }),
+  makeMessage({
+    role: 'user',
+    content: 'Agreed, it is back to normal here too.',
+    attachments: [picture('queue-evening.png', 1200, 600)],
+  }),
+]
+
+// Opened from the first message, the viewer steps on to the images of the reply and of the
+// messages after it, counting them all.
+export const AcrossMessages: StoryObj = {
+  render: function AcrossMessagesStory() {
+    const adapter = useMemo(() => makeStaticAdapter(), [])
+    return (
+      <StoryChat adapter={adapter}>
+        <StoryViewport>
+          <div className="flex h-full flex-col bg-(--theme-panel-bg)">
+            <ChatMessageList messages={conversation} allMessages={conversation} />
+          </div>
+        </StoryViewport>
+      </StoryChat>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await page.findByRole('button', { name: 'queue-morning.png' }))
+    await waitFor(() => expect(page.getByRole('dialog')).toHaveFocus())
+    await userEvent.keyboard('{ArrowRight}')
+    await expect(await page.findByRole('dialog', { name: 'queue-now.png' })).toBeVisible()
+    await expect(page.getByText('2 of 4')).toBeVisible()
+  },
 }
