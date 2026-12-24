@@ -46,6 +46,8 @@ function bodies(): string[] {
 describe('openFence', () => {
   it('reads the code of every fence it reads as the pipeline parses it, the first line the same', () => {
     let read = 0
+    // Every body after one opener has the same first line, so each is parsed once, after the loop.
+    const heads = new Set<string>()
     for (const opener of OPENERS) {
       for (const body of bodies()) {
         const block = opener + body
@@ -55,9 +57,12 @@ describe('openFence', () => {
         }
         read++
         expect({ block, code: [fence.code] }).toEqual({ block, code: parsedCode(block) })
-        expect(parsedCode(fence.head)).toEqual([''])
         expect(block.startsWith(`${fence.head}\n`)).toBe(true)
+        heads.add(fence.head)
       }
+    }
+    for (const head of heads) {
+      expect(parsedCode(head)).toEqual([''])
     }
     // Most of them: those it leaves to the parser hold a line that might close the fence.
     expect(read).toBeGreaterThan(20_000)

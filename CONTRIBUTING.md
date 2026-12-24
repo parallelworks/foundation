@@ -33,6 +33,10 @@ for each npm package (`chore(<package>): release x.y.z`), built from merged PR t
 Merging one tags the Go module, or bumps the package's version, which publishes it to
 npm. Don't bump versions or push tags by hand.
 
+`publish.yml` waits for CI to pass on the release's own commit and doesn't run the tests
+again. If CI failed, was canceled or never ran for that commit, nothing is published: re-run
+CI's failed jobs, then re-run Publish.
+
 The npm packages' workspace is `packages/` (its `package.json`, lockfile and Biome config live
 there; run pnpm from that directory, or use `make`). The repository root is the Go module, so only
 Go changes release it. Release-please's files are in `.github/`.
