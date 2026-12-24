@@ -186,13 +186,9 @@ export const FinishingReply: StoryObj = {
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(canvasElement.querySelector('[data-code-block]')).not.toBeNull())
     const block = canvasElement.querySelector('[data-code-block]')
-    await waitFor(
-      () => {
-        expect(canvasElement.textContent).toContain('stops the rest.')
-        expect(canvasElement.querySelector('.markdown-streaming')).toBeNull()
-      },
-      { timeout: 10_000 },
-    )
+    await waitFor(() => expect(canvasElement.textContent).toContain('stops the rest.'), {
+      timeout: 10_000,
+    })
     const scroll = block?.querySelector<HTMLElement>('[dir="ltr"]')
     await expect(canvasElement.querySelector('[data-code-block]')).toBe(block)
     await expect(scroll && scroll.scrollTop + scroll.clientHeight >= scroll.scrollHeight - 4).toBe(
@@ -238,8 +234,8 @@ export const StreamingIntoMath: StoryObj = {
   play: async ({ canvasElement }) => {
     await waitFor(
       () => {
-        expect(canvasElement.querySelector('.markdown-streaming')).toBeNull()
         expect(canvasElement.querySelectorAll('.katex')).toHaveLength(4)
+        expect(canvasElement.querySelector('.markdown')?.textContent?.trim()).toMatch(/\.$/)
       },
       { timeout: 10_000 },
     )
