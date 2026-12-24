@@ -23,6 +23,10 @@ type HoverCardOpener =
 export type HoverCardProps = HoverCardOpener & {
   /** Mounted only while open, so a card that loads its own data loads on first hover. */
   card: ReactNode
+  /** The side it opens on, its start level with the anchor's: `bottom` unless given. `right`
+   *  suits an anchor in a list, whose next rows a card below would cover. It takes the other
+   *  side where there is no room. */
+  side?: 'bottom' | 'right' | undefined
   /** Opens on first render, for stories and screenshots. */
   defaultOpen?: boolean
   /** Open from outside, as with `at`. */
@@ -60,6 +64,7 @@ export function HoverCard({
   card,
   children,
   at,
+  side = 'bottom',
   defaultOpen = false,
   open,
   onOpenChange,
@@ -78,7 +83,7 @@ export function HoverCard({
       {children && <PreviewCard.Trigger delay={350} closeDelay={150} render={children} />}
       <PopupPortal as={PreviewCard.Portal}>
         <PreviewCard.Positioner
-          side="bottom"
+          side={side}
           align="start"
           sideOffset={8}
           collisionPadding={8}

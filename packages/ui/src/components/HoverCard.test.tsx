@@ -2,6 +2,8 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { onTestFinished } from 'vitest'
+import { mockViewport, placeAt } from '../test/layout'
 import { HoverCard } from './HoverCard'
 
 describe('HoverCard', () => {
@@ -84,6 +86,26 @@ describe('HoverCard', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'in card' }), { key: 'Escape' })
     await act(() => vi.advanceTimersByTimeAsync(500))
     expect(screen.queryByRole('button', { name: 'in card' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    // 8px under the anchor's bottom edge, from its left.
+    [undefined, 'bottom', 'translate(16px, 142px)'],
+    // 8px past its right edge, from its top.
+    ['right', 'right', 'translate(264px, 100px)'],
+  ] as const)('opens on the side it is given: %s', async (side, opened, place) => {
+    onTestFinished(mockViewport())
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    onTestFinished(() => anchor.remove())
+    placeAt(anchor, 16, 100, 240, 34)
+    render(<HoverCard at={anchor} open side={side} card={<p>card body</p>} />)
+    await act(() => vi.advanceTimersByTimeAsync(50))
+    const positioner = screen
+      .getByText('card body')
+      .closest<HTMLElement>('[data-side]')?.parentElement
+    expect(positioner).toHaveAttribute('data-side', opened)
+    expect(positioner?.style.transform).toBe(place)
   })
 
   describe('opened at an element the host watches', () => {

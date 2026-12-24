@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { type CSSProperties, useState } from 'react'
+import { type CSSProperties, useRef, useState } from 'react'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 import {
   AppFrame,
@@ -16,6 +16,7 @@ import { AppLink } from '../../components/AppLink'
 import { useContextMenu } from '../../components/ContextMenu'
 import { Drawer } from '../../components/Drawer'
 import { EmptyState } from '../../components/EmptyState'
+import { HoverCard } from '../../components/HoverCard'
 import { useShortcutFormat } from '../../components/Kbd'
 import type { MenuEntry } from '../../components/MenuEntries'
 import { RunStatusIcon } from '../../components/RunStatusIcon'
@@ -165,6 +166,7 @@ function TaskSidebar({
   links = false,
   fill = false,
   keyboard = false,
+  titleTooltip = true,
   loading = false,
   groupsStorageKey = 'storyTaskSidebarGroups',
   onToggle,
@@ -183,6 +185,8 @@ function TaskSidebar({
   links?: boolean
   /** Rows rename and delete from their menu, and delete from the keyboard. */
   keyboard?: boolean
+  /** False where a card beside the row says the whole title. */
+  titleTooltip?: boolean
 }) {
   const [collapsed, setCollapsed] = useState(startCollapsed)
   const [tasks, setTasks] = useState(initialTasks)
@@ -214,6 +218,7 @@ function TaskSidebar({
             leading={t.state !== 'idle' && <TaskMark state={t.state} size="row" />}
             title={t.title}
             time={t.age}
+            titleTooltip={titleTooltip}
             detail={t.host && <span className="truncate font-mono theme-muted-text">{t.host}</span>}
           />
         )
@@ -379,6 +384,63 @@ export const FoldedGroups: StoryObj<{ folded: string[] }> = {
     await expect(canvas.queryByText('Fix the flaky upload test')).toBeNull()
     await userEvent.click(running)
     await expect(canvas.getByText('Fix the flaky upload test')).toBeVisible()
+  },
+}
+
+/** One card for the whole list, opened beside whichever row the pointer rests on. */
+function RowCardsExample({ titleTooltip }: { titleTooltip: boolean }) {
+  const [row, setRow] = useState<Element | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const later = (next: Element | null, ms: number) => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setRow(next), ms)
+  }
+  const task = TASKS.find((t) => row?.textContent?.includes(t.title))
+  return (
+    <div
+      className="contents"
+      onPointerOver={(e) => {
+        const at = (e.target as Element).closest('[data-sidebar-row]')
+        if (at) {
+          later(at, row ? 0 : 300)
+        }
+      }}
+      onPointerOut={() => later(null, 200)}
+    >
+      <TaskSidebar tasks={TASKS} startCollapsed={false} links titleTooltip={titleTooltip} />
+      <HoverCard
+        at={row}
+        open={row !== null}
+        side="right"
+        onOpenChange={(open) => !open && later(null, 0)}
+        onPointerLeave={() => later(null, 200)}
+        card={
+          // Over, not enter: a row's menu button can change under a pointer leaving it, and
+          // React then misses the enter.
+          <div className="w-72 p-3 text-sm" onPointerOver={() => clearTimeout(timer.current)}>
+            <p className="m-0 font-semibold">{task?.title}</p>
+            <p className="m-0 mt-1 theme-muted-text">{task?.host ?? 'Not running'}</p>
+          </div>
+        }
+      />
+    </div>
+  )
+}
+
+/** Rows that open a `HoverCard` of the host's beside them, with the whole title in it, so their
+ *  own title tooltip is off (`titleTooltip`). */
+export const RowCards: StoryObj<{ titleTooltip: boolean }> = {
+  args: { titleTooltip: false },
+  argTypes: {
+    titleTooltip: {
+      control: 'boolean',
+      description: 'A clipped title also shows whole in a tooltip (SidebarRowBody `titleTooltip`)',
+    },
+  },
+  render: (args) => <RowCardsExample {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.hover(within(canvasElement).getByText(/^Bump the build image/))
+    await waitFor(() => expect(screen.getAllByText(/^Bump the build image/)).toHaveLength(2))
   },
 }
 
