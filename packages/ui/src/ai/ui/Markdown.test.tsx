@@ -18,13 +18,11 @@ describe('Markdown', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  // The chat's caret rule matches this class rather than the inline style that sets the caret, which
-  // would make every inline style change on the page restyle the subtree it changed in.
-  it('marks a reply being written by a class, for its caret', async () => {
-    const { container, rerender } = render(<Markdown isStreaming>writing</Markdown>)
-    await waitFor(() => expect(container.querySelector('.markdown-streaming')).not.toBeNull())
-    rerender(<Markdown isStreaming={false}>written</Markdown>)
-    await waitFor(() => expect(container.querySelector('.markdown-streaming')).toBeNull())
+  // A turn can work on long after its last word, where a caret would sit still and look stuck.
+  it.each(['Written.', '- Written.'])('draws no caret after streamed text: %s', async (text) => {
+    const { container } = render(<Markdown isStreaming>{text}</Markdown>)
+    await screen.findByText('Written.')
+    expect(container.querySelector('[style*="--streamdown-caret"]')).toBeNull()
   })
 
   it('lets the chat host override a tag via config.markdownComponents', async () => {

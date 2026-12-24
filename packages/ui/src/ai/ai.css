@@ -503,27 +503,6 @@
   color: color-mix(in oklab, var(--theme-accent, #06354f) 70%, var(--theme-panel-bg, #fff));
 }
 
-/* The reply being written ends in the accent's caret. Matched by a class, not by the inline style
-   that sets the caret: a rule reaching past an element its style attribute selects makes every
-   inline style change anywhere on the page restyle that element's whole subtree. */
-.chat-thread .markdown-streaming > :last-child::after {
-  color: var(--chat-accent);
-}
-
-/* A list's caret follows its last item's text rather than sitting on a line
-   of its own under the list. */
-.markdown-streaming > :is(ul, ol):last-child:not([data-sd-caret-hidden])::after {
-  content: none;
-}
-.markdown-streaming > :is(ul, ol):last-child > li:last-child::after {
-  display: inline;
-  vertical-align: baseline;
-  content: var(--streamdown-caret);
-}
-.chat-thread .markdown-streaming > :is(ul, ol):last-child > li:last-child::after {
-  color: var(--chat-accent);
-}
-
 /* A field among the rows scrolls into view clear of the prompt pinned over the top of them, and
    with the box and focus ring around it in view below. */
 [data-transcript] :is(input, textarea) {

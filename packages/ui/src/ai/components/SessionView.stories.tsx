@@ -22,6 +22,7 @@ import {
 } from '../stories/harness'
 import type { ChatMessage } from '../types'
 import { NoticeCard } from '../ui/Notice'
+import ActivityLine from './agent/ActivityLine'
 import type { RecalledMessage } from './ChatInput'
 import type { MessageAction } from './ChatMessage'
 import type { UnsentMessage } from './ChatMessageList'
@@ -1046,6 +1047,58 @@ function CompactedMidTurnExample() {
  *  it does after scrolling up and Jump to latest. */
 export const CompactedMidTurn: StoryObj = {
   render: () => <CompactedMidTurnExample />,
+}
+
+type TextWrittenTurnRunningArgs = { endsIn: 'paragraph' | 'list' }
+
+const WRITTEN: Record<TextWrittenTurnRunningArgs['endsIn'], string> = {
+  paragraph:
+    "I'll start with the two tests that fail on every run, then look at the one that only times out on a slow runner.",
+  list: "I'll take these in order:\n\n- The two tests that fail on every run\n- The one that only times out on a slow runner",
+}
+
+function TextWrittenTurnRunningExample({ endsIn }: TextWrittenTurnRunningArgs) {
+  const [startedAt] = useState(() => new Date(Date.now() - 22_000).toISOString())
+  const [store] = useState(() => {
+    const running = makeReplyStore()
+    running.set(
+      makeMessage({
+        id: 'text-written',
+        content: null,
+        parts: [{ kind: 'text', text: WRITTEN[endsIn] }],
+      }),
+    )
+    return running
+  })
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <SessionView
+          sessionKey="story-text-written"
+          messages={session}
+          streamingStore={store}
+          turn={{ running: true, onStop: () => {} }}
+          onSend={async () => true}
+          flush
+          foldEveryRun
+          workingIndicator={false}
+          composer={{
+            attachments: false,
+            requireModel: false,
+            activity: <ActivityLine word="Percolating" startedAt={startedAt} />,
+          }}
+        />
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A turn that has written its text and works on without showing anything new yet. The text reads
+ *  as finished; the line over the composer says the turn is still running. */
+export const TextWrittenTurnRunning: StoryObj<TextWrittenTurnRunningArgs> = {
+  args: { endsIn: 'paragraph' },
+  argTypes: { endsIn: { control: 'inline-radio', options: ['paragraph', 'list'] } },
+  render: (args) => <TextWrittenTurnRunningExample key={args.endsIn} {...args} />,
 }
 
 const answeredApprovalReply = [
