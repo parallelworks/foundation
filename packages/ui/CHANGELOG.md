@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.177.0](https://github.com/parallelworks/foundation/compare/ui-v0.176.0...ui-v0.177.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a sent message rises into the transcript, and says when its files didn't upload ([#1027](https://github.com/parallelworks/foundation/issues/1027)) ([7328cd4](https://github.com/parallelworks/foundation/commit/7328cd41f0a40b3e4488893aabed4f9dd82d8dcc))
+
 ## [0.176.0](https://github.com/parallelworks/foundation/compare/ui-v0.175.0...ui-v0.176.0) (2026-12-23)
 
 
