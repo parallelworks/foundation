@@ -8,7 +8,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A new push to a PR cancels the CI of its last one. Each push to canary runs
+  # to the end, because publish.yml publishes only a commit whose CI passed.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -184,8 +186,8 @@ jobs:
           persist-credentials: false
           # A PR checkout is a merge commit; its first parent is the tested base.
           fetch-depth: 2
-      - name: Test change detection
-        run: node --test .github/scripts/changes.test.mjs
+      - name: Test the workflows' scripts
+        run: node --test '.github/scripts/*.test.mjs'
       - name: Detect affected checks
         id: changes
         if: github.event_name == 'pull_request'

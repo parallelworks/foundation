@@ -1,7 +1,7 @@
 name: Publish
 
 # Merging a release-please PR that bumps a package's version publishes each
-# package whose version is not yet on npm.
+# package whose version is not yet on npm, once CI has passed for that commit.
 on:
   push:
     branches: [canary]
@@ -15,7 +15,29 @@ concurrency:
 permissions: {}
 
 jobs:
+  # CI tests the same push, so this waits for its result instead of running the
+  # tests again. A workflow_run trigger would wait without a runner, but it runs
+  # as canary's newest commit, which the provenance would then name instead of
+  # the commit that was tested and built.
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read # read the commit's CI run
+      contents: read # checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for CI to pass on this commit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ci-passed.mjs
+
+  # Runs only if ci succeeded, so nothing here holds an npm credential for a
+  # commit CI has not passed.
   publish:
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -36,8 +58,6 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-        working-directory: packages
-      - run: pnpm test
         working-directory: packages
       - name: Publish unreleased versions
         run: |
