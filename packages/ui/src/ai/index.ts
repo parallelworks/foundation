@@ -45,6 +45,7 @@ export {
   type MessageAction,
   type MessageActions,
 } from './components/ChatMessage'
+export type { UnsentMessage } from './components/ChatMessageList'
 export { default as ChatMessageList } from './components/ChatMessageList'
 export { default as ChatSidebar } from './components/ChatSidebar'
 export {

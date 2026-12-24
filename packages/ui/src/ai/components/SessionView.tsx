@@ -53,6 +53,8 @@ export interface SessionViewProps {
   onSendQueuedNow?: ListProps['onSendQueuedNow']
   sendingQueuedNow?: ListProps['sendingQueuedNow']
   sendQueuedNowShortcut?: ListProps['sendQueuedNowShortcut']
+  unsent?: ListProps['unsent']
+  onRetryUnsent?: ListProps['onRetryUnsent']
   /** A turn the chat provider does not run, such as an agent session's: it
    *  drives the composer's Stop and Escape in place of the provider's stream. */
   turn?: { running: boolean; onStop: () => void; stopping?: boolean }
@@ -145,6 +147,8 @@ export default function SessionView({
   onSendQueuedNow,
   sendingQueuedNow,
   sendQueuedNowShortcut,
+  unsent,
+  onRetryUnsent,
   turn,
   onSend,
   addsToTranscript,
@@ -304,7 +308,7 @@ export default function SessionView({
   const send = useCallback<typeof onSend>(
     (...args) => {
       if (addsToTranscript?.(args[0]) ?? true) {
-        listRef.current?.jumpToLatest()
+        listRef.current?.send()
       }
       return onSend(...args)
     },
@@ -359,6 +363,8 @@ export default function SessionView({
             onSendQueuedNow={onSendQueuedNow}
             sendingQueuedNow={sendingQueuedNow}
             sendQueuedNowShortcut={sendQueuedNowShortcut}
+            unsent={unsent}
+            onRetryUnsent={onRetryUnsent}
             {...(turn ? { isStreaming: turn.running } : {})}
             editingMessageId={editingId}
             {...(showAuthor !== undefined ? { showAuthor } : {})}

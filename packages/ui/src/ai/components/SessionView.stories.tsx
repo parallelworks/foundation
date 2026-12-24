@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { BranchIcon } from '../../icons'
 import { FIND_IN_TRANSCRIPT_EVENT } from '../core/events'
@@ -10,6 +10,7 @@ import {
   makeAgentHistory,
   makeAgentTurn,
   makeApprovalPart,
+  makeImageAttachments,
   makeLongConversation,
   makeMessage,
   makePaste,
@@ -23,6 +24,9 @@ import type { ChatMessage } from '../types'
 import { NoticeCard } from '../ui/Notice'
 import type { RecalledMessage } from './ChatInput'
 import type { MessageAction } from './ChatMessage'
+import type { UnsentMessage } from './ChatMessageList'
+import { ComposerImages } from './ComposerImages'
+import { ImageUploadProgress } from './ImageUploadProgress'
 import SessionView, { type SessionViewHandle } from './SessionView'
 
 const meta: Meta = {
@@ -555,6 +559,167 @@ export const TakeBack: StoryObj<TakeBackArgs> = {
     },
   },
   render: (args) => <TakeBackExample key={String(args.withPaste)} {...args} />,
+}
+
+type SendWithImageArgs = { uploadMs: number; fails: boolean; running: boolean }
+
+const PICTURE = makeImageAttachments().slice(0, 1)
+
+function SendWithImageExample({ uploadMs, fails, running }: SendWithImageArgs) {
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
+    ...makeLongConversation(6, 'send-with-image').messages,
+    ...session,
+  ])
+  const [draft, setDraft] = useState(true)
+  const [unsent, setUnsent] = useState<{ message: ChatMessage; failed: boolean } | null>(null)
+  const [percent, setPercent] = useState<number | undefined>(undefined)
+  const [replying, setReplying] = useState(running)
+  const [store] = useState(makeReplyStore)
+  const [tries, setTries] = useState(0)
+  const id = useId()
+
+  const reply = useCallback(() => {
+    let words = 0
+    const timer = setInterval(() => {
+      words += 2
+      const parts = [{ kind: 'text' as const, text: STREAMED.slice(0, words).join(' ') }]
+      const next = makeMessage({ id: `${id}-reply`, content: null, parts })
+      if (words < STREAMED.length) {
+        store.set(next)
+        return
+      }
+      clearInterval(timer)
+      store.set(null)
+      setMessages((current) => [...current, { ...next, id: `${id}-replied` }])
+      setReplying(false)
+    }, 60)
+  }, [id, store])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each send and each retry uploads anew
+  useEffect(() => {
+    if (tries === 0) {
+      return
+    }
+    const began = performance.now()
+    const timer = setInterval(() => {
+      const sent = Math.min(100, (100 * (performance.now() - began)) / uploadMs)
+      const failing = fails && tries === 1
+      if (sent < (failing ? 60 : 100)) {
+        setPercent(sent)
+        return
+      }
+      clearInterval(timer)
+      setPercent(undefined)
+      setUnsent((current) => {
+        if (current && !failing) {
+          setMessages((all) => [...all, current.message])
+          setReplying(true)
+          reply()
+        }
+        return current && failing ? { ...current, failed: true } : null
+      })
+    }, 100)
+    return () => clearInterval(timer)
+  }, [tries])
+
+  const status: UnsentMessage | undefined = unsent?.failed
+    ? { state: 'failed', text: "The image didn't upload, so this message wasn't sent." }
+    : running
+      ? { state: 'uploading', text: 'Uploading the image' }
+      : undefined
+  const waiting = unsent ? [unsent.message] : []
+  const takeBack = () => {
+    setUnsent(null)
+    setTries(0)
+    setPercent(undefined)
+    setDraft(true)
+    return Promise.resolve(waiting.map((m) => ({ text: m.content ?? '' })))
+  }
+  return (
+    <StoryChat>
+      <StoryViewport>
+        <ImageUploadProgress
+          percentages={new Map(percent === undefined ? [] : [['img-preview', percent]])}
+          label={() => 'Uploading queue-depth.png'}
+        >
+          <SessionView
+            sessionKey="story-send-with-image"
+            messages={running ? messages : [...messages, ...waiting]}
+            {...(running ? { queuedMessages: waiting } : {})}
+            queueDelivery="nextStep"
+            streamingStore={store}
+            unsent={new Map(unsent && status ? [[unsent.message.id, status]] : [])}
+            onRetryUnsent={() => {
+              setUnsent((current) => current && { ...current, failed: false })
+              setTries((n) => n + 1)
+            }}
+            turn={{
+              running: replying || (!!unsent && !unsent.failed),
+              onStop: () => setReplying(false),
+            }}
+            onSend={(content) => {
+              setDraft(false)
+              const message = makeMessage({ role: 'user', content, attachments: PICTURE })
+              setUnsent({ message, failed: false })
+              setTries((n) => n + 1)
+              return true
+            }}
+            flush
+            foldEveryRun
+            pinPrompt
+            workingIndicator={false}
+            composer={{
+              attachments: false,
+              requireModel: false,
+              recall: { available: waiting.length > 0, take: takeBack },
+              notices: draft && (
+                <ComposerImages
+                  images={PICTURE.map((a) => ({
+                    id: a.id,
+                    name: a.filename,
+                    src: a.previewUrl ?? '',
+                  }))}
+                  label="Images to send"
+                  removeLabel={(name) => `Remove ${name}`}
+                  onRemove={() => setDraft(false)}
+                />
+              ),
+            }}
+          />
+        </ImageUploadProgress>
+      </StoryViewport>
+    </StoryChat>
+  )
+}
+
+/** A message sent while its picture is still uploading shows at once, where the composer held
+ *  it: the rows above rise to make room, and the upload goes on over the picture. When it fails,
+ *  the message stays and says so, with Retry and Edit; Edit, Stop and Escape put the text and
+ *  the picture back in the composer. Sent into a running turn, it waits in the queue. */
+export const SendWithImage: StoryObj<SendWithImageArgs> = {
+  args: { uploadMs: 2_500, fails: false, running: false },
+  argTypes: {
+    uploadMs: { control: { type: 'range', min: 0, max: 10_000, step: 250 } },
+    fails: { control: 'boolean', description: 'The first upload fails, and a retry succeeds' },
+    running: { control: 'boolean', description: 'Sent while a turn runs' },
+  },
+  render: (args) => <SendWithImageExample key={JSON.stringify(args)} {...args} />,
+}
+
+export const ImageDidNotUpload: typeof SendWithImage = {
+  ...SendWithImage,
+  args: { ...SendWithImage.args, uploadMs: 200, fails: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const box = canvas.getByPlaceholderText('Ask anything')
+    await userEvent.type(box, 'The queue looks stuck here. Is it the partition limit?{Enter}')
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Retry' })).toBeVisible())
+  },
+}
+
+export const ImageDidNotUploadQueued: typeof SendWithImage = {
+  ...ImageDidNotUpload,
+  args: { ...ImageDidNotUpload.args, running: true },
 }
 
 type HandBackArgs = { failMs: number }

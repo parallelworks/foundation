@@ -37,6 +37,15 @@ describe('sliceReplies', () => {
     expect(sliceReplies(messages)).toBe(messages)
   })
 
+  it('keeps the row a reply had on its first slice alone, so no two share one', () => {
+    const rows = sliceReplies([reply(calls(0, LONG), { rowId: 'own-1' })]).map(
+      (m) => m.rowId ?? m.id,
+    )
+
+    expect(rows[0]).toBe('own-1')
+    expect(new Set(rows).size).toBe(rows.length)
+  })
+
   it(`cuts a longer reply every ${SLICE_PARTS} parts, each slice continuing the one before`, () => {
     const whole = reply(calls(0, LONG))
 

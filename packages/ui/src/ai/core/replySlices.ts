@@ -58,7 +58,12 @@ function slice(message: Message): Message[] {
     const drawn =
       kept && kept.id === id && sameParts(kept.parts, share)
         ? kept
-        : { ...(last ? message : rest), id, parts: share, ...(k > 0 ? { continues: true } : {}) }
+        : {
+            ...(last ? message : rest),
+            id,
+            parts: share,
+            ...(k > 0 ? { continues: true, rowId: undefined } : {}),
+          }
     if (first) {
       byFirstPart.set(first, drawn)
     }

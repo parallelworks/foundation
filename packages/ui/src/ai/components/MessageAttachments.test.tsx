@@ -32,6 +32,12 @@ class FakeImage {
   constructor() {
     loads.push(this)
   }
+  decode() {
+    return new Promise<void>((resolve, reject) => {
+      this.onload = resolve
+      this.onerror = () => reject(new Error('undecodable'))
+    })
+  }
 }
 
 beforeEach(() => {
@@ -478,4 +484,70 @@ describe('message image viewer zoom', () => {
     const reopened = await screen.findByRole('dialog', { name: 'b.png' })
     expect(within(reopened).getByText('100%')).toBeInTheDocument()
   })
+})
+
+it.each(['onload', 'onerror'] as const)(
+  'keeps an uploaded picture on screen until the one that takes its place is ready (%s)',
+  async (settled) => {
+    const picked = image('[Image #1]', { previewUrl: 'blob:picked' })
+    const { rerender } = render(<MessageAttachments attachments={[picked]} />)
+    const picture = screen.getByRole('img')
+
+    const uploaded = image('/files/1', { previewUrl: PREVIEW, filename: '[Image #1].png' })
+    rerender(<MessageAttachments attachments={[uploaded]} />)
+    expect(screen.getByRole('img')).toBe(picture)
+    expect(picture).toHaveAttribute('src', 'blob:picked')
+
+    await act(async () => loads.at(-1)?.[settled]?.())
+    expect(screen.getByRole('img')).toBe(picture)
+    expect(picture).toHaveAttribute('src', PREVIEW)
+  },
+)
+
+it('starts from the picture on screen when it becomes a link to the file', async () => {
+  const link = (id: string) => (id.startsWith('/files/') ? id : '')
+  const { rerender } = render(
+    <MessageAttachments
+      attachments={[image('[Image #1]', { previewUrl: 'blob:picked' })]}
+      downloadUrl={link}
+    />,
+  )
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+
+  rerender(
+    <MessageAttachments
+      attachments={[image('/files/1', { previewUrl: PREVIEW })]}
+      downloadUrl={link}
+    />,
+  )
+  const picture = within(screen.getByRole('link')).getByRole('img')
+  expect(picture).toHaveAttribute('src', 'blob:picked')
+  await act(async () => loads.at(-1)?.onload?.())
+  expect(picture).toHaveAttribute('src', PREVIEW)
+})
+
+it('swaps a picture at once where the browser cannot decode it ahead', async () => {
+  vi.stubGlobal(
+    'Image',
+    class {
+      src = ''
+    },
+  )
+  const { rerender } = render(
+    <MessageAttachments attachments={[image('a', { previewUrl: 'blob:picked' })]} />,
+  )
+  await act(async () =>
+    rerender(<MessageAttachments attachments={[image('a', { previewUrl: PREVIEW })]} />),
+  )
+  expect(screen.getByRole('img')).toHaveAttribute('src', PREVIEW)
+})
+
+it('never shows a picture in the place of another once one before it goes', () => {
+  const [first, second] = [
+    image('a', { previewUrl: 'blob:first' }),
+    image('b', { previewUrl: 'blob:second' }),
+  ]
+  const { rerender } = render(<MessageAttachments attachments={[first, second]} />)
+  rerender(<MessageAttachments attachments={[second]} />)
+  expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:second')
 })
