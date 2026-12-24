@@ -2,14 +2,21 @@ name: Publish
 
 # Merging a release-please PR that bumps a package's version publishes each
 # package whose version is not yet on npm, once CI has passed for that commit.
+# Run by hand with a pull request's number, it publishes that PR as a snapshot
+# instead. That is here because npm trusts only this file to publish.
 on:
   push:
     branches: [canary]
     paths: ['packages/*/package.json']
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request to publish as a snapshot (empty publishes releases)
+        type: string
 
 concurrency:
-  group: publish
+  # Snapshots have their own group: a queued one would cancel a queued release.
+  group: publish${{ inputs.pr && format('-pr-{0}', inputs.pr) || '' }}
   cancel-in-progress: false
 
 permissions: {}
@@ -20,6 +27,7 @@ jobs:
   # as canary's newest commit, which the provenance would then name instead of
   # the commit that was tested and built.
   ci:
+    if: ${{ !inputs.pr }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -73,3 +81,29 @@ jobs:
             echo "Publishing $name@$version"
             (cd "$dir" && pnpm publish --provenance --access public --no-git-checks)
           done
+
+  # Only people who can push to the repository can start this, and only for one
+  # of its own branches. It runs canary's code and none of the PR's: CI packed
+  # the PR without credentials, and snapshot.mjs sets the name, version and tag.
+  snapshot:
+    if: ${{ inputs.pr && github.ref == 'refs/heads/canary' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # find and download the packages CI packed
+      contents: read # checkout
+      id-token: write # npm trusted publishing
+      pull-requests: read # read the PR and the files it changes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Publish the pull request's packages as a snapshot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: node .github/scripts/snapshot.mjs

@@ -46,3 +46,35 @@ A new npm package goes in `.github/release-please-config.json` with `"initial-ve
 `initial-version`, release-please starts a new package at 1.0.0). npm trusted publishing needs the package to
 exist, so publish that first version by hand (`npm publish` from the package, at the release
 PR's commit) before merging the release PR.
+
+## Trying a change before it is released
+
+A pull request's packages can be published to npm as a snapshot, so an application can try a
+change before it merges, and several changes can go into one release. Once the PR's `js-package`
+job has passed, run Publish from `canary` with the PR's number:
+
+```sh
+gh workflow run publish.yml -f pr=123
+```
+
+It publishes each package the PR changes as `0.0.0-pr.<number>.g<commit>`, under the tag
+`pr-<number>`. The run's summary has the command that installs them:
+
+```sh
+pnpm add --save-exact @parallelworks/ui@0.0.0-pr.123.g1a2b3c4
+```
+
+- Pin the exact version: a caret range on one snapshot also matches other PRs' snapshots.
+- Snapshots are for trying a change. Don't merge an application change that depends on one.
+- Each publish is of the PR's last commit, merged into `canary` as CI tested it. After a new
+  push, run it again. A commit is published once.
+- Packages in one snapshot depend on each other's snapshots.
+- Starting it takes write access, and the PR's branch must be in this repository, not a fork.
+- A snapshot has no provenance, because npm would name `canary` as its source. Its `gitHead` is
+  the PR's commit. An application that sets pnpm's `minimumReleaseAge` or `trustPolicy:
+  no-downgrade` has to exclude these packages from them to install one.
+
+npm keeps every published version, so old snapshots stay installable, but nothing resolves to one
+unless it asks for it. When a PR closes, an npm maintainer can remove its tag with
+`npm dist-tag rm @parallelworks/ui pr-123`. If one should not have been published, a maintainer
+can `npm unpublish` that version within 72 hours, and `npm deprecate` it after that.

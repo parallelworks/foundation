@@ -168,6 +168,22 @@ jobs:
       - name: Build and verify packages
         # Installs the packed tarball into a fresh project, as a consumer would.
         run: make -C .. verify-build
+      # publish.yml can publish these as a snapshot of the PR (see
+      # CONTRIBUTING.md). They are packed here because a run on canary, which
+      # holds the npm credentials and can write canary's caches, must not run a
+      # PR's code. A fork's PR gets no snapshot.
+      - name: Pack the packages for a snapshot
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        run: pnpm -r pack --out "$RUNNER_TEMP/packages/%s.tgz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: packages-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/packages/
+          if-no-files-found: error
+          overwrite: true # a re-run replaces the last attempt's
+          retention-days: 7
+          compression-level: 0 # the tarballs are compressed already
 
   # Audits the workflows themselves: unpinned actions, template injection,
   # excessive permissions, cache poisoning in release jobs.
