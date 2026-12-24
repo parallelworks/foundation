@@ -1,6 +1,7 @@
 package dev
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -296,20 +297,25 @@ func writable(dir string) {
 	})
 }
 
-// cacheGrace keeps the entries used this long before a build started, which
-// it may be reading: Go refreshes an entry's time on use only once that time
-// is an hour old, so it lags the last use by up to an hour, and the go command
-// looks up what its tools read before it starts them.
-const cacheGrace = 2 * time.Hour
+// How far back an entry's time can be and a build still be reading it. Go
+// refreshes the time when it looks an entry up, but only once it is an hour
+// old, so it lags the last use by up to an hour.
+const (
+	// buildGrace is for a running build, which looked up all it reads since it
+	// started. The minute covers ps giving that start to the second.
+	buildGrace = time.Hour + time.Minute
+	// idleGrace is for what dev cannot see: a tool that asked go list for the
+	// cache's files, now gone, and has an hour to read them.
+	idleGrace = 2 * time.Hour
+)
 
 // trimGoCache removes the least recently used entries of c, a Go build cache,
 // until it holds at most limit bytes, and further while the disk holding
 // it has less than minFree bytes free (0: no floor). It keeps every entry used
-// within cacheGrace before since: now, or when the oldest build running
-// started. Go trims only entries unused for five days, which never bounds the
-// cache of a machine building every day. Entries are content-addressed and
+// since cutoff. Go trims only entries unused for five days, which never bounds
+// the cache of a machine building every day. Entries are content-addressed and
 // written by rename, so a removed one is rebuilt, never corrupt.
-func trimGoCache(c goCache, limit, minFree int64, since time.Time, dryRun bool, out io.Writer) error {
+func trimGoCache(c goCache, limit, minFree int64, cutoff time.Time, dryRun bool, out io.Writer) error {
 	total := c.size
 	target, floor := limit, ""
 	if minFree > 0 {
@@ -322,7 +328,6 @@ func trimGoCache(c goCache, limit, minFree int64, since time.Time, dryRun bool, 
 			floor = fmt.Sprintf("; %s free, under --min-free %s", formatSize(free), formatSize(minFree))
 		}
 	}
-	cutoff := since.Add(-cacheGrace)
 	slices.SortFunc(c.entries, func(a, b cacheEntry) int { return a.used.Compare(b.used) })
 	for _, e := range c.entries {
 		if total <= target || !e.used.Before(cutoff) {
@@ -436,12 +441,14 @@ type process struct {
 // listProcesses lists the running processes; a variable so that tests do
 // not depend on what the machine is running.
 var listProcesses = func(ctx context.Context) ([]process, error) {
+	// Before ps runs, so that however long it takes, no process seems to have
+	// started later than it did.
+	now := time.Now()
 	// -ww: ps would otherwise cut lines to an exported COLUMNS.
 	b, err := exec.CommandContext(ctx, "ps", "-A", "-ww", "-o", "pid=,ppid=,etime=,args=").Output()
 	if err != nil {
 		return nil, fmt.Errorf("ps: %w", err)
 	}
-	now := time.Now()
 	var procs []process
 	for line := range strings.SplitSeq(string(b), "\n") {
 		f := strings.Fields(line)
@@ -494,22 +501,125 @@ var goCacheUsers = []string{"build", "test", "vet", "fix", "run", "install", "li
 // command or on their own.
 var cacheTools = []string{"compile", "link", "vet", "fix", "asm", "cgo", "golangci-lint"}
 
-// oldestBuild returns the process reading Go's build cache that started
-// first, nil when none runs. Removing an entry under it breaks it: the go
-// command hands compile and the linters paths into the cache it has just
-// looked up.
-func oldestBuild(procs []process) *process {
+// goBuild is a running process that reads a Go build cache.
+type goBuild struct {
+	process
+	cache os.FileInfo // the cache's directory, nil when dev cannot tell which
+}
+
+// goBuilds returns the processes reading a Go build cache, oldest first.
+// Removing an entry under one breaks it: the go command hands compile and the
+// linters paths into the cache it has just looked up.
+func goBuilds(procs []process) []goBuild {
 	children := map[int][]process{}
 	for _, p := range procs {
 		children[p.ppid] = append(children[p.ppid], p)
 	}
-	var oldest *process
-	for i, p := range procs {
-		if readsGoCache(p, children[p.pid]) && (oldest == nil || p.start.Before(oldest.start)) {
-			oldest = &procs[i]
+	var builds []goBuild
+	for _, p := range procs {
+		if !readsGoCache(p, children[p.pid]) {
+			continue
+		}
+		b := goBuild{process: p}
+		if dir, err := processGoCache(p); err == nil {
+			b.cache = dir
+		}
+		builds = append(builds, b)
+	}
+	slices.SortStableFunc(builds, func(a, b goBuild) int { return a.start.Compare(b.start) })
+	return builds
+}
+
+// oldestBuild returns the build that started first of those that may read the
+// cache in dir, nil when none does. One whose cache dev cannot tell may read
+// any.
+func oldestBuild(builds []goBuild, dir string) *goBuild {
+	info, err := os.Stat(dir)
+	for i, b := range builds {
+		if err != nil || b.cache == nil || os.SameFile(info, b.cache) {
+			return &builds[i]
 		}
 	}
-	return oldest
+	return nil
+}
+
+// processGoCache is the directory of the Go build cache p uses, from the
+// environment it started with. The go command sets GOCACHE for the tools it
+// runs, so theirs always names it. A variable so that tests need no builds
+// running.
+var processGoCache = func(p process) (os.FileInfo, error) {
+	env, err := processEnv(p.pid)
+	if err != nil {
+		return nil, err
+	}
+	root, dir := processRoot(p.pid), env["GOCACHE"]
+	if dir == "" {
+		if dir, err = defaultGoCache(env, root, p.start); err != nil {
+			return nil, err
+		}
+	}
+	if !filepath.IsAbs(dir) {
+		return nil, fmt.Errorf("GOCACHE=%s is not a directory", dir)
+	}
+	return os.Stat(filepath.Join(root, dir))
+}
+
+// defaultGoCache is the build cache of a go command started with env, which
+// has no GOCACHE: the one `go env -w` set, or go-build in the user's cache
+// directory. It follows the go command's rules rather than asking one, which
+// would write its telemetry into a home that may be a test's, being deleted.
+func defaultGoCache(env map[string]string, root string, started time.Time) (string, error) {
+	home := env["HOME"]
+	if home == "" {
+		return "", errors.New("it has no HOME")
+	}
+	caches, config := filepath.Join(home, "Library", "Caches"), filepath.Join(home, "Library", "Application Support")
+	if runtime.GOOS != "darwin" {
+		caches = cmp.Or(env["XDG_CACHE_HOME"], filepath.Join(home, ".cache"))
+		config = cmp.Or(env["XDG_CONFIG_HOME"], filepath.Join(home, ".config"))
+	}
+	dir := filepath.Join(caches, "go-build")
+	file := cmp.Or(env["GOENV"], filepath.Join(config, "go", "env"))
+	if file == "off" {
+		return dir, nil
+	}
+	if !filepath.IsAbs(file) {
+		return "", fmt.Errorf("GOENV=%s is relative to where it started", file)
+	}
+	file = filepath.Join(root, file)
+	info, err := os.Stat(file)
+	if errors.Is(err, fs.ErrNotExist) {
+		return dir, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if info.ModTime().After(started) {
+		return "", fmt.Errorf("%s changed since it started", file)
+	}
+	b, err := os.ReadFile(file) //nolint:gosec // the go command's own settings
+	if err != nil {
+		return "", err
+	}
+	for line := range strings.Lines(string(b)) {
+		if v, ok := strings.CutPrefix(strings.TrimSuffix(line, "\n"), "GOCACHE="); ok && v != "" {
+			dir = v
+		}
+	}
+	return dir, nil
+}
+
+// parseEnv reads NUL-separated NAME=value pairs. As in Go, the first of a
+// name repeated counts.
+func parseEnv(b []byte) map[string]string {
+	env := map[string]string{}
+	for pair := range bytes.SplitSeq(b, []byte{0}) {
+		name, value, ok := strings.Cut(string(pair), "=")
+		if _, repeated := env[name]; ok && !repeated {
+			env[name] = value
+		}
+	}
+	return env
 }
 
 // readsGoCache reports whether p, with its child processes, reads Go's build
@@ -563,9 +673,10 @@ func goRunProgram(exe string) bool {
 }
 
 // cleanGoCaches trims Go's build cache and the ones in also, each to limit,
-// keeping what the builds running may read: everything used since an hour
-// before the oldest of them started.
+// keeping what the builds running with it may read: everything used since the
+// oldest of them started.
 func cleanGoCaches(ctx context.Context, also []string, limit, minFree int64, dryRun bool, out io.Writer) error {
+	now := time.Now()
 	procs, err := listProcesses(ctx)
 	if err != nil {
 		return fmt.Errorf("left Go's build cache untrimmed, as dev cannot tell whether a build is using it: %w", err)
@@ -592,17 +703,24 @@ func cleanGoCaches(ctx context.Context, also []string, limit, minFree int64, dry
 	// The largest first: the space it frees may already meet --min-free,
 	// which would otherwise take the others below the limit.
 	slices.SortStableFunc(caches, func(a, b goCache) int { return cmp.Compare(b.size, a.size) })
-	since := time.Now()
-	if p := oldestBuild(procs); p != nil {
-		since = p.start
-		when := "since " + p.start.Format(time.DateTime)
-		if p.start.IsZero() {
-			when = "since an unknown time"
-		}
-		fmt.Fprintf(out, "Go build cache: keeping what a build running %s may read (%d %s)\n", when, p.pid, strings.Join(p.args, " "))
-	}
+	builds := goBuilds(procs)
 	for _, c := range caches {
-		errs = append(errs, trimGoCache(c, limit, minFree, since, dryRun, out))
+		cutoff := now.Add(-idleGrace)
+		if b := oldestBuild(builds, c.dir); b != nil {
+			if t := b.start.Add(-buildGrace); t.Before(cutoff) {
+				cutoff = t
+			}
+			when := "since " + b.start.Format(time.DateTime)
+			if b.start.IsZero() {
+				when = "since an unknown time"
+			}
+			which := ""
+			if b.cache == nil {
+				which = ", with a cache dev cannot tell,"
+			}
+			fmt.Fprintf(out, "Go build cache %s: keeping what a build running %s%s may read (%d %s)\n", c.dir, when, which, b.pid, strings.Join(b.args, " "))
+		}
+		errs = append(errs, trimGoCache(c, limit, minFree, cutoff, dryRun, out))
 	}
 	return errors.Join(errs...)
 }
@@ -691,7 +809,7 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 			"--go-cache-dir trims another cache as well, to the same size, such as the one a sandbox builds with. " +
 			"While the disk holding the cache has less than --min-free free, trim further, until it has or the cache is empty. " +
 			"While a go build, test, vet or similar, or golangci-lint, is running, the trim keeps everything used since " +
-			"an hour before it started: removing entries under a build breaks it.\n\n" +
+			"it started in the cache it builds with, and in every cache when dev cannot tell which: removing entries under a build breaks it.\n\n" +
 			"--install runs it on a schedule, every --every. It adds the repositories to those already scheduled, " +
 			"and the flags given replace the schedule's, while those not given keep their scheduled values; " +
 			"--replace schedules only this call's repositories and flags instead. " +

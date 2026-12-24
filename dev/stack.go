@@ -33,7 +33,7 @@ type Stack struct {
 
 type stackPostgres struct {
 	*embeddedpostgres.EmbeddedPostgres
-	log *os.File
+	log *cappedLog
 }
 
 func (p *stackPostgres) stop() error {
@@ -115,7 +115,7 @@ func startPostgres(ctx context.Context, cfg Config, logger *slog.Logger) (*stack
 	// The stack closes Postgres explicitly after its callers shut down their
 	// services. StartContext would also stop it when those services are canceled.
 	if err := pg.Start(); err != nil {
-		return nil, errors.Join(fmt.Errorf("start postgres (log: %s): %w", logFile.Name(), err), logFile.Close())
+		return nil, errors.Join(fmt.Errorf("start postgres (log: %s): %w", logFile.path, err), logFile.Close())
 	}
 	p := &stackPostgres{EmbeddedPostgres: pg, log: logFile}
 	if err := createDatabase(ctx, cfg, cfg.Name+"_test"); err != nil {
@@ -204,13 +204,6 @@ func startS3(ctx context.Context, dir, addr string, logger *slog.Logger) (*http.
 		}
 	}()
 	return srv, nil
-}
-
-func openLog(path string) (*os.File, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return nil, err
-	}
-	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600) //nolint:gosec // path is under the stack's directory
 }
 
 // WaitStack blocks until a stack started elsewhere accepts connections, so

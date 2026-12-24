@@ -115,6 +115,11 @@ Data and each service's latest log live in `.devstack/` beside `dev.json`, or
 how `go -C tools tool dev` finds it from `tools/`. A Postgres left running by a stack that was
 killed is stopped on the next start.
 
+A log holds up to 10 MB. Past that its output moves to `<service>.log.1`,
+replacing what was there, and the log starts over, so each keeps its latest 10
+to 20 MB however long the service runs. `dev logs`, the view and `dev mcp` read
+both files. The log is emptied in place, so `tail -f` on it goes on following.
+
 ### `dev.json` fields
 
 Values in `env`, `run`, `build`, `url`, `health` and `before` may use
@@ -290,11 +295,14 @@ trims it too, to `--go-cache` as well, and can be given more than once.
 Removing entries under a running build breaks it ("could not import ...: no
 such file or directory"), so while any `go build`, `test`, `vet`, `fix`,
 `run`, `install`, `list` or `generate`, a compiler or linker, or
-`golangci-lint` is running, the trim keeps everything used since an hour
-before the oldest of them started, with a note naming it. Builds that run
-back to back still let it trim what none of them can be reading. A `go run`
-whose program has started counts as done building, and `gopls` does not
-count.
+`golangci-lint` is running, the trim keeps everything used since the oldest of
+them started, with a note naming it. Each cache is held back only by the builds
+using it, as `GOCACHE` and `go env -w` in their environment say, so a long
+build in a sandbox does not stop the trim of your own cache. A build whose
+environment dev cannot read, such as another user's, holds back every cache.
+Builds that run back to back still let it trim what none of them can be
+reading. A `go run` whose program has started counts as done building, and
+`gopls` does not count.
 
 ### On a schedule
 

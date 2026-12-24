@@ -1,11 +1,9 @@
 package dev
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -127,22 +125,11 @@ func (r *remote) lines(name string) []string {
 	if name != "" {
 		file = name
 	}
-	f, err := os.Open(LogPath(r.logs, file))
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
 	keep := serviceLines
 	if name == "" {
 		keep = allLines
 	}
-	ring := newRing(keep)
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		ring.add(scanner.Text())
-	}
-	return ring.lines()
+	return lastLines(LogPath(r.logs, file), keep)
 }
 
 func (r *remote) start(ctx context.Context, name string) error {
