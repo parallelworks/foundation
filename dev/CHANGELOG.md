@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.1](https://github.com/parallelworks/foundation/compare/dev/v0.20.0...dev/v0.20.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **dev:** dev clean leaves a cache over its limit while a build uses another, and stack logs grow without limit ([#1031](https://github.com/parallelworks/foundation/issues/1031)) ([73defe1](https://github.com/parallelworks/foundation/commit/73defe11726cb8b394bbf47c3e1a2f68d8eaa4c2))
+
 ## [0.20.0](https://github.com/parallelworks/foundation/compare/dev/v0.19.0...dev/v0.20.0) (2026-12-23)
 
 
