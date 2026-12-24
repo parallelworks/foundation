@@ -66,7 +66,7 @@ const NARROW_PX = 640
 
 // Each part is its own button. The pill is 28px; a part reaches 32px for a finger.
 const partClassName =
-  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 outline-none transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
+  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
 
 function Divider() {
   return <span aria-hidden="true" className="w-px shrink-0 self-stretch bg-(--theme-border)" />

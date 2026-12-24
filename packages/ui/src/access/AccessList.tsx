@@ -977,7 +977,7 @@ export function ByPrincipalSingle({ model, order, actions, t, sectionId }: ViewP
         key={principalId}
         id={sectionId(principalId)}
         tabIndex={-1}
-        className="border-b border-(--theme-border) outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus)"
+        className="border-b border-(--theme-border) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus)"
         onContextMenu={
           role && !owner
             ? rowMenu(actions, () => rowEntries(model, principal, actions, t, removal))

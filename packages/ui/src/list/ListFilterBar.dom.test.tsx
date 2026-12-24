@@ -98,6 +98,16 @@ describe('the filter row', () => {
     expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeInTheDocument()
   })
 
+  it('outlines each focused part of a chip in the focus color', () => {
+    render(<Harness defaultFilters={[{ field: 'owner', op: 'is', values: ['bob'] }]} />)
+    const parts = within(screen.getByRole('group', { name: 'Owner is bob' })).getAllByRole('button')
+    expect(parts.length).toBeGreaterThan(1)
+    for (const part of parts) {
+      expect(part).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-(--theme-focus)')
+      expect(part).not.toHaveClass('outline-none')
+    }
+  })
+
   it('searches a short field list only when the bar asks for it', async () => {
     const { unmount } = render(<Harness />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
