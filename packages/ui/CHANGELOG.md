@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.178.1](https://github.com/parallelworks/foundation/compare/ui-v0.178.0...ui-v0.178.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** the arrow keys do nothing in the chat's image viewer when a message has one image ([#1036](https://github.com/parallelworks/foundation/issues/1036)) ([18aa659](https://github.com/parallelworks/foundation/commit/18aa659aac6a140c2fc6f23e952608c82e50fd33))
+
 ## [0.178.0](https://github.com/parallelworks/foundation/compare/ui-v0.177.0...ui-v0.178.0) (2026-12-24)
 
 
