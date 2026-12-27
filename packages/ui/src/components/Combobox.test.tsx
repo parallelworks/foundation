@@ -795,6 +795,29 @@ describe('Combobox as a picker', () => {
     expect(onQueryChange).toHaveBeenLastCalledWith('')
   })
 
+  it('keeps its one value on Escape with the list closed, and lets the key through', () => {
+    const onValueChange = vi.fn()
+    const onKeyDown = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: listens for the key the field lets through
+      <div onKeyDown={(e) => onKeyDown(e.key)}>
+        <Combobox
+          aria-label="Team"
+          items={teams}
+          defaultValue={teams[0]?.value}
+          onValueChange={onValueChange}
+        />
+      </div>,
+    )
+    const input = screen.getByRole('combobox', { name: 'Team' })
+    const before = (input as HTMLInputElement).value
+    expect(before).not.toBe('')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue(before)
+    expect(onKeyDown).toHaveBeenCalledWith('Escape')
+  })
+
   it('reads a row by its label and then its hint', async () => {
     render(<Picker />)
     fireEvent.click(screen.getByRole('combobox', { name: 'Team' }))

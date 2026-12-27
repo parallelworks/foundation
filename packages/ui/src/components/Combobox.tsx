@@ -672,6 +672,11 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
         details.cancel()
         return
       }
+      // Escape on a closed list keeps the choice, so its text stays too.
+      if (!props.multiple && details.reason === 'escape-key' && !(open ?? ownOpen)) {
+        details.cancel()
+        return
+      }
       setInputValue(next)
       onQueryChange?.(next)
     },
@@ -734,6 +739,12 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
       value={selected}
       defaultValue={toSingle(props.defaultValue)}
       onValueChange={(next, details) => {
+        // As with chips, Escape on a closed list keeps what was chosen.
+        if (details.reason === 'escape-key') {
+          details.cancel()
+          details.allowPropagation()
+          return
+        }
         if (next?.action) {
           details.cancel()
           onCreate?.(String(next.value))
