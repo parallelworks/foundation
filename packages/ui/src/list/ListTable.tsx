@@ -215,7 +215,7 @@ export function NameCell({
           >
             {name}
           </div>
-          {badge}
+          {badge && <div className="flex shrink-0 items-center gap-1.5">{badge}</div>}
         </div>
         {subtitle && (
           // Marks a two-line name, which a row's selection checkbox centers on (see ListRow).

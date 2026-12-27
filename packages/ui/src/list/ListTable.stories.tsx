@@ -4,6 +4,7 @@ import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook
 import { type OpenMenu, useContextMenu } from '../components/ContextMenu'
 import type { MenuEntry } from '../components/MenuEntries'
 import { StatusBadge } from '../components/StatusBadge'
+import { StatusLabel } from '../components/StatusLabel'
 import { Table } from '../components/Table'
 import { FileTextIcon, StopIcon } from '../icons'
 import { GroupRow, ListRow, ListRowActionsProvider } from './ListPage'
@@ -287,6 +288,33 @@ export const LongNames: StoryObj = {
     if (window.matchMedia('(width >= 40rem) and (pointer: fine)').matches) {
       await waitFor(() => expect(screen.getAllByText(LONG_NAMES[0] as string)).toHaveLength(2))
     }
+  },
+}
+
+/** A badge keeps its width beside a long name, which gives way instead. */
+export const BadgeBesideALongName: StoryObj = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: () => (
+    <div className="w-48">
+      <Table {...listTableProps}>
+        <Table.Header>Name</Table.Header>
+        <ListRow href="/centers/a" items={[]} goTo={() => {}} openMenu={() => {}}>
+          <NameCell
+            icon={<FileTextIcon />}
+            name={LONG_NAMES[0]}
+            badge={<StatusLabel>Retired</StatusLabel>}
+            href="/centers/a"
+          />
+        </ListRow>
+      </Table>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const label = within(canvasElement).getByText('Retired')
+    await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    await expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+      (canvasElement.querySelector('td') as HTMLElement).getBoundingClientRect().right,
+    )
   },
 }
 
