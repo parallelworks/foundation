@@ -173,6 +173,24 @@ describe('Combobox', () => {
     expect(within(list).getByText('beta')).toBeInTheDocument()
   })
 
+  it('finds an option by its keywords, which its row leaves out', async () => {
+    render(
+      <Single
+        items={[
+          { label: 'Avery Chen', value: 'avery', keywords: 'achen42 octo-avery' },
+          { label: 'Sam Okafor', value: 'sam' },
+        ]}
+      />,
+    )
+    const list = await open()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'octo-a' } })
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Avery Chen'])
+  })
+
   it('ignores hyphens when matching', async () => {
     render(<Single items={[{ label: 'us-east', value: 'us-east' }, 'eu-west']} />)
     const list = await open()

@@ -14,7 +14,23 @@ export interface SlashCommandOption {
   argumentHint?: string | undefined
 }
 
+export interface SlashArgumentCompletion {
+  /** Names include the command and its arguments, without the slash. */
+  matches: readonly (SlashCommandOption & { current?: boolean; advance?: boolean })[]
+  loading: boolean
+  /** Tab uses the highlighted option, a click the clicked one. Enter supplies a name only
+   *  after keyboard navigation. Return undefined to leave the key to the composer. */
+  accept: (
+    key: 'Tab' | 'Enter',
+    movedTo?: string,
+  ) => { kind: 'fill' | 'submit'; text: string } | undefined
+}
+
 export interface SlashMenuConfig {
+  /** Called with the whole single-line draft while typing arguments at its end. */
+  completeArguments?: (input: string) => SlashArgumentCompletion | undefined
+  /** The listed command being edited at the end of the draft, even when its arguments are complete. */
+  onArgumentChange?: (command: string | undefined) => void
   commands: SlashCommandOption[]
   /** Names the listbox for assistive tech. */
   label: string
@@ -73,28 +89,63 @@ export function useSlashMenu(
   caret: number | null,
   config: SlashMenuConfig | undefined,
   insert: (text: string, caret: number) => void,
+  submit: (text: string) => void,
 ) {
   const [dismissed, setDismissed] = useState(false)
-  const typing = config && caret !== null ? typingCommand(input, caret) : null
-  const query = typing?.typed ?? null
+  const [movedTo, setMovedTo] = useState<string>()
+  const argument =
+    (config?.completeArguments || config?.onArgumentChange) && caret === input.length
+      ? TYPING_ARGUMENTS.exec(input)?.[1]
+      : undefined
+  const offered = argument && config?.commands.some((command) => command.name === argument)
+  const completion = offered ? config?.completeArguments?.(input) : undefined
+  const typing = config && !completion && caret !== null ? typingCommand(input, caret) : null
+  const query = typing?.typed ?? (argument ? input : null)
   const [shownQuery, setShownQuery] = useState(query)
-  const matches = config && typing ? slashMatches(typing.typed, config.commands) : []
+  const matches: SlashArgumentCompletion['matches'] =
+    completion?.matches ?? (config && typing ? slashMatches(typing.typed, config.commands) : [])
   const exact = matches.length === 1 && `/${matches[0]?.name}` === typing?.typed
   // After other text a slash may start a path, so only a name some loaded command starts with
   // opens the menu there.
-  const loading = !!config?.loading && !!typing && (typing.start === 0 || matches.length > 0)
+  const loading =
+    completion?.loading ??
+    (!!config?.loading && !!typing && (typing.start === 0 || matches.length > 0))
   const open = (matches.length > 0 || loading) && !dismissed
-  const typingName = !!typing
+  const typingCommandLine = !!typing || !!argument
   const onOpen = config?.onOpen
+  const onArgumentChange = config?.onArgumentChange
+  const activeCommand = offered && !dismissed ? argument : undefined
 
   useEffect(() => {
-    if (typingName) {
+    if (typingCommandLine) {
       onOpen?.()
     }
-  }, [typingName, onOpen])
+  }, [typingCommandLine, onOpen])
 
+  useEffect(() => {
+    if (!activeCommand || !onArgumentChange) {
+      return
+    }
+    onArgumentChange(activeCommand)
+    return () => onArgumentChange(undefined)
+  }, [activeCommand, onArgumentChange])
+
+  const accept = (key: 'Tab' | 'Enter', name?: string) => {
+    const action = completion?.accept(key, name)
+    if (!action) {
+      return false
+    }
+    if (action.kind === 'fill') {
+      insert(action.text, action.text.length)
+    } else {
+      submit(action.text)
+    }
+    return true
+  }
   const choose = (name: string) => {
-    if (typing && caret !== null) {
+    if (completion) {
+      accept('Tab', name)
+    } else if (typing && caret !== null) {
       const next = replaceTyped(input, typing.start, caret, `/${name}`)
       insert(next.text, next.caret)
       // A pick in the middle of text leaves the caret after the whole name, which would list it
@@ -107,6 +158,7 @@ export function useSlashMenu(
     items: matches,
     open,
     onChoose: (command) => choose(command.name),
+    onNavigate: (command) => setMovedTo(command.name),
     onDismiss: () => setDismissed(true),
   })
 
@@ -115,12 +167,27 @@ export function useSlashMenu(
     setShownQuery(query)
     list.setActive(0)
     setDismissed(false)
+    setMovedTo(undefined)
+  } else if (movedTo !== undefined && movedTo !== matches[list.active]?.name) {
+    setMovedTo(undefined)
   }
 
-  /** True when the key belonged to the menu. A whole name stays listed so its description can be
-   *  read, but there is nothing left to complete, so Enter stays the host's and sends it. */
-  const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) =>
-    !(exact && e.key === 'Enter') && list.handleKey(e)
+  const handleKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!completion) {
+      return !(exact && e.key === 'Enter') && list.handleKey(e)
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      if (!open || e.nativeEvent.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) {
+        return false
+      }
+      if (!accept(e.key, e.key === 'Tab' ? matches[list.active]?.name : movedTo)) {
+        return false
+      }
+      e.preventDefault()
+      return true
+    }
+    return list.handleKey(e)
+  }
 
   // Both sit above the box, so the hint gives way to the menu.
   const takingArguments = config && !open ? slashArgumentsFor(input, config.commands) : undefined
@@ -183,6 +250,8 @@ export function SlashMenu({
               key={c.name}
               option={{ ...option, onClick: () => onChoose(c.name) }}
               inline
+              checked={c.current}
+              submenu={c.advance}
               label={<CommandLabel command={c} />}
               description={c.description}
             />

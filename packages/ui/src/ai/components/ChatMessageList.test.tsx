@@ -576,6 +576,348 @@ describe('ChatMessageList after a reply', () => {
     expect(rows[1]?.parentElement).toHaveClass('animate-chat-enter')
   })
 
+  it('keeps a new question entering through a render that comes meanwhile', () => {
+    const { container, addMessage } = renderDone()
+    armAtBottom(container)
+    addMessage()
+    addMessage()
+    const row = container.querySelector('[data-row="m2"]') as HTMLElement
+    expect(row).toHaveClass('animate-chat-enter')
+
+    // jsdom has no AnimationEvent, so React listens for the prefixed name.
+    fireEvent(row, new Event('webkitAnimationEnd', { bubbles: true }))
+    addMessage()
+    expect(row).not.toHaveClass('animate-chat-enter')
+  })
+
+  it('keeps the row of a message the server names, without entering it again', () => {
+    const first = createMockMessage({ id: 'm1' })
+    const list = (sent: Partial<Message>) => (
+      <ChatMessageList messages={[first, createMockMessage(sent)]} allMessages={[]} />
+    )
+    const { container, rerender } = render(list({ id: 'own-1' }))
+    const row = container.querySelector('[data-row="own-1"]')
+    rerender(list({ id: 'u:1', rowId: 'own-1' }))
+    expect(container.querySelector('[data-row="u:1"]')).toBe(row)
+    expect(row).not.toHaveClass('animate-chat-enter')
+  })
+
+  it('does not enter a message again as it leaves the queue for the conversation', () => {
+    const first = createMockMessage({ id: 'm1' })
+    const next = createMockMessage({ id: 'q1' })
+    const list = (messages: Message[], queued: Message[]) => (
+      <ChatMessageList messages={messages} allMessages={[]} queuedMessages={queued} />
+    )
+    const { container, rerender } = render(list([first], [next]))
+    rerender(list([first, next], []))
+    expect(container.querySelector('[data-row="q1"]')).not.toHaveClass('animate-chat-enter')
+  })
+
+  describe('sending', () => {
+    const transform = (container: HTMLElement) =>
+      (container.querySelector('[data-transcript]') as HTMLElement | null)?.style.transform
+
+    /** Lays the list out as a browser does: it scrolls no further than its end, which moves it
+     *  back when it gets shorter, and its rows show where it is scrolled and moved to. */
+    function layOut(container: HTMLElement, tops: Record<string, number>) {
+      let at = container.scrollTop
+      const inRange = () => {
+        at = Math.max(0, Math.min(at, container.scrollHeight - container.clientHeight))
+        return at
+      }
+      Object.defineProperty(container, 'scrollTop', {
+        configurable: true,
+        get: inRange,
+        set: (value: number) => {
+          at = value
+          inRange()
+        },
+      })
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const top = tops[this.getAttribute('data-row') ?? ''] ?? 0
+        const eased = Number.parseFloat(/\((.*)px\)/.exec(transform(container) ?? '')?.[1] ?? '0')
+        return new DOMRect(0, this === container ? 0 : top - container.scrollTop + eased, 100, 20)
+      })
+    }
+
+    function grow(container: HTMLElement, by: number) {
+      setDimensions(container, { scrollHeight: container.scrollHeight + by, clientHeight: 400 })
+      return container.scrollTop
+    }
+
+    /** Past the moments after a conversation opens, in which nothing eases. */
+    const settled = () => vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000)
+
+    function setup(props: Partial<Parameters<typeof ChatMessageList>[0]> = {}) {
+      const ref = createRef<ChatMessageListHandle>()
+      const show = (...ids: string[]) => (
+        <ChatMessageList
+          messages={ids.map((id) => createMockMessage({ id }))}
+          allMessages={[]}
+          ref={ref}
+          {...props}
+        />
+      )
+      const result = render(show('m1'))
+      const container = result.container.firstElementChild as HTMLElement
+      armAtBottom(container)
+      layOut(container, { m1: 900 })
+      return {
+        ref,
+        container,
+        show: (...ids: string[]) => result.rerender(show(...ids)),
+        add: () => result.rerender(show('m1', 'm2')),
+      }
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('rises from where the rows were, though the list is at its end at once', () => {
+      const { ref, container, add } = setup()
+      ref.current?.send()
+      grow(container, 90)
+      add()
+      expect(container.scrollTop).toBe(690)
+      expect(transform(container)).toBe('translateY(90px)')
+    })
+
+    it('measures the rise once the turns drawn again above have settled', () => {
+      const { ref, container, add } = setup()
+      ref.current?.send()
+      add()
+      grow(container, 260)
+      resized?.()
+      expect(container.scrollTop).toBe(860)
+      expect(transform(container)).toBe('translateY(260px)')
+    })
+
+    it('rises for one sent while the last is still being watched for', () => {
+      const { ref, container, show } = setup()
+      ref.current?.send()
+      show('m1', 'm2')
+      ref.current?.send()
+      grow(container, 90)
+      show('m1', 'm2', 'm3')
+      expect(transform(container)).toBe('translateY(90px)')
+    })
+
+    it('goes straight to the end from far up the conversation', () => {
+      const { ref, container, add } = setup()
+      container.scrollTop = 0
+      fireEvent.scroll(container)
+      ref.current?.send()
+      add()
+      expect(container.scrollTop).toBe(600)
+      expect(transform(container)).toBe('')
+    })
+
+    it('goes straight to a tall message that was not sent here', () => {
+      const { container, add } = setup()
+      settled()
+      grow(container, 200)
+      add()
+      expect(container.scrollTop).toBe(800)
+      expect(transform(container)).toBe('')
+    })
+
+    it.each([
+      ['down as the composer gets shorter', -38],
+      ['up as a line is added', 24],
+    ])('eases %s', (_, by) => {
+      const { container } = setup()
+      settled()
+      grow(container, by)
+      resized?.()
+      expect(container.scrollTop).toBe(600 + by)
+      expect(transform(container)).toBe(`translateY(${by}px)`)
+    })
+
+    it('keeps following as the composer it empties lets the browser move the list back', () => {
+      const { ref, container, add } = setup({ inputElement: <textarea aria-label="Message" /> })
+      const dock = container.querySelector('[data-composer-dock]') as HTMLElement
+      const dockHeight = (value: number) =>
+        Object.defineProperty(dock, 'offsetHeight', { configurable: true, value })
+      dockHeight(200)
+      fireEvent.scroll(container)
+      ref.current?.send()
+
+      dockHeight(150)
+      expect(grow(container, -50)).toBe(550)
+      grow(container, 310)
+      add()
+      expect(container.scrollTop).toBe(860)
+      expect(within(container).queryByText('Jump to latest')).not.toBeInTheDocument()
+
+      // While the composer keeps its height, a move up is the reader's.
+      container.scrollTop = 550
+      fireEvent.scroll(container)
+      expect(within(container).getByText('Jump to latest')).toBeInTheDocument()
+    })
+
+    it('leaves the rows where they are drawn for a reader who scrolls up as they ease', () => {
+      const { ref, container, add } = setup()
+      ref.current?.send()
+      grow(container, 90)
+      add()
+      const row = container.querySelector('[data-row="m1"]') as HTMLElement
+      const { top } = row.getBoundingClientRect()
+      fireEvent.wheel(container, { deltaY: -40 })
+      expect(transform(container)).toBe('')
+      expect(row.getBoundingClientRect().top).toBe(top)
+    })
+
+    it('leaves the rows where they are drawn as a search scrolls to a match among them', () => {
+      const { ref, container, add } = setup()
+      ref.current?.send()
+      grow(container, 90)
+      add()
+      const row = container.querySelector('[data-row="m1"]') as HTMLElement
+      container.scrollTop -= 200
+      const { top } = row.getBoundingClientRect()
+      fireEvent.scroll(container)
+      expect(transform(container)).toBe('')
+      expect(row.getBoundingClientRect().top).toBe(top)
+    })
+
+    it('puts the rows in place before a message among them is measured', async () => {
+      const { ref, container, add } = setup()
+      ref.current?.send()
+      grow(container, 90)
+      add()
+      await ref.current?.reveal('m1')
+      expect(transform(container)).toBe('')
+    })
+
+    it('stays where a reader near the end scrolled up to, as more arrives', () => {
+      const { ref, container, show } = setup()
+      ref.current?.send()
+      grow(container, 15)
+      show('m1', 'm2')
+      fireEvent.wheel(container, { deltaY: -4 })
+      // The move the list made to keep the rows still is reported like any other.
+      fireEvent.scroll(container)
+      container.scrollTop -= 4
+      fireEvent.scroll(container)
+      const at = container.scrollTop
+      grow(container, 24)
+      show('m1', 'm2', 'm3')
+      expect(container.scrollTop).toBe(at)
+    })
+
+    it('goes on easing down for a reader who scrolls up at the very end, rather than jump', () => {
+      const { container } = setup()
+      settled()
+      grow(container, -38)
+      resized?.()
+      const row = container.querySelector('[data-row="m1"]') as HTMLElement
+      const { top } = row.getBoundingClientRect()
+      fireEvent.wheel(container, { deltaY: -4 })
+      expect(row.getBoundingClientRect().top).toBe(top)
+      expect(transform(container)).toBe('translateY(-38px)')
+    })
+
+    it('watches as long for each message sent as for the one before', async () => {
+      const { ref, container, add } = setup()
+      const clock = vi.spyOn(performance, 'now')
+      const start = performance.now()
+      ref.current?.send()
+      clock.mockReturnValue(start + 1400)
+      ref.current?.send()
+      clock.mockReturnValue(start + 1600)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      grow(container, 200)
+      add()
+      expect(transform(container)).toBe('translateY(200px)')
+    })
+
+    it('leaves no easing for the conversation shown next', async () => {
+      const { ref, container, add, show } = setup()
+      ref.current?.send()
+      grow(container, 90)
+      add()
+      expect(transform(container)).toBe('translateY(90px)')
+      show()
+      show('n1')
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      expect(transform(container)).toBe('')
+    })
+  })
+
+  describe('a message that has not gone', () => {
+    const failed = { state: 'failed' as const, text: 'The image did not upload.' }
+
+    it.each([false, true])('says why and offers Retry and Edit (queued: %s)', (queued) => {
+      const onRetryUnsent = vi.fn()
+      const onEditQueued = vi.fn()
+      const first = createMockMessage({ id: 'm1' })
+      const next = createMockMessage({ id: 'm2' })
+      const { getByTestId } = render(
+        <ChatMessageList
+          messages={queued ? [first] : [first, next]}
+          allMessages={[]}
+          queuedMessages={queued ? [next] : []}
+          canRemoveQueued={() => true}
+          unsent={new Map([['m2', failed]])}
+          onRetryUnsent={onRetryUnsent}
+          onEditQueued={onEditQueued}
+        />,
+      )
+      const line = within(getByTestId(queued ? 'queued-status' : 'unsent-status'))
+      expect(line.getByText(failed.text)).toBeInTheDocument()
+      fireEvent.click(line.getByRole('button', { name: 'Retry' }))
+      expect(onRetryUnsent).toHaveBeenCalledWith('m2')
+      fireEvent.click(line.getByRole('button', { name: queued ? 'Edit queued messages' : 'Edit' }))
+      expect(onEditQueued).toHaveBeenCalledTimes(1)
+    })
+
+    it('says so under each queued message that failed, and aloud', () => {
+      const onRetryUnsent = vi.fn()
+      const list = (...ids: string[]) => (
+        <ChatMessageList
+          messages={[createMockMessage({ id: 'm1' })]}
+          allMessages={[]}
+          queuedMessages={[createMockMessage({ id: 'q1' }), createMockMessage({ id: 'q2' })]}
+          canRemoveQueued={() => true}
+          unsent={new Map(ids.map((id) => [id, failed]))}
+          onRetryUnsent={onRetryUnsent}
+          onEditQueued={vi.fn()}
+        />
+      )
+      const { getAllByRole, getAllByTestId, rerender } = render(list('q1'))
+      const said = () =>
+        getAllByRole('status').flatMap((status) => within(status).queryAllByText(failed.text))
+      expect(said()).toHaveLength(1)
+      // The second is added to what is said, so it is heard though it failed for the same reason.
+      rerender(list('q1', 'q2'))
+      expect(said()).toHaveLength(2)
+      expect(getAllByTestId('queued-status')).toHaveLength(2)
+      for (const retry of getAllByRole('button', { name: 'Retry' })) {
+        fireEvent.click(retry)
+      }
+      expect(onRetryUnsent.mock.calls).toEqual([['q1'], ['q2']])
+    })
+
+    it('says it is uploading in place of when it reaches the model, with nothing to retry', () => {
+      const { getByTestId } = render(
+        <ChatMessageList
+          messages={[createMockMessage({ id: 'm1' })]}
+          allMessages={[]}
+          queuedMessages={[createMockMessage({ id: 'q1' })]}
+          unsent={new Map([['q1', { state: 'uploading', text: 'Uploading the image' }]])}
+          onRetryUnsent={vi.fn()}
+        />,
+      )
+      const line = within(getByTestId('queued-status'))
+      expect(line.getByText('Uploading the image')).toBeInTheDocument()
+      expect(line.queryByText(/Queued/)).not.toBeInTheDocument()
+      expect(line.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument()
+    })
+  })
+
   it('follows a card that keeps growing while the reader sits at the bottom', () => {
     const { container } = renderDone()
     armAtBottom(container)

@@ -190,8 +190,7 @@ describe('Markdown math', { timeout: 30_000 }, () => {
         {last}
       </Markdown>,
     )
-    await waitFor(() => expect(container.querySelector('.markdown-streaming')).toBeNull())
-    expect(typeset(container)).toHaveLength(2)
+    await waitFor(() => expect(typeset(container)).toHaveLength(2))
     expect(renders.get(intro.slice(0, 12))).toBe(before)
   })
 

@@ -3,7 +3,7 @@ export {
   languageForPath,
   tokenizeDiffLines,
 } from './agent/diffHighlight'
-export { default as AllocationSelector } from './components/AllocationSelector'
+export { default as AllocationSelector, useChatAllocations } from './components/AllocationSelector'
 export {
   default as AttachmentImageViewer,
   type ViewableImage,
@@ -45,6 +45,7 @@ export {
   type MessageAction,
   type MessageActions,
 } from './components/ChatMessage'
+export type { UnsentMessage } from './components/ChatMessageList'
 export { default as ChatMessageList } from './components/ChatMessageList'
 export { default as ChatSidebar } from './components/ChatSidebar'
 export {
@@ -86,6 +87,7 @@ export {
   ShareButton,
 } from './components/ShareDialog'
 export {
+  type SlashArgumentCompletion,
   type SlashCommandOption,
   type SlashMenuConfig,
   slashMatches,

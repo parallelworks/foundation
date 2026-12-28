@@ -49,6 +49,38 @@ export const Single: StoryObj<FieldArgs> = {
   },
 }
 
+const people: ComboboxItem[] = [
+  { label: 'Avery Chen', value: 'avery', keywords: 'octo-avery' },
+  { label: 'Sam Okafor', value: 'sam', keywords: 'okafordev' },
+  { label: 'Priya Nair', value: 'priya' },
+]
+
+function KeywordsDemo({ disabled, invalid, placeholder }: FieldArgs) {
+  const [value, setValue] = useState<string | null>(null)
+  return (
+    <Combobox
+      aria-label="Reviewer"
+      items={people}
+      value={value}
+      onValueChange={setValue}
+      disabled={disabled}
+      aria-invalid={invalid}
+      placeholder={placeholder}
+    />
+  )
+}
+
+export const Keywords: StoryObj<FieldArgs> = {
+  render: (args) => <KeywordsDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    const field = within(canvasElement).getByRole('combobox', { name: 'Reviewer' })
+    await userEvent.click(field)
+    await userEvent.type(field, 'okafordev')
+    const options = await screen.findAllByRole('option')
+    await expect(options.map((option) => option.textContent)).toEqual(['Sam Okafor'])
+  },
+}
+
 function RefreshingItemsDemo(args: FieldArgs) {
   const [query, setQuery] = useState('')
   const [value, setValue] = useState('medium')

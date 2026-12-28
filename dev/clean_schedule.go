@@ -55,18 +55,23 @@ var cleanExecutable = func() (string, error) {
 // cleanSchedule is what a scheduled dev clean runs: which dev, on which
 // repositories, with which flags, and how often.
 type cleanSchedule struct {
-	exe     string
-	repos   []string
-	idle    time.Duration
-	stale   time.Duration
-	goCache string
-	minFree string
-	every   time.Duration
+	exe         string
+	repos       []string
+	idle        time.Duration
+	stale       time.Duration
+	goCache     string
+	goCacheDirs []string // caches trimmed besides Go's own, absolute
+	minFree     string
+	every       time.Duration
 }
 
 // args are the schedule's arguments to `dev clean`.
 func (s cleanSchedule) args() []string {
-	return append([]string{"--idle", s.idle.String(), "--stale", s.stale.String(), "--go-cache", s.goCache, "--min-free", s.minFree}, s.repos...)
+	args := []string{"--idle", s.idle.String(), "--stale", s.stale.String(), "--go-cache", s.goCache, "--min-free", s.minFree}
+	for _, d := range s.goCacheDirs {
+		args = append(args, "--go-cache-dir", d)
+	}
+	return append(args, s.repos...)
 }
 
 // cleanFlags declares the flags a schedule keeps, so that `dev clean` and
@@ -75,6 +80,7 @@ func cleanFlags(f *pflag.FlagSet, s *cleanSchedule) {
 	f.DurationVar(&s.idle, "idle", 6*time.Hour, "keep worktrees touched more recently than this")
 	f.DurationVar(&s.stale, "stale", 72*time.Hour, "remove unmerged worktrees untouched this long, keeping their commits on a branch (0: never)")
 	f.StringVar(&s.goCache, "go-cache", "60GB", "trim Go's build cache to this size (0: leave it)")
+	f.StringArrayVar(&s.goCacheDirs, "go-cache-dir", nil, "another Go build cache to trim to --go-cache, besides the one go env GOCACHE names; repeat it for more")
 	f.StringVar(&s.minFree, "min-free", "50GB", "while the disk has less free than this, trim Go's build cache below --go-cache (0: no floor)")
 	f.DurationVar(&s.every, "every", 15*time.Minute, "how often the schedule runs")
 }
@@ -381,6 +387,9 @@ func scheduleInstall(ctx context.Context, goos string, c scheduleChange, out io.
 		if !c.given("go-cache") {
 			next.goCache = old.goCache
 		}
+		if !c.given("go-cache-dir") {
+			next.goCacheDirs = old.goCacheDirs
+		}
 		if !c.given("min-free") {
 			next.minFree = old.minFree
 		}
@@ -464,21 +473,28 @@ func describeSchedule(goos string, old, next *cleanSchedule, out io.Writer) erro
 	if old != nil {
 		prev = *old
 	}
-	fmt.Fprintf(out, "dev clean runs every %s on:\n", was(next.every.String(), prev.every.String()))
-	for _, r := range next.repos {
-		note := ""
-		if !slices.Contains(prev.repos, r) {
-			note = "  (added)"
+	list := func(now, before []string) {
+		for _, p := range now {
+			note := ""
+			if !slices.Contains(before, p) {
+				note = "  (added)"
+			}
+			if _, err := os.Stat(p); err != nil {
+				note += "  (not found)"
+			}
+			fmt.Fprintf(out, "  %s%s\n", p, note)
 		}
-		if _, err := os.Stat(r); err != nil {
-			note += "  (not found)"
+		for _, p := range before {
+			if !slices.Contains(now, p) {
+				fmt.Fprintf(out, "  %s  (removed)\n", p)
+			}
 		}
-		fmt.Fprintf(out, "  %s%s\n", r, note)
 	}
-	for _, r := range prev.repos {
-		if !slices.Contains(next.repos, r) {
-			fmt.Fprintf(out, "  %s  (removed)\n", r)
-		}
+	fmt.Fprintf(out, "dev clean runs every %s on:\n", was(next.every.String(), prev.every.String()))
+	list(next.repos, prev.repos)
+	if len(next.goCacheDirs)+len(prev.goCacheDirs) > 0 {
+		fmt.Fprintln(out, "and trims these Go build caches besides Go's own:")
+		list(next.goCacheDirs, prev.goCacheDirs)
 	}
 	fmt.Fprintf(out, "with --idle %s, --stale %s, --go-cache %s, --min-free %s\n",
 		was(next.idle.String(), prev.idle.String()), was(next.stale.String(), prev.stale.String()), was(next.goCache, prev.goCache), was(next.minFree, prev.minFree))

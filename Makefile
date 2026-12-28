@@ -71,8 +71,8 @@ test-js: ## Run TypeScript tests
 	$(PNPM) test
 
 .PHONY: test-ci
-test-ci: ## Test CI change detection
-	node --test .github/scripts/changes.test.mjs
+test-ci: ## Test the workflows' scripts
+	node --test '.github/scripts/*.test.mjs'
 
 .PHONY: build
 build: ## Build the npm packages

@@ -4,7 +4,16 @@ import { getFileExtension } from '../lib/utils'
 export { getFileExtension }
 
 export type PreviewKind =
-  'image' | 'video' | 'audio' | 'pdf' | 'code' | 'csv' | 'notebook' | 'archive' | 'unsupported'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'pdf'
+  | 'code'
+  | 'csv'
+  | 'workbook'
+  | 'notebook'
+  | 'archive'
+  | 'unsupported'
 
 /** Short-lived so the link doesn't linger; an hour covers a viewing session. */
 export const PREVIEW_URL_EXPIRES_IN = 60 * 60
@@ -40,6 +49,11 @@ export function previewLimitsFor(storage: TStorage | null | undefined): PreviewL
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'svg'])
 const VIDEO_EXT = new Set(['mp4', 'mov', 'webm', 'm4v', 'ogv'])
 const AUDIO_EXT = new Set(['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac'])
+const WORKBOOK_EXT = new Set(['xlsx', 'xlsm'])
+const WORKBOOK_TYPES = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+])
 const ARCHIVE_EXT = new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'])
 
 // Extension → Monaco language id; membership also marks a file as previewable
@@ -140,6 +154,9 @@ function kindFromContentType(ct: string): PreviewKind | null {
   if (ct === 'text/csv') {
     return 'csv'
   }
+  if (WORKBOOK_TYPES.has(ct)) {
+    return 'workbook'
+  }
   if (ct.startsWith('image/')) {
     return 'image'
   }
@@ -164,6 +181,9 @@ function kindFromExtension(ext: string): PreviewKind | null {
   }
   if (ext === 'csv' || ext === 'tsv') {
     return 'csv'
+  }
+  if (WORKBOOK_EXT.has(ext)) {
+    return 'workbook'
   }
   if (IMAGE_EXT.has(ext)) {
     return 'image'

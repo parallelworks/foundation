@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UIProvider } from '../../components/Provider'
+import { BUDGET, workbookBytes } from '../../test/workbook'
 import { FilePreviewDialog, type FilePreviewDialogProps } from './Dialog'
 
 vi.mock('../../editor/Monaco', () => ({
@@ -28,7 +29,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function serve(text: () => string) {
+function serve(text: () => BodyInit) {
   const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(text()))
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -67,7 +68,7 @@ describe('FilePreviewDialog', () => {
   it('offers a file it cannot draw as a download, without reading it', async () => {
     const fetchMock = serve(() => '')
     const onDownload = vi.fn()
-    render(dialog({ name: 'plan.xlsx', onDownload }))
+    render(dialog({ name: 'plan.docx', onDownload }))
     expect(await screen.findByText('Preview not available')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'Download instead' }))
     expect(onDownload).toHaveBeenCalledExactlyOnceWith()
@@ -77,7 +78,7 @@ describe('FilePreviewDialog', () => {
   it("says why a file can't be read in the host's words, with nothing to download", async () => {
     render(
       dialog({
-        name: 'plan.xlsx',
+        name: 'plan.docx',
         locate: async () => {
           throw new Error('403')
         },
@@ -96,7 +97,7 @@ describe('FilePreviewDialog', () => {
     })
     render(
       dialog({
-        name: 'plan.xlsx',
+        name: 'plan.docx',
         locate: async () => {
           await finding
           return { url: '/content' }
@@ -116,7 +117,7 @@ describe('FilePreviewDialog', () => {
     })
     render(
       dialog({
-        name: 'plan.xlsx',
+        name: 'plan.docx',
         locate: async () => {
           throw refusal
         },
@@ -156,18 +157,78 @@ describe('FilePreviewDialog', () => {
     })
     const view = render(
       dialog({
-        name: 'first.xlsx',
+        name: 'first.docx',
         locate: async () => {
           await first
           return { url: '/first', size: 1 }
         },
       }),
     )
-    view.rerender(dialog({ name: 'second.xlsx' }))
+    view.rerender(dialog({ name: 'second.docx' }))
     expect(await screen.findByText('12 B')).toBeInTheDocument()
     await act(async () => findFirst())
     expect(screen.getByText('12 B')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download instead' })).toBeInTheDocument()
+  })
+
+  it("shows a workbook's sheets, one at a time", async () => {
+    const fetchMock = serve(() => workbookBytes(BUDGET))
+    render(dialog({ name: 'budget.xlsx' }))
+    expect(await screen.findByRole('cell', { name: '$18,000' })).toBeInTheDocument()
+    expect(screen.getByText('7 rows · 4 columns')).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'A',
+      'B',
+      'C',
+      'D',
+    ])
+    const [link] = screen.getAllByRole('link', { name: /Open page/ })
+    expect(link).toHaveAttribute('href', 'https://example.com/laptop')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Notes' }))
+    expect(await screen.findByRole('cell', { name: '=SUM(Plan!D3:D5)' })).toBeInTheDocument()
+    expect(screen.queryByText('$18,000')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Later' }))
+    expect(await screen.findByText('This sheet is empty.')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it("draws a workbook's links with the host's element", async () => {
+    serve(() => workbookBytes(BUDGET))
+    render(
+      dialog({
+        name: 'budget.xlsx',
+        markdownComponents: { a: ({ children }) => <span data-testid="inert">{children}</span> },
+      }),
+    )
+    expect(await screen.findAllByTestId('inert')).toHaveLength(3)
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it("cuts a workbook at the host's row limit, and shows no tabs for a lone sheet", async () => {
+    serve(() => workbookBytes({ ...BUDGET, sheets: BUDGET.sheets.slice(0, 1) }))
+    render(dialog({ name: 'budget.xlsx', limits: { tabularRows: 3 } }))
+    expect(await screen.findByText('First 3 rows · 4 columns')).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: '$7,000' })).toBeInTheDocument()
+    expect(screen.queryByRole('cell', { name: '$9,500' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+  })
+
+  it("offers a workbook it can't read as a download", async () => {
+    serve(() => 'spreadsheet')
+    const onDownload = vi.fn()
+    render(dialog({ name: 'budget.xlsx', onDownload }))
+    expect(await screen.findByText(/This workbook couldn't be read/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Download instead' }))
+    expect(onDownload).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a workbook over the size limit unread', async () => {
+    const fetchMock = serve(() => '')
+    render(dialog({ name: 'budget.xlsx', limits: { tabularBytes: 4 } }))
+    expect(await screen.findByText(/too large to preview/)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('stops reading a file as it closes', async () => {
@@ -201,7 +262,7 @@ describe('FilePreviewDialog', () => {
   })
 
   it('refuses a file past the transfer limit', async () => {
-    render(dialog({ name: 'plan.xlsx', transferLimitBytes: 5 }))
+    render(dialog({ name: 'plan.docx', transferLimitBytes: 5 }))
     await screen.findByText('12 B')
     expect(screen.queryByRole('button', { name: 'Download instead' })).not.toBeInTheDocument()
     expect(screen.queryByText(/Download the file to view it/)).not.toBeInTheDocument()

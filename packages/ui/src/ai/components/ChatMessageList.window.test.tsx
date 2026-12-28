@@ -471,6 +471,32 @@ describe('ChatMessageList scrolled through a long conversation', () => {
     expect(letGo).toEqual([])
   })
 
+  it('follows the end again for a reader who gets there, though its last message draws nothing', () => {
+    const { log } = renderList([
+      ...turns(1, 20),
+      { id: 'compaction', role: 'user', content: '[Summary]', pseudo: 'compaction' },
+    ])
+    for (let i = 0; i < 12; i++) {
+      scrollWithin(log, 0)
+    }
+    expect(screen.getByText('Jump to latest')).toBeInTheDocument()
+
+    let reported = log.scrollTop
+    for (let i = 0; i < 40; i++) {
+      log.scrollTop = log.scrollHeight
+      // A browser reports each move, the list's own among them, and none for End pressed there.
+      while (log.scrollTop !== reported) {
+        reported = log.scrollTop
+        fireEvent.scroll(log)
+        settle()
+      }
+    }
+
+    expect(drawnIds().at(-1)).toBe('a20')
+    expect(log.scrollTop).toBe(log.scrollHeight - VIEW)
+    expect(screen.queryByText('Jump to latest')).not.toBeInTheDocument()
+  })
+
   it('holds still at the end of a conversation that ends in a message it draws nothing for', () => {
     const compaction: Message = {
       id: 'compaction',

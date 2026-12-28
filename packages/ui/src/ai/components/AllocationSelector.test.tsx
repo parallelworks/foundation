@@ -5,7 +5,7 @@ import { SWRConfig } from 'swr'
 import { mockListLayout } from '../../test/layout'
 import { makeStaticAdapter, StoryChat } from '../stories/harness'
 import type { Allocation } from '../types'
-import AllocationSelector from './AllocationSelector'
+import AllocationSelector, { useChatAllocations } from './AllocationSelector'
 
 async function openPicker(allocations: Allocation[], selected: string) {
   const adapter = makeStaticAdapter({
@@ -33,6 +33,27 @@ describe('AllocationSelector', () => {
     restoreLayout = mockListLayout()
   })
   afterAll(() => restoreLayout())
+
+  it('shares the allocation list with another reader of the same model', async () => {
+    const list = vi.fn().mockResolvedValue([{ name: 'research', total: 500 }])
+    const adapter = { ...makeStaticAdapter(), allocations: { list } }
+    const model = 'org:pool/model'
+    function Reader() {
+      const allocations = useChatAllocations(model, adapter.allocations)
+      return <output>{allocations?.[0]?.name}</output>
+    }
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <StoryChat adapter={adapter}>
+          <AllocationSelector model={model} allocation={{ value: 'research', onChange: vi.fn() }} />
+          <Reader />
+        </StoryChat>
+      </SWRConfig>,
+    )
+    expect(await screen.findByRole('combobox')).toHaveTextContent('research')
+    expect(screen.getByRole('status')).toHaveTextContent('research')
+    expect(list).toHaveBeenCalledOnce()
+  })
 
   it('starts on the first allocation it can charge and lists the others as they are', async () => {
     const list = await openPicker(

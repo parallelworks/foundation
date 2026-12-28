@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { ImageStage, ZOOM_FIT } from '../../components/ImageStage'
 import { positionKeys, withPositionKeys } from '../../components/keys'
 import { Loader } from '../../components/Loader'
 import Markdown, { type MarkdownProps } from '../../components/Markdown'
+import { LoadBoundary, onDemand } from '../../components/onDemand'
 import { cx } from '../../cx'
 import { Editor } from '../../editor/Editor'
 import type { LineRange } from '../../editor/Monaco'
@@ -24,6 +25,7 @@ import {
 } from './previewType'
 import { countLines } from './readCappedBytes'
 import { useObjectBlobUrl } from './useObjectBlobUrl'
+import { useObjectBytes } from './useObjectBytes'
 import { useObjectText } from './useObjectText'
 
 // Streamdown's table/mermaid fullscreen overlays portal to <body> at z-50, which
@@ -33,6 +35,8 @@ const PREVIEW_MARKDOWN_CONTROLS = {
   mermaid: { fullscreen: false },
 }
 
+const workbookTable = onDemand(() => import('./WorkbookTable'))
+
 /** Where in a file the preview opens, and how the host draws its Markdown. */
 export interface PreviewTarget {
   /** The 1-based lines of a text file to open at, scrolled into view and left marked. */
@@ -40,7 +44,8 @@ export interface PreviewTarget {
   /** The heading of a Markdown file to open at: a link's fragment, percent-decoded. */
   heading?: string | undefined
   /** Per-tag overrides for the elements of Markdown, a notebook's included, such as its links
-   *  and images. */
+   *  and images. A workbook draws its links with `a` too, so a host that keeps the links of a file
+   *  inert keeps them all so. */
   markdownComponents?: MarkdownProps['components'] | undefined
 }
 
@@ -190,6 +195,18 @@ export function FilePreviewViewer({
           onDownload={onDownload}
           storage={storage}
           onCorsRetry={onCorsRetry}
+        />
+      )
+    case 'workbook':
+      return (
+        <WorkbookView
+          key={reloadNonce}
+          node={node}
+          url={url}
+          onDownload={onDownload}
+          storage={storage}
+          onCorsRetry={onCorsRetry}
+          markdownComponents={markdownComponents}
         />
       )
     case 'notebook':
@@ -597,6 +614,57 @@ function CsvTable({ node, text, maxRows }: { node: TreeNode; text: string; maxRo
           : t.preview.csvRows(body.length, columnCount)}
       </div>
     </div>
+  )
+}
+
+const asBytes = (bytes: Uint8Array<ArrayBuffer>) => bytes
+
+function WorkbookView({
+  node,
+  url,
+  onDownload,
+  storage,
+  onCorsRetry,
+  markdownComponents,
+}: FetchViewProps & Pick<PreviewTarget, 'markdownComponents'>) {
+  const t = useFileExplorerStrings()
+  const limits = previewLimitsFor(storage)
+  const { content, loading, error, tooLarge, corsError } = useObjectBytes(url, {
+    maxBytes: limits.tabularBytes,
+    knownSize: node.size,
+    cacheKey: node.path,
+    toContent: asBytes,
+  })
+  const { Part: WorkbookTable, attempt } = workbookTable.usePart('WorkbookTable')
+  useEffect(() => workbookTable.preload(), [])
+
+  return (
+    <PreviewFetchState
+      loading={loading}
+      tooLarge={tooLarge}
+      size={node.size}
+      error={error}
+      corsError={corsError}
+      storage={storage}
+      onCorsRetry={onCorsRetry}
+      onDownload={onDownload}
+    >
+      {content && (
+        <LoadBoundary key={attempt} failed={<PreviewError onDownload={onDownload} />}>
+          <Suspense fallback={<PreviewLoading />}>
+            <WorkbookTable
+              bytes={content}
+              maxRows={limits.tabularRows}
+              unreadable={
+                <InlineError message={t.preview.workbookParseError} onDownload={onDownload} />
+              }
+              loading={<PreviewLoading />}
+              link={markdownComponents?.a}
+            />
+          </Suspense>
+        </LoadBoundary>
+      )}
+    </PreviewFetchState>
   )
 }
 

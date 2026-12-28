@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.20.1](https://github.com/parallelworks/foundation/compare/dev/v0.20.0...dev/v0.20.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **dev:** dev clean leaves a cache over its limit while a build uses another, and stack logs grow without limit ([#1031](https://github.com/parallelworks/foundation/issues/1031)) ([73defe1](https://github.com/parallelworks/foundation/commit/73defe11726cb8b394bbf47c3e1a2f68d8eaa4c2))
+
+## [0.20.0](https://github.com/parallelworks/foundation/compare/dev/v0.19.0...dev/v0.20.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a detached dev stops itself once no client reaches it for --idle ([#1023](https://github.com/parallelworks/foundation/issues/1023)) ([a6d0d30](https://github.com/parallelworks/foundation/commit/a6d0d30940d7afea3bacceed807b0e8a51c8bfa2))
+
+## [0.19.0](https://github.com/parallelworks/foundation/compare/dev/v0.18.7...dev/v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a Go server keeps running when a change leaves its program the same ([#1021](https://github.com/parallelworks/foundation/issues/1021)) ([5313cb9](https://github.com/parallelworks/foundation/commit/5313cb99a61e8c094f00c81e9ea7db132b98b1f8))
+* **dev:** dev clean trims other Go build caches too ([#1020](https://github.com/parallelworks/foundation/issues/1020)) ([511ca91](https://github.com/parallelworks/foundation/commit/511ca9132040e4c9d7dd66fde55c7bdd9716f500))
+
 ## [0.18.7](https://github.com/parallelworks/foundation/compare/dev/v0.18.6...dev/v0.18.7) (2026-12-22)
 
 

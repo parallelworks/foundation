@@ -36,17 +36,19 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 	var verbose, plain bool
 	var profiles []string
 	var lifetime time.Duration
-	logger := func() *slog.Logger {
+	var idle time.Duration
+	loggerTo := func(w io.Writer) *slog.Logger {
 		level := slog.LevelInfo
 		if verbose {
 			level = slog.LevelDebug
 		}
-		return slog.New(tint.NewTextHandler(os.Stderr, &tint.Options{
+		return slog.New(tint.NewTextHandler(w, &tint.Options{
 			Level:      level,
 			TimeFormat: time.TimeOnly,
-			NoColor:    !colorEnabled(os.Stderr),
+			NoColor:    !colorEnabled(w),
 		}))
 	}
+	logger := func() *slog.Logger { return loggerTo(os.Stderr) }
 
 	root := &cobra.Command{
 		Use:   "dev [service...]",
@@ -77,10 +79,17 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 			if !plain && interactive() {
 				return runTUI(ctx, cfg, names, ext)
 			}
+			cfg.Idle = idle
+			if f := upLog(cfg, os.Stdout); f != nil {
+				// Through one writer, since emptying the file would lose what
+				// another wrote meanwhile.
+				return Up(ctx, cfg, loggerTo(f), f, names...)
+			}
 			return Up(ctx, cfg, logger(), os.Stdout, names...)
 		},
 	}
 	root.Flags().DurationVar(&lifetime, "for", 0, "stop after this long, such as 2h (default: until interrupted)")
+	root.Flags().DurationVar(&idle, "idle", defaultIdle, "stop after this long with no client reaching dev, such as 6h (0 never)")
 	root.Flags().BoolVar(&plain, "plain", false, "print prefixed output instead of the interactive view")
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "log debug output")
 	var dir string
@@ -179,14 +188,17 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 		Short: "Start dev in the background, and return once its services are up",
 		Long: "Start dev in the background, in its own session so that closing the terminal does not stop it, " +
 			"and return once the services named (or every one not marked manual) are up, or with why they are not. " +
-			"`dev down` stops it; it also stops itself if the checkout is deleted, or after --for.",
+			"`dev down` stops it; it also stops itself if the checkout is deleted, after --for, " +
+			"and once no client has reached it for --idle (12h by default).",
 		Example: `  dev up                  # every service not marked manual
-  dev up --for 2h api     # api and what it depends on, stopping after two hours`,
+  dev up --for 2h api     # api and what it depends on, stopping after two hours
+  dev up --idle 0         # until dev down, however long no client reaches it`,
 		RunE: func(cmd *cobra.Command, names []string) error {
 			args := slices.Clone(names)
 			if lifetime > 0 {
 				args = append(args, "--for", lifetime.String())
 			}
+			args = append(args, "--idle", idle.String())
 			if dir != "" {
 				args = append(args, "--dir", cfg.Dir)
 			}
@@ -197,6 +209,7 @@ func NewRootCmd(cfg Config, opts ...Option) *cobra.Command {
 		},
 	}
 	upCmd.Flags().DurationVar(&lifetime, "for", 0, "stop after this long, such as 2h")
+	upCmd.Flags().DurationVar(&idle, "idle", defaultIdle, "stop once no client has reached dev for this long (0 never)")
 	upCmd.Flags().DurationVar(&upTimeout, "timeout", 5*time.Minute, "how long to wait for the services")
 	root.AddCommand(upCmd)
 
@@ -449,14 +462,18 @@ func printLogs(ctx context.Context, dir string, names []string, follow bool, out
 	return errors.Join(errs...)
 }
 
-// printLog copies a log to out and, when following, keeps copying what is
-// appended. A new run truncates the log, which starts the copy over.
+// printLog copies a log to out, from the output that moved to its .1 file on,
+// and when following keeps copying what is appended. The log is emptied when
+// its output moves and when a new run starts, which starts the copy over.
 func printLog(ctx context.Context, path string, follow bool, out io.Writer) error {
 	f, err := os.Open(path) //nolint:gosec // a log under the stack's directory
 	if err != nil {
 		return err
 	}
 	defer f.Close()
+	if err := printPreviousLog(path, 0, out); err != nil {
+		return err
+	}
 	var offset int64
 	for {
 		n, err := io.Copy(out, f)
@@ -473,12 +490,34 @@ func printLog(ctx context.Context, path string, follow bool, out io.Writer) erro
 		case <-time.After(250 * time.Millisecond):
 		}
 		if info, err := f.Stat(); err == nil && info.Size() < offset {
+			// What was written since the last copy moved with the rest.
+			if err := printPreviousLog(path, offset, out); err != nil {
+				return err
+			}
 			if _, err := f.Seek(0, io.SeekStart); err != nil {
 				return err
 			}
 			offset = 0
 		}
 	}
+}
+
+// printPreviousLog copies the output that moved out of a log, from offset, if
+// any did in this run.
+func printPreviousLog(path string, offset int64, out io.Writer) error {
+	f, err := os.Open(previousLog(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return err
+	}
+	_, err = io.Copy(out, f)
+	return err
 }
 
 // anywhere marks a command that needs no dev.json, such as `dev ps`.

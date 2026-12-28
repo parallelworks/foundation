@@ -95,6 +95,7 @@ const noop = () => {}
 
 // Narrower than this, as on a phone, the minimap would take room the text needs.
 const MINIMAP_MIN_WIDTH = 480
+const MONACO_COLOR_VARIABLES = 'monaco-component'
 // A touch keyboard opens when the text is tapped; this button over the text, for touch
 // keyboards on tablets, only covers lines.
 const TOUCH_KEYBOARD_BUTTON = 'editor.contrib.iPadShowKeyboard'
@@ -548,6 +549,7 @@ export default function MonacoEditor({
       data-disabled={disabled ? '' : undefined}
       data-read-only={readOnly ? '' : undefined}
       className={cx(
+        MONACO_COLOR_VARIABLES,
         'relative rounded border border-(--theme-border)',
         'focus-within:border-(--theme-focus) focus-within:ring-1 focus-within:ring-(--theme-focus)',
         '[&_.editor-shown-lines]:bg-(--theme-accent)/20',

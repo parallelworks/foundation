@@ -331,7 +331,6 @@ export default function MarkdownImpl({
             : { BlockComponent: CachedBlock, parseMarkdownIntoBlocksFn: wholeDocument })}
           isAnimating={isStreaming ?? false}
           parseIncompleteMarkdown={isStreaming ?? false}
-          {...(isStreaming ? ({ caret: 'block', className: 'markdown-streaming' } as const) : {})}
           {...(controls === undefined ? {} : { controls })}
           plugins={plugins}
           remarkPlugins={remarkPlugins}

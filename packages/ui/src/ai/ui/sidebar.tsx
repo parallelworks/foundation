@@ -213,14 +213,24 @@ const rowOf = (title: HTMLElement) => title.closest(SIDEBAR_ROW_SELECTOR)
 export function SidebarRowTitle({
   children,
   time,
+  titleTooltip = true,
 }: {
   children: ReactNode
   /** When it last changed, short: a compact `RelativeTime`. */
   time?: ReactNode
+  /** Shows a clipped title whole beside its row on hover: true unless given. False for a row
+   *  whose own `HoverCard` opens there and says it. */
+  titleTooltip?: boolean | undefined
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-baseline gap-2">
-      <Tooltip content={children} overflowOnly side="right" positionAgainst={rowOf}>
+      <Tooltip
+        content={children}
+        overflowOnly
+        side="right"
+        positionAgainst={rowOf}
+        disabled={!titleTooltip}
+      >
         <span className="min-w-0 flex-1 truncate text-sm theme-text">{children}</span>
       </Tooltip>
       {time && (
@@ -245,17 +255,22 @@ export function SidebarRowBody({
   title,
   time,
   detail,
+  titleTooltip,
 }: {
   leading?: ReactNode
   title: ReactNode
   time?: ReactNode
   detail?: ReactNode
+  /** As `SidebarRowTitle` takes it. */
+  titleTooltip?: boolean | undefined
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-start gap-2">
       {leading && <span className="mt-1 flex h-3 shrink-0 items-center">{leading}</span>}
       <span className="min-w-0 flex-1">
-        <SidebarRowTitle time={time}>{title}</SidebarRowTitle>
+        <SidebarRowTitle time={time} titleTooltip={titleTooltip}>
+          {title}
+        </SidebarRowTitle>
         {detail && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px]">{detail}</span>
         )}
@@ -364,6 +379,8 @@ export function SidebarRow({
       e.nativeEvent.isComposing ||
       // A key pressed in what the row opened in a portal reaches it through React.
       !at.contains(e.target as Node) ||
+      // The keys that press a button are its own, such as the menu button's.
+      ((e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest('button')) ||
       (e.target instanceof HTMLElement &&
         (e.target.isContentEditable || e.target.matches('input, textarea, select')))
     ) {

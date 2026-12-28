@@ -69,6 +69,25 @@ describe('SidebarRowBody', () => {
     expect(await hoverTooltip(title)).toHaveTextContent(name)
   })
 
+  it('leaves a clipped title to the card a row opens itself', async () => {
+    const name = 'Default title for sessions started from the composer'
+    render(
+      <>
+        <SidebarRowBody title={name} titleTooltip={false} />
+        <SidebarRowBody title="A title with its tooltip, cut off as well" />
+      </>,
+    )
+    const [title, other] = [screen.getByText(name), screen.getByText(/with its tooltip/)]
+    for (const el of [title, other]) {
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: 400 })
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: 200 })
+    }
+    fireEvent.mouseEnter(title)
+    fireEvent.mouseMove(title)
+    expect(await hoverTooltip(other)).toHaveTextContent('with its tooltip')
+    expect(title).not.toHaveAttribute('data-popup-open')
+  })
+
   it('shows a clipped title beside its row, clear of the rows next to it', async () => {
     onTestFinished(mockViewport())
     const name = 'Default title for sessions started from the composer'
@@ -133,7 +152,15 @@ describe('SidebarRow highlight', () => {
 })
 
 describe('SidebarRow shortcuts', () => {
-  function Row({ onDelete, onArchive }: { onDelete: () => void; onArchive: () => void }) {
+  function Row({
+    onDelete = () => {},
+    onArchive = () => {},
+    onPeek = () => {},
+  }: {
+    onDelete?: () => void
+    onArchive?: () => void
+    onPeek?: () => void
+  }) {
     return (
       <ul>
         <SidebarRow
@@ -143,6 +170,7 @@ describe('SidebarRow shortcuts', () => {
           shortcuts={[
             { keys: ['Backspace', 'Delete'], onPress: onDelete },
             { keys: 'A', onPress: onArchive },
+            { keys: 'Space', onPress: onPeek },
           ]}
         >
           <a href="#build">Build</a>
@@ -163,6 +191,18 @@ describe('SidebarRow shortcuts', () => {
     expect(onDelete).toHaveBeenCalledWith(screen.getByRole('listitem'))
     fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: 'a' })
     expect(onArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Space on its menu button to the button', () => {
+    const onPeek = vi.fn()
+    render(<Row onPeek={onPeek} />)
+    // fireEvent returns false for a key the row took.
+    expect(
+      fireEvent.keyDown(screen.getByRole('button', { name: 'More actions' }), { key: ' ' }),
+    ).toBe(true)
+    expect(onPeek).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('link', { name: 'Build' }), { key: ' ' })
+    expect(onPeek).toHaveBeenCalledOnce()
   })
 
   it('ignores a key held down, one with a modifier, and one typed in a field', () => {

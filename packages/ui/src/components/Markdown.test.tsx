@@ -207,7 +207,6 @@ describe('Markdown as a reply finishes', () => {
 
   it('keeps each code block, the same element, as the reply finishes', async () => {
     const { container, before } = await finish()
-    expect(container.querySelector('.markdown-streaming')).toBeNull()
     expect(block(container)).toBe(before)
   })
 

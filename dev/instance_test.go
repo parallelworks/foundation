@@ -165,6 +165,81 @@ func TestDevStopsWhenItsCheckoutIsDeleted(t *testing.T) {
 	}
 }
 
+func TestDevStopsWhenNoClientReachesIt(t *testing.T) {
+	idleCheck = 20 * time.Millisecond
+	t.Cleanup(func() { idleCheck = time.Minute })
+	cfg := Config{
+		Root:     filepath.Join(t.TempDir(), "worktree"),
+		Dir:      t.TempDir(),
+		Idle:     100 * time.Millisecond,
+		Services: []Service{{Name: "web", Run: []string{"sleep", "300"}}},
+	}
+	if err := os.Mkdir(cfg.Root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	done := runUp(t, cfg)
+	// A client that keeps reaching dev keeps it up past the idle time, and a
+	// command listing every dev, which reaches it too, is not one.
+	client := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-client:
+				return
+			case <-time.After(20 * time.Millisecond):
+				_, _ = control(t.Context(), cfg, controlRequest{Command: "status"})
+				_, _ = Instances(t.Context())
+			}
+		}
+	}()
+	select {
+	case err := <-done:
+		close(client)
+		t.Fatalf("dev stopped while a client kept reaching it: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(client)
+	listings := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case <-listings:
+				return
+			case <-time.After(20 * time.Millisecond):
+				_, _ = Instances(t.Context())
+			}
+		}
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("dev kept running with only listings reaching it")
+	}
+	close(listings)
+}
+
+func TestDevWithoutAnIdleTimeRunsUntilStopped(t *testing.T) {
+	idleCheck = 20 * time.Millisecond
+	t.Cleanup(func() { idleCheck = time.Minute })
+	cfg := Config{
+		Root:     filepath.Join(t.TempDir(), "worktree"),
+		Dir:      t.TempDir(),
+		Services: []Service{{Name: "web", Run: []string{"sleep", "300"}}},
+	}
+	if err := os.Mkdir(cfg.Root, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	done := runUp(t, cfg)
+	select {
+	case err := <-done:
+		t.Fatalf("dev stopped on its own with no idle time: %v", err)
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
 func TestPSRunsWithoutADevJSON(t *testing.T) {
 	missing := errors.New("no dev.json here")
 	run := func(args ...string) error {

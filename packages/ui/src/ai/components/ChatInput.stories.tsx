@@ -24,6 +24,7 @@ import EffortPicker from './agent/EffortPicker'
 import PermissionPicker from './agent/PermissionPicker'
 import ChatInput from './ChatInput'
 import { ComposerControls, ComposerUsage, ConnectToolsLink } from './ComposerChrome'
+import type { SlashArgumentCompletion } from './SlashMenu'
 
 const meta: Meta = {
   title: 'Chat/Composer',
@@ -307,6 +308,100 @@ export const SlashCommandArguments: StoryObj<SlashStoryArgs> = {
 export const SlashCommandsLoading: StoryObj<SlashStoryArgs> = {
   ...SlashCommands,
   args: { typed: '/', loading: true },
+}
+
+const reviewLevels = [
+  { name: 'low', description: 'Flag blocking issues', advance: true },
+  { name: 'medium', description: 'Check for bugs and missing tests', advance: true, current: true },
+  { name: 'high', description: 'Trace edge cases across files', advance: true },
+]
+
+const reviewFocus = [
+  { name: 'performance', description: 'Look for slow paths' },
+  { name: 'privacy', description: 'Check how personal data is handled' },
+  { name: 'tests', description: 'Find gaps in coverage' },
+]
+
+function completeReview(input: string, loading: boolean): SlashArgumentCompletion | undefined {
+  const match = /^\/review (?:(low|medium|high) )?(\w*)$/.exec(input)
+  if (!match) {
+    return undefined
+  }
+  const [, level, query = ''] = match
+  const prefix = level ? `review ${level}` : 'review'
+  const options = level ? reviewFocus : reviewLevels
+  const matches = loading
+    ? []
+    : options
+        .filter((item) => item.name.startsWith(query.toLowerCase()))
+        .map((item) => ({ ...item, name: `${prefix} ${item.name}` }))
+  return {
+    matches,
+    loading,
+    accept(key, movedTo) {
+      const name = movedTo ?? matches[0]?.name
+      if (!name || (key === 'Enter' && !movedTo && !query)) {
+        return undefined
+      }
+      if (key === 'Tab' || !level) {
+        return { kind: 'fill', text: `/${name} ` }
+      }
+      return { kind: 'submit', text: `/${name}` }
+    },
+  }
+}
+
+const logArgumentChange = (command: string | undefined) =>
+  console.info('[argument change]', command)
+
+type SlashArgumentStoryArgs = SlashStoryArgs & {
+  completeArguments: boolean
+  onArgumentChange: boolean
+}
+
+export const SlashArgumentChoices: StoryObj<SlashArgumentStoryArgs> = {
+  args: { typed: '/review ', loading: false, completeArguments: true, onArgumentChange: true },
+  argTypes: {
+    typed: { control: 'text', description: 'Typed into the composer' },
+    loading: { control: 'boolean', description: 'The host is loading argument choices' },
+    completeArguments: { control: 'boolean', description: 'Offer choices for the review command' },
+    onArgumentChange: { control: 'boolean', description: 'Log the active command to the console' },
+  },
+  render: (args) => (
+    <StoryChat>
+      <div>
+        <ChatInput
+          onSend={send}
+          attachments={false}
+          requireModel={false}
+          conversationId="conv-slash-arguments"
+          slash={{
+            commands: slashCommands,
+            label: 'Commands',
+            ...(args.completeArguments && {
+              completeArguments: (input) => completeReview(input, args.loading),
+            }),
+            ...(args.onArgumentChange && { onArgumentChange: logArgumentChange }),
+          }}
+        />
+      </div>
+    </StoryChat>
+  ),
+  play: async ({ canvasElement, args }) => {
+    const box = within(canvasElement).getByRole('textbox')
+    await userEvent.clear(box)
+    await userEvent.type(box, args.typed)
+  },
+}
+
+export const SlashArgumentChoicesLoading: typeof SlashArgumentChoices = {
+  ...SlashArgumentChoices,
+  args: { ...SlashArgumentChoices.args, loading: true },
+}
+
+export const SlashArgumentFocus: typeof SlashArgumentChoices = {
+  ...SlashArgumentChoices,
+  args: { ...SlashArgumentChoices.args, typed: '/review high p' },
 }
 
 // Two characters into a `:shortcode`, the emoji that match it are listed above the box,

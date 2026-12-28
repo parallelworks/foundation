@@ -1,9 +1,12 @@
 package dev
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -168,7 +171,7 @@ func TestTrimGoCacheEvictsTheLeastRecentlyUsed(t *testing.T) {
 	newer := goCacheEntry(t, dir, "dd-newer", 3*time.Hour)
 
 	var out strings.Builder
-	if err := trimGoCache(dir, 250, 0, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 250, 0, time.Now().Add(-idleGrace), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{oldest: false, older: false, newer: true, recent: true, filepath.Join(dir, "README"): true} {
@@ -176,9 +179,9 @@ func TestTrimGoCacheEvictsTheLeastRecentlyUsed(t *testing.T) {
 			t.Errorf("%s exists = %v, want %v", filepath.Base(p), err == nil, stays)
 		}
 	}
-	// Go marks an entry used at most once an hour, so one marked 90 minutes
-	// ago may have been read a moment ago: it stays, over the limit if need be.
-	if err := trimGoCache(dir, 0, 0, time.Now(), false, &out); err != nil {
+	// A tool may still be reading an entry go list found for it 90 minutes
+	// ago: it stays, over the limit if need be.
+	if err := trimGoCache(goCacheIn(t, dir), 0, 0, time.Now().Add(-idleGrace), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(recent); err != nil {
@@ -216,7 +219,7 @@ func TestTrimGoCacheTrimsOnlyItsEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := trimGoCache(dir, 0, 0, time.Now(), false, io.Discard); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 0, 0, time.Now().Add(-idleGrace), false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{corpus: true, filepath.Join(ran, "server"): true, idle: false} {
@@ -617,7 +620,22 @@ func TestCleanInstallCommand(t *testing.T) {
 	}
 }
 
+// stubGoCaches makes each process in caches use the Go build cache there, and
+// leaves dev unable to tell any other's.
+func stubGoCaches(t *testing.T, caches map[int]string) {
+	t.Helper()
+	find := processGoCache
+	processGoCache = func(p process) (os.FileInfo, error) {
+		if dir, ok := caches[p.pid]; ok {
+			return os.Stat(dir)
+		}
+		return nil, errors.New("not permitted")
+	}
+	t.Cleanup(func() { processGoCache = find })
+}
+
 func TestOldestBuild(t *testing.T) {
+	stubGoCaches(t, nil)
 	ps := func(args ...string) process { return process{pid: 10, ppid: 1, args: args} }
 	child := func(args ...string) process { return process{pid: 11, ppid: 10, args: args} }
 	for _, tc := range []struct {
@@ -647,7 +665,7 @@ func TestOldestBuild(t *testing.T) {
 		{"go tool pprof", []process{ps("go", "tool", "pprof", "cpu.out")}, false},
 		{"an editor", []process{ps("vim", "compile.go")}, false},
 	} {
-		if got := oldestBuild(tc.procs) != nil; got != tc.want {
+		if got := len(goBuilds(tc.procs)) > 0; got != tc.want {
 			t.Errorf("%s: building = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -658,8 +676,14 @@ func TestOldestBuild(t *testing.T) {
 		{pid: 2, args: []string{"go", "test", "./..."}, start: now.Add(-time.Hour)},
 		{pid: 3, args: []string{"gopls"}, start: now.Add(-48 * time.Hour)},
 	}
-	if p := oldestBuild(procs); p == nil || p.pid != 2 {
-		t.Errorf("oldest build = %+v, want the go test", p)
+	dir := t.TempDir()
+	if b := oldestBuild(goBuilds(procs), dir); b == nil || b.pid != 2 {
+		t.Errorf("oldest build = %+v, want the go test", b)
+	}
+	// One known to build with another cache leaves this one to the other.
+	stubGoCaches(t, map[int]string{2: t.TempDir()})
+	if b := oldestBuild(goBuilds(procs), dir); b == nil || b.pid != 1 {
+		t.Errorf("oldest build that may use this cache = %+v, want the go build", b)
 	}
 }
 
@@ -696,7 +720,9 @@ func goCacheEntry(t *testing.T, dir, name string, ago time.Duration) string {
 func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("GOCACHE", dir)
+	stubGoCaches(t, map[int]string{42: dir})
 	old := goCacheEntry(t, dir, "aa-old", 48*time.Hour)
+	unread := goCacheEntry(t, dir, "cc-unread", 5*time.Hour+2*time.Minute)
 	read := goCacheEntry(t, dir, "bb-read", 5*time.Hour)
 	var procs []process
 	list := listProcesses
@@ -704,22 +730,22 @@ func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 	t.Cleanup(func() { listProcesses = list })
 	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
 
-	// A go test running for four hours may read what was used since an hour
-	// before it started, but nothing older.
+	// A go test running for four hours may read what Go marked used since an
+	// hour before it started, but nothing older.
 	procs = []process{{pid: 42, ppid: 1, start: time.Now().Add(-4 * time.Hour), args: []string{"go", "test", "./..."}}}
 	var out strings.Builder
-	if err := cleanGoCache(t.Context(), 10, 0, false, &out); err != nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, &out); err != nil {
 		t.Fatal(err)
 	}
-	if exists(old) || !exists(read) {
-		t.Errorf("old exists = %v, read exists = %v; want only what the build may read", exists(old), exists(read))
+	if exists(old) || exists(unread) || !exists(read) {
+		t.Errorf("old exists = %v, unread exists = %v, read exists = %v; want only what the build may read", exists(old), exists(unread), exists(read))
 	}
 	if !strings.Contains(out.String(), "keeping what a build running since ") || !strings.Contains(out.String(), "(42 go test ./...)") {
 		t.Errorf("no word of the build:\n%s", out.String())
 	}
 
 	procs = nil
-	if err := cleanGoCache(t.Context(), 10, 0, false, io.Discard); err != nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if exists(read) {
@@ -728,8 +754,277 @@ func TestCleanGoCacheKeepsWhatBuildsMayRead(t *testing.T) {
 
 	listProcesses = func(context.Context) ([]process, error) { return nil, errors.New("no ps") }
 	goCacheEntry(t, dir, "cc-old", 48*time.Hour)
-	if err := cleanGoCache(t.Context(), 10, 0, false, io.Discard); err == nil {
+	if err := cleanGoCaches(t.Context(), nil, 10, 0, false, io.Discard); err == nil {
 		t.Error("trimmed without knowing whether a build runs")
+	}
+}
+
+func TestCleanGoCachesGuardsEachByItsOwnBuilds(t *testing.T) {
+	own, sandbox := t.TempDir(), t.TempDir()
+	t.Setenv("GOCACHE", own)
+	list := listProcesses
+	listProcesses = func(context.Context) ([]process, error) {
+		return []process{{pid: 42, ppid: 1, start: time.Now().Add(-72 * time.Hour), args: []string{"go", "test", "./..."}}}, nil
+	}
+	t.Cleanup(func() { listProcesses = list })
+	// The sandbox's cache under another name, as TMPDIR has on macOS.
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(sandbox, link); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name                     string
+		caches                   map[int]string
+		ownStays, sandboxedStays bool
+	}{
+		{"a build with Go's own cache", map[int]string{42: own}, true, false},
+		{"a build in the sandbox", map[int]string{42: link}, false, true},
+		{"a build with a third cache", map[int]string{42: t.TempDir()}, false, false},
+		{"a build dev cannot read", nil, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubGoCaches(t, tc.caches)
+			inOwn := goCacheEntry(t, own, "aa-own", 24*time.Hour)
+			inSandbox := goCacheEntry(t, sandbox, "aa-sandbox", 24*time.Hour)
+			var out strings.Builder
+			if err := cleanGoCaches(t.Context(), []string{sandbox}, 10, 0, false, &out); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range []struct {
+				dir, entry string
+				stays      bool
+			}{{own, inOwn, tc.ownStays}, {sandbox, inSandbox, tc.sandboxedStays}} {
+				if _, err := os.Stat(c.entry); (err == nil) != c.stays {
+					t.Errorf("%s exists = %v, want %v", c.entry, err == nil, c.stays)
+				}
+				if got := strings.Contains(out.String(), "Go build cache "+c.dir+": keeping what a build running since "); got != c.stays {
+					t.Errorf("names a build in %s = %v, want %v:\n%s", c.dir, got, c.stays, out.String())
+				}
+			}
+			if got := strings.Contains(out.String(), "with a cache dev cannot tell"); got != (tc.caches == nil) {
+				t.Errorf("says it cannot tell the cache = %v:\n%s", got, out.String())
+			}
+		})
+	}
+}
+
+// TestSleeper is no test: it is the process TestProcessGoCache looks at, as
+// macOS hides the environment of its own programs, such as sleep.
+func TestSleeper(t *testing.T) {
+	if os.Getenv("DEV_TEST_SLEEPER") == "" {
+		t.Skip("run by TestProcessGoCache")
+	}
+	fmt.Println("running")
+	time.Sleep(time.Minute)
+}
+
+func TestProcessGoCache(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(t *testing.T, env ...string) int {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestSleeper$")
+		cmd.Env = slices.Concat(env, []string{"DEV_TEST_SLEEPER=1"})
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "running\n" {
+			t.Fatalf("the sleeper printed %q, %v", line, err)
+		}
+		return cmd.Process.Pid
+	}
+	want := func(t *testing.T, pid int, dir string) {
+		t.Helper()
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := processGoCache(process{pid: pid, start: time.Now()}); err != nil || !os.SameFile(got, info) {
+			t.Errorf("processGoCache = %v, %v; want %s", got, err, dir)
+		}
+	}
+
+	t.Run("GOCACHE", func(t *testing.T) {
+		dir := t.TempDir()
+		want(t, run(t, "HOME="+t.TempDir(), "GOCACHE="+dir), dir)
+	})
+	t.Run("go env -w", func(t *testing.T) {
+		dir, file := t.TempDir(), filepath.Join(t.TempDir(), "env")
+		write(t, file, "GOCACHE="+dir+"\n")
+		pid := run(t, "HOME="+t.TempDir(), "GOENV="+file)
+		want(t, pid, dir)
+		// Changed under a build, it no longer says what that build read.
+		if got, err := processGoCache(process{pid: pid, start: time.Now().Add(-time.Hour)}); err == nil {
+			t.Errorf("the cache is %v; want dev unable to tell", got)
+		}
+	})
+	t.Run("the default", func(t *testing.T) {
+		home := t.TempDir()
+		cache, config := filepath.Join(home, ".cache", "go-build"), filepath.Join(home, ".config")
+		if runtime.GOOS == "darwin" {
+			cache = filepath.Join(home, "Library", "Caches", "go-build")
+			config = filepath.Join(home, "Library", "Application Support")
+		}
+		if err := os.MkdirAll(cache, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		want(t, run(t, "HOME="+home), cache)
+		// As the go command itself finds it, its telemetry off so that it
+		// writes nothing while the test's directory is deleted.
+		write(t, filepath.Join(config, "go", "telemetry", "mode"), "off")
+		cmd := exec.CommandContext(t.Context(), "go", "env", "GOCACHE")
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GOTOOLCHAIN=local"}
+		cmd.Dir = "/"
+		if out, err := cmd.Output(); err != nil || strings.TrimSpace(string(out)) != cache {
+			t.Errorf("go env GOCACHE = %q, %v; want %s", out, err, cache)
+		}
+	})
+	t.Run("unknown", func(t *testing.T) {
+		for _, env := range [][]string{nil, {"GOCACHE=off"}, {"GOCACHE=relative"}, {"GOCACHE=" + filepath.Join(t.TempDir(), "gone")}} {
+			if got, err := processGoCache(process{pid: run(t, env...), start: time.Now()}); err == nil {
+				t.Errorf("with %v, the cache is %v; want dev unable to tell", env, got)
+			}
+		}
+		if _, err := processGoCache(process{pid: 1 << 30}); err == nil {
+			t.Error("told the cache of a process that does not run")
+		}
+	})
+	t.Run("hidden by macOS", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("macOS alone hides its own programs' environment")
+		}
+		cmd := exec.CommandContext(t.Context(), "/bin/sleep", "60")
+		cmd.Env = []string{"HOME=" + t.TempDir(), "GOCACHE=" + t.TempDir()}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		if got, err := processGoCache(process{pid: cmd.Process.Pid}); err == nil {
+			t.Errorf("the cache is %v; want dev unable to tell", got)
+		}
+	})
+}
+
+func TestParseEnv(t *testing.T) {
+	// As in Go, an empty string is no variable, and the first of a name
+	// repeated counts.
+	got := parseEnv([]byte("A=1\x00\x00GOCACHE=/a=b\x00GOCACHE=/c\x00EMPTY=\x00none\x00"))
+	if want := map[string]string{"A": "1", "GOCACHE": "/a=b", "EMPTY": ""}; !maps.Equal(got, want) {
+		t.Errorf("parseEnv = %v, want %v", got, want)
+	}
+}
+
+func goCacheIn(t *testing.T, dir string) goCache {
+	t.Helper()
+	c, err := readGoCache(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func TestCleanGoCachesTrimsTheOthersToo(t *testing.T) {
+	own, sandbox, missing := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "gone")
+	t.Setenv("GOCACHE", own)
+	list, disk := listProcesses, diskFree
+	listProcesses = func(context.Context) ([]process, error) { return nil, nil }
+	t.Cleanup(func() { listProcesses, diskFree = list, disk })
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+
+	ownOld := goCacheEntry(t, own, "aa-old", 72*time.Hour)
+	ownNew := goCacheEntry(t, own, "bb-new", 24*time.Hour)
+	var held []string
+	for i, name := range []string{"aa-1", "bb-2", "cc-3", "dd-4"} {
+		held = append(held, goCacheEntry(t, sandbox, name, time.Duration(96-i)*time.Hour))
+	}
+	// The disk is 150 bytes short of the floor, which bringing the sandbox's
+	// cache to its limit already meets, so Go's own keeps what it holds.
+	diskFree = func(string) (int64, error) {
+		free := int64(350)
+		for _, p := range held {
+			if !exists(p) {
+				free += 100
+			}
+		}
+		return free, nil
+	}
+
+	var out strings.Builder
+	if err := cleanGoCaches(t.Context(), []string{missing, sandbox, own}, 200, 500, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	for p, stays := range map[string]bool{ownOld: true, ownNew: true, held[0]: false, held[1]: false, held[2]: true, held[3]: true} {
+		if exists(p) != stays {
+			t.Errorf("%s exists = %v, want %v", p, !stays, stays)
+		}
+	}
+	for want, n := range map[string]int{
+		"Go build cache " + sandbox + ": freed 200B, 200B left": 1,
+		"Go build cache " + own + ": freed 0B, 200B left":       1,
+		"Go build cache " + missing + ": not found":             1,
+	} {
+		if strings.Count(out.String(), want) != n {
+			t.Errorf("want %q once in:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestCleanScheduleKeepsOtherCaches(t *testing.T) {
+	for _, goos := range []string{"darwin", "linux"} {
+		t.Run(goos, func(t *testing.T) {
+			stubScheduler(t)
+			repo, sandbox := t.TempDir(), filepath.Join(t.TempDir(), "go build")
+			install := func(dirs []string, names ...string) (string, *cleanSchedule) {
+				t.Helper()
+				flags := defaultSchedule()
+				flags.goCacheDirs = dirs
+				var out strings.Builder
+				if err := scheduleInstall(t.Context(), goos, scheduleChange{exe: "/bin/dev", add: []string{repo}, flags: flags, given: given(names...)}, &out); err != nil {
+					t.Fatal(err)
+				}
+				s, err := readSchedule(goos)
+				if err != nil || s == nil {
+					t.Fatalf("readSchedule: %v, %v", s, err)
+				}
+				return out.String(), s
+			}
+
+			out, s := install([]string{sandbox}, "go-cache-dir")
+			if !slices.Equal(s.goCacheDirs, []string{sandbox}) || !slices.Equal(s.repos, []string{repo}) {
+				t.Errorf("schedule read back as %+v", s)
+			}
+			if !strings.Contains(out, "besides Go's own:\n  "+sandbox+"  (added)  (not found)\n") {
+				t.Errorf("summary of adding a cache:\n%s", out)
+			}
+			if _, s := install(nil, "idle"); !slices.Equal(s.goCacheDirs, []string{sandbox}) {
+				t.Errorf("an install without the flag left %v", s.goCacheDirs)
+			}
+			out, s = install(nil, "go-cache-dir")
+			if len(s.goCacheDirs) != 0 || !strings.Contains(out, sandbox+"  (removed)") {
+				t.Errorf("after dropping the cache: %v\n%s", s.goCacheDirs, out)
+			}
+		})
+	}
+}
+
+func TestAbsolute(t *testing.T) {
+	wd := t.TempDir()
+	t.Chdir(wd)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := absolute([]string{"", "cache", "/other", filepath.Join(wd, "cache")})
+	if err != nil || !slices.Equal(got, []string{filepath.Join(wd, "cache"), "/other"}) {
+		t.Errorf("absolute = %v, %v", got, err)
 	}
 }
 
@@ -748,7 +1043,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 	// Under its limit, with the disk above the floor, nothing goes.
 	free = 1000
 	var out strings.Builder
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now().Add(-idleGrace), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !exists(oldest) || strings.Contains(out.String(), "min-free") {
@@ -758,7 +1053,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 	// 150 bytes short of the floor: the two oldest go, though under the limit.
 	free = 350
 	out.Reset()
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, &out); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now().Add(-idleGrace), false, &out); err != nil {
 		t.Fatal(err)
 	}
 	for p, stays := range map[string]bool{oldest: false, older: false, newer: true, recent: true} {
@@ -772,7 +1067,7 @@ func TestTrimGoCacheKeepsAFloorOfFreeSpace(t *testing.T) {
 
 	// Far short, it empties the cache but for what a build may be reading.
 	free = 0
-	if err := trimGoCache(dir, 1000, 500, time.Now(), false, io.Discard); err != nil {
+	if err := trimGoCache(goCacheIn(t, dir), 1000, 500, time.Now().Add(-idleGrace), false, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if exists(newer) || !exists(recent) {

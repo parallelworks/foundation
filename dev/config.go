@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ConfigFile is the name the dev command looks for, from the working
@@ -43,6 +44,12 @@ type Config struct {
 	// Dir keeps Postgres data, S3 objects and service logs between runs;
 	// defaults to .devstack.
 	Dir string `json:"dir,omitempty"`
+	// Idle is how long dev runs with no client reaching it, from --idle: a
+	// control request from another process, such as `dev status`, `dev exec`
+	// or a view attached to a dev started with `dev up`. A dev that a tool
+	// starts and never stops would otherwise run until the machine does.
+	// Zero keeps it running until it is stopped.
+	Idle time.Duration `json:"-"`
 	// configDir is Dir as dev.json gives it, before --dir: where each
 	// checkout of the repository keeps its stack.
 	configDir string

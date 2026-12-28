@@ -15,6 +15,7 @@ import {
   mergeHistory,
   readHistory,
 } from './chatHistory'
+import type { SlashArgumentCompletion } from './SlashMenu'
 
 const addFilesMock = vi.fn()
 const uploadProps: {
@@ -532,6 +533,201 @@ describe('ChatInput slash commands', () => {
       label: 'Commands',
     }
     const hint = () => screen.queryByTestId('slash-argument-hint')
+
+    function renderCompletions() {
+      const onSend = vi.fn()
+      const onArgumentChange = vi.fn()
+      const accept = vi.fn<SlashArgumentCompletion['accept']>()
+      const completeArguments = (input: string) => {
+        if (!input.startsWith('/goal ')) {
+          return undefined
+        }
+        const prefix = input.slice('/goal '.length).trim()
+        const matches = ['pause', 'resume']
+          .filter((value) => value.startsWith(prefix))
+          .map((value) => ({ name: `goal ${value}` }))
+        return { matches, loading: false, accept }
+      }
+      const slash = { ...withHints, completeArguments, onArgumentChange }
+      const props = { onSend, slash, conversationId: 'c1', history: { name: 'h' } }
+      const { rerender } = render(<ChatInput {...props} />)
+      return { onSend, accept, onArgumentChange, props, rerender }
+    }
+
+    it('reports the active command without a completion provider', () => {
+      const onArgumentChange = vi.fn()
+      render(<ChatInput onSend={vi.fn()} slash={{ ...withHints, onArgumentChange }} />)
+      typeInBox('/goal p')
+      expect(onArgumentChange).toHaveBeenCalledExactlyOnceWith('goal')
+      expect(hint()).toHaveTextContent('[condition|pause|resume]')
+      typeInBox('')
+      expect(onArgumentChange).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it('sends and records the accepted text on Enter and restores that text on failure', async () => {
+      const { onSend, accept } = renderCompletions()
+      accept.mockReturnValue({ kind: 'submit', text: '/goal pause' })
+      onSend.mockResolvedValue(false)
+      typeInBox('/goal p')
+      pressEnter()
+      expect(accept).toHaveBeenCalledExactlyOnceWith('Enter', undefined)
+      expect(onSend).toHaveBeenCalledExactlyOnceWith('/goal pause', undefined, undefined)
+      expect(readHistory('h')).toEqual(['/goal pause'])
+      expect(textarea().value).toBe('')
+      await act(async () => {})
+      expect(textarea().value).toBe('/goal pause')
+      expect(readDraft('c1')).toBe('/goal pause')
+    })
+
+    it('fills without sending on Tab or a click, passing only the clicked name', () => {
+      const { onSend, accept } = renderCompletions()
+      accept.mockReturnValueOnce({ kind: 'fill', text: '/goal pause ' })
+      typeInBox('/goal ')
+      expect(fireEvent.keyDown(textarea(), { key: 'Tab' })).toBe(false)
+      expect(accept).toHaveBeenCalledWith('Tab', 'goal pause')
+      expect(textarea().value).toBe('/goal pause ')
+      expect(textarea().selectionStart).toBe('/goal pause '.length)
+
+      accept.mockReturnValueOnce({ kind: 'fill', text: '/goal resume' })
+      typeInBox('/goal ')
+      fireEvent.click(screen.getByRole('option', { name: /resume/ }))
+      expect(accept).toHaveBeenLastCalledWith('Tab', 'goal resume')
+      expect(textarea().value).toBe('/goal resume')
+      expect(onSend).not.toHaveBeenCalled()
+    })
+
+    it('passes the first option on Enter only after navigating to it', () => {
+      const { onSend, accept } = renderCompletions()
+      typeInBox('/goal ')
+      expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+      pressEnter()
+      expect(accept).toHaveBeenCalledWith('Enter', undefined)
+      expect(onSend).toHaveBeenCalledWith('/goal', undefined, undefined)
+
+      typeInBox('/goal ')
+      pressDown()
+      expect(options()[1]).toHaveAttribute('aria-selected', 'true')
+      pressUp()
+      accept.mockReturnValue({ kind: 'submit', text: '/goal pause' })
+      pressEnter()
+      expect(accept).toHaveBeenLastCalledWith('Enter', 'goal pause')
+      expect(onSend).toHaveBeenLastCalledWith('/goal pause', undefined, undefined)
+    })
+
+    it('does not treat a replacement at the highlighted index as an explicit choice', () => {
+      const { accept, props, rerender } = renderCompletions()
+      typeInBox('/goal ')
+      pressDown()
+      const completeArguments = () => ({
+        matches: [{ name: 'goal resume' }, { name: 'goal pause' }],
+        loading: false,
+        accept,
+      })
+      rerender(<ChatInput {...props} slash={{ ...props.slash, completeArguments }} />)
+      pressEnter()
+      expect(accept).toHaveBeenCalledExactlyOnceWith('Enter', undefined)
+    })
+
+    it('keeps choices loaded when a completed argument no longer produces a menu', () => {
+      const { accept, onArgumentChange, props, rerender } = renderCompletions()
+      typeInBox('/goal ')
+      accept.mockReturnValue({ kind: 'fill', text: '/goal pause ' })
+      fireEvent.keyDown(textarea(), { key: 'Tab' })
+      rerender(
+        <ChatInput {...props} slash={{ ...props.slash, completeArguments: () => undefined }} />,
+      )
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(onArgumentChange).toHaveBeenCalledExactlyOnceWith('goal')
+    })
+
+    it('resets the highlight and forgets an arrow choice on edit', () => {
+      const { accept } = renderCompletions()
+      typeInBox('/goal  ')
+      pressDown()
+      typeInBox('/goal ')
+      expect(options()[0]).toHaveAttribute('aria-selected', 'true')
+      pressEnter()
+      expect(accept).toHaveBeenCalledExactlyOnceWith('Enter', undefined)
+    })
+
+    it('fills the hovered argument on Tab', () => {
+      const { accept, onSend } = renderCompletions()
+      typeInBox('/goal ')
+      fireEvent.mouseMove(options()[1]!)
+      accept.mockReturnValue({ kind: 'fill', text: '/goal resume ' })
+      fireEvent.keyDown(textarea(), { key: 'Tab' })
+      expect(accept).toHaveBeenCalledExactlyOnceWith('Tab', 'goal resume')
+      expect(textarea().value).toBe('/goal resume ')
+      expect(onSend).not.toHaveBeenCalled()
+    })
+
+    it('does not submit a hovered argument on Enter', () => {
+      const { onSend, accept } = renderCompletions()
+      typeInBox('/goal ')
+      fireEvent.mouseMove(options()[1]!)
+      pressEnter()
+      expect(accept).toHaveBeenCalledExactlyOnceWith('Enter', undefined)
+      expect(onSend).toHaveBeenCalledWith('/goal', undefined, undefined)
+    })
+
+    it('leaves Tab and Enter to the box when no argument matches', () => {
+      const { onSend, onArgumentChange } = renderCompletions()
+      typeInBox('/goal later')
+      expect(onArgumentChange).toHaveBeenLastCalledWith('goal')
+      expect(options()).toHaveLength(0)
+      expect(fireEvent.keyDown(textarea(), { key: 'Tab' })).toBe(true)
+      pressEnter()
+      expect(onSend).toHaveBeenCalledWith('/goal later', undefined, undefined)
+    })
+
+    it('notifies the host and falls back to the hint on Escape until the next edit', () => {
+      const { onArgumentChange } = renderCompletions()
+      typeInBox('/goal p')
+      expect(onArgumentChange).toHaveBeenLastCalledWith('goal')
+      expect(hint()).toBeNull()
+      fireEvent.keyDown(textarea(), { key: 'Escape' })
+      expect(onArgumentChange).toHaveBeenLastCalledWith(undefined)
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(hint()).toHaveTextContent('[condition|pause|resume]')
+      typeInBox('/goal pa')
+      expect(onArgumentChange).toHaveBeenLastCalledWith('goal')
+      expect(screen.getByRole('option')).toHaveTextContent('pause')
+      typeInBox('/goals ')
+      expect(onArgumentChange).toHaveBeenLastCalledWith('goals')
+      typeInBox('')
+      expect(onArgumentChange).toHaveBeenLastCalledWith(undefined)
+    })
+
+    it('stops reporting an active argument when the host disables the box', () => {
+      const { onArgumentChange, props, rerender } = renderCompletions()
+      typeInBox('/goal p')
+      expect(onArgumentChange).toHaveBeenLastCalledWith('goal')
+      rerender(<ChatInput {...props} disabled />)
+      expect(onArgumentChange).toHaveBeenLastCalledWith(undefined)
+      expect(screen.queryByRole('listbox')).toBeNull()
+    })
+
+    it('only completes with the caret at the end of the argument', () => {
+      const { onArgumentChange, accept } = renderCompletions()
+      typeInBox('/goal pa')
+      expect(screen.getByRole('listbox')).toBeInTheDocument()
+      textarea().setSelectionRange('/goal p'.length, '/goal p'.length)
+      fireEvent.select(textarea())
+      expect(screen.queryByRole('listbox')).toBeNull()
+      expect(onArgumentChange).toHaveBeenLastCalledWith(undefined)
+      expect(fireEvent.keyDown(textarea(), { key: 'Tab' })).toBe(true)
+      expect(accept).not.toHaveBeenCalled()
+    })
+
+    it('leaves completion keys to an input method while it composes', () => {
+      const { onSend, accept } = renderCompletions()
+      typeInBox('/goal p')
+      for (const key of ['ArrowDown', 'Tab', 'Enter']) {
+        expect(fireEvent.keyDown(textarea(), { key, isComposing: true })).toBe(true)
+      }
+      expect(accept).not.toHaveBeenCalled()
+      expect(onSend).not.toHaveBeenCalled()
+    })
 
     it('shows what a command takes beside its name', () => {
       render(<ChatInput onSend={vi.fn()} slash={withHints} />)

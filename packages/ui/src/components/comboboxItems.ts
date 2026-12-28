@@ -24,6 +24,7 @@ export interface ComboboxItem<Value = string> {
   badge?: ReactNode
   /** Short muted text at the row's end, such as a key or a count; read after the label. */
   hint?: string | undefined
+  keywords?: string | undefined
   disabled?: boolean | undefined
 }
 

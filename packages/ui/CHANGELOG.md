@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.178.1](https://github.com/parallelworks/foundation/compare/ui-v0.178.0...ui-v0.178.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** the arrow keys do nothing in the chat's image viewer when a message has one image ([#1036](https://github.com/parallelworks/foundation/issues/1036)) ([18aa659](https://github.com/parallelworks/foundation/commit/18aa659aac6a140c2fc6f23e952608c82e50fd33))
+
+## [0.178.0](https://github.com/parallelworks/foundation/compare/ui-v0.177.0...ui-v0.178.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a hover card can open beside a list row, in place of the row's title tooltip ([#1033](https://github.com/parallelworks/foundation/issues/1033)) ([7070455](https://github.com/parallelworks/foundation/commit/7070455ac4c432475e01aa86738496c09a7ba3e5))
+
+
+### Bug Fixes
+
+* **ui:** a solid caret sits after finished text while the turn keeps running ([#1035](https://github.com/parallelworks/foundation/issues/1035)) ([2e9fc60](https://github.com/parallelworks/foundation/commit/2e9fc601a847b175ebc8c7ca3697fb4da8998280))
+
+## [0.177.0](https://github.com/parallelworks/foundation/compare/ui-v0.176.0...ui-v0.177.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a sent message rises into the transcript, and says when its files didn't upload ([#1027](https://github.com/parallelworks/foundation/issues/1027)) ([7328cd4](https://github.com/parallelworks/foundation/commit/7328cd41f0a40b3e4488893aabed4f9dd82d8dcc))
+
+## [0.176.0](https://github.com/parallelworks/foundation/compare/ui-v0.175.0...ui-v0.176.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** suggest slash command arguments in the chat composer ([#1025](https://github.com/parallelworks/foundation/issues/1025)) ([80d5996](https://github.com/parallelworks/foundation/commit/80d59963d2509bf1cc6de32422bca947ac023f58))
+
+## [0.175.0](https://github.com/parallelworks/foundation/compare/ui-v0.174.1...ui-v0.175.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** Combobox options can be found by keywords their row doesn't show ([#1018](https://github.com/parallelworks/foundation/issues/1018)) ([7dcb07d](https://github.com/parallelworks/foundation/commit/7dcb07d09c266e07a41b8ee44f4c10f79551cf3c))
+* **ui:** the file preview draws .xlsx workbooks ([#1016](https://github.com/parallelworks/foundation/issues/1016)) ([f1153d0](https://github.com/parallelworks/foundation/commit/f1153d0290101f9738cc5e78eaad5536a0360a5c))
+
+
+### Bug Fixes
+
+* **ui:** the code editor's right-click menu has no background ([#1017](https://github.com/parallelworks/foundation/issues/1017)) ([c837ae5](https://github.com/parallelworks/foundation/commit/c837ae5207ec5ebbbf034e5bc1d92e1012390f29))
+
 ## [0.174.1](https://github.com/parallelworks/foundation/compare/ui-v0.174.0...ui-v0.174.1) (2026-12-22)
 
 

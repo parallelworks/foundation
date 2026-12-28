@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { type ComponentProps, useState } from 'react'
 import { expect, screen, waitFor } from 'storybook/test'
 import { Button } from '../../components/Button'
+import { BUDGET, workbookBytes } from '../../test/workbook'
 import { FilePreviewDialog } from './Dialog'
 
 const SOURCE = Array.from({ length: 120 }, (_, i) =>
@@ -16,10 +17,16 @@ const GUIDE = [
   ),
 ].join('\n\n')
 
-function located(text: string) {
+const READINGS = Array.from(
+  { length: 80 },
+  (_, row) =>
+    `<row>${Array.from({ length: 120 }, (_, column) => `<c><v>${((row * 7 + column * 13) % 97) + 0.5}</v></c>`).join('')}</row>`,
+).join('')
+
+function located(content: BlobPart) {
   return async () => ({
-    url: URL.createObjectURL(new Blob([text], { type: 'text/plain' })),
-    size: new Blob([text]).size,
+    url: URL.createObjectURL(new Blob([content], { type: 'text/plain' })),
+    size: new Blob([content]).size,
   })
 }
 
@@ -84,8 +91,37 @@ export const Table: Story = {
   },
 }
 
+export const Workbook: Story = {
+  args: { name: 'budget.xlsx', path: 'budget.xlsx', locate: located(workbookBytes(BUDGET)) },
+  play: async () => {
+    await expect(await screen.findByRole('cell', { name: '$18,000' })).toBeInTheDocument()
+  },
+}
+
+/** Cut at `limits.tabularRows`, and at 100 columns. */
+export const LargeWorkbook: Story = {
+  args: {
+    name: 'readings.xlsx',
+    path: 'readings.xlsx',
+    locate: located(workbookBytes({ sheets: [{ name: 'Readings', rows: READINGS }] })),
+    limits: { tabularRows: 60 },
+  },
+  play: async () => {
+    await expect(await screen.findByText('First 60 rows · first 100 columns')).toBeInTheDocument()
+  },
+}
+
+export const UnreadableWorkbook: Story = {
+  args: { name: 'budget.xlsx', path: 'budget.xlsx', locate: located('protected') },
+  play: async () => {
+    await expect(
+      await screen.findByRole('button', { name: 'Download instead' }),
+    ).toBeInTheDocument()
+  },
+}
+
 export const DownloadOnly: Story = {
-  args: { name: 'budget.xlsx', path: 'budget.xlsx', locate: located('spreadsheet') },
+  args: { name: 'budget.docx', path: 'budget.docx', locate: located('document') },
   play: async () => {
     await expect(
       await screen.findByRole('button', { name: 'Download instead' }),
@@ -95,9 +131,9 @@ export const DownloadOnly: Story = {
 
 export const TooLargeToTransfer: Story = {
   args: {
-    name: 'budget.xlsx',
-    path: 'budget.xlsx',
-    locate: located('spreadsheet'),
+    name: 'budget.docx',
+    path: 'budget.docx',
+    locate: located('document'),
     transferLimitBytes: 4,
   },
   play: async () => {

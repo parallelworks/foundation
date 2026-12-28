@@ -308,6 +308,9 @@ export interface MessagePaste {
 
 export interface ChatMessage {
   id: string
+  /** What its row is known by, where that is not its id: a message drawn before the server names
+   *  it keeps its row, with its place and pictures, once it takes that name. */
+  rowId?: string | undefined
   role: string
   content?: string | null | undefined
   parentId?: string | null | undefined

@@ -16,7 +16,7 @@ import SessionView, { type SessionViewHandle } from './SessionView'
 
 const chat = { isStreaming: false, stopStreaming: vi.fn() }
 const markdown = { ready: true }
-const jumpToLatest = vi.fn()
+const sendList = vi.fn()
 const recallComposer = vi.fn()
 let listProps: ComponentProps<typeof ChatMessageList> | undefined
 let composerProps: ComponentProps<typeof ChatInput> | undefined
@@ -29,7 +29,15 @@ vi.mock('./ChatMessageList', () => ({
   __esModule: true,
   default: (props: ComponentProps<typeof ChatMessageList>) => {
     listProps = props
-    useImperativeHandle(props.ref, () => ({ jumpToLatest, reveal: async () => {} }), [])
+    useImperativeHandle(
+      props.ref,
+      () => ({
+        jumpToLatest: vi.fn(),
+        send: sendList,
+        reveal: async () => {},
+      }),
+      [],
+    )
     return (
       <div data-testid="list">
         {props.footer}
@@ -83,7 +91,7 @@ beforeEach(() => {
   markdown.ready = true
   chat.isStreaming = false
   chat.stopStreaming.mockReset()
-  jumpToLatest.mockReset()
+  sendList.mockReset()
   recallComposer.mockReset()
   listProps = undefined
   composerProps = undefined
@@ -365,7 +373,7 @@ describe('SessionView', () => {
 
   it('returns the list to the latest message before it sends, and hands back what the host answers', () => {
     const order: string[] = []
-    jumpToLatest.mockImplementation(() => order.push('jump'))
+    sendList.mockImplementation(() => order.push('jump'))
     const onSend = vi.fn(() => {
       order.push('send')
       return false
@@ -391,11 +399,11 @@ describe('SessionView', () => {
     )
 
     composerProps?.onSend('/model')
-    expect(jumpToLatest).not.toHaveBeenCalled()
+    expect(sendList).not.toHaveBeenCalled()
     expect(onSend).toHaveBeenCalledWith('/model')
 
     composerProps?.onSend('hello again')
-    expect(jumpToLatest).toHaveBeenCalledTimes(1)
+    expect(sendList).toHaveBeenCalledTimes(1)
   })
 
   it('offers no editing without onEdit', () => {
