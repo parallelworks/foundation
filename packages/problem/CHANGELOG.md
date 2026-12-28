@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/parallelworks/foundation/compare/problem-v0.7.0...problem-v0.7.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui:** names and options read whole on a phone, focus stays put, and number fields and pickers keep what was entered ([#1038](https://github.com/parallelworks/foundation/issues/1038)) ([f4c4098](https://github.com/parallelworks/foundation/commit/f4c4098352d46c6a7f0829d2eb450bcb460bf7db))
+
 ## [0.7.0](https://github.com/parallelworks/foundation/compare/problem-v0.6.2...problem-v0.7.0) (2026-12-07)
 
 
