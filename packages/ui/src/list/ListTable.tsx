@@ -199,7 +199,7 @@ export function NameCell({
           icon
         ))}
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap pointer-coarse:flex-wrap">
           <div
             className={cx(
               NAME_TEXT,

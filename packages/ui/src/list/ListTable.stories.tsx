@@ -291,7 +291,7 @@ export const LongNames: StoryObj = {
   },
 }
 
-/** A badge keeps its width beside a long name, which gives way instead. */
+/** On a phone, a badge that has no room beside a long name goes whole under it. */
 export const BadgeBesideALongName: StoryObj = {
   globals: { viewport: { value: 'mobile1', isRotated: false } },
   render: () => (
@@ -312,6 +312,12 @@ export const BadgeBesideALongName: StoryObj = {
   play: async ({ canvasElement }) => {
     const label = within(canvasElement).getByText('Retired')
     await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    if (window.matchMedia('(width < 40rem)').matches) {
+      const name = within(canvasElement).getByText(LONG_NAMES[0] as string)
+      await expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        name.getBoundingClientRect().bottom,
+      )
+    }
     await expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
       (canvasElement.querySelector('td') as HTMLElement).getBoundingClientRect().right,
     )

@@ -529,6 +529,7 @@ describe('a long name', () => {
   it('gives way to its badge, which keeps its width', () => {
     renderName({ badge: <span>Retired</span> })
     expect(screen.getByText('Retired').parentElement).toHaveClass('shrink-0')
+    expect(screen.getByText('Retired').parentElement?.parentElement).toHaveClass('max-sm:flex-wrap')
   })
 
   it('shows whole when its link takes keyboard focus, only while it is cut off', async () => {
