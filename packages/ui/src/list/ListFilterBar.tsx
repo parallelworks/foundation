@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type Ref,
   Suspense,
   useEffect,
   useLayoutEffect,
@@ -65,7 +66,7 @@ const NARROW_PX = 640
 
 // Each part is its own button. The pill is 28px; a part reaches 32px for a finger.
 const partClassName =
-  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 outline-none transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
+  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
 
 function Divider() {
   return <span aria-hidden="true" className="w-px shrink-0 self-stretch bg-(--theme-border)" />
@@ -140,8 +141,8 @@ interface ChipProps {
   stretch?: boolean
   /** Whether this chip answers requests to open its pickers. */
   answers: boolean
-  /** Called after Backspace or Delete removed it, to move focus on. */
-  onRemoved?: () => void
+  /** Called as it is removed, with the element that held focus or was pressed, to move focus on. */
+  onRemoved?: (from: Element) => void
 }
 
 /** One filter as a sentence: its field, its condition and its values, each opening its own
@@ -198,7 +199,8 @@ export function FilterChip({
   const noOperatorPart = showsAny || (field.kind === 'boolean' && filter.values[0] !== 'false')
   const readAll = unset ? valueText : t.list(all)
 
-  const remove = () => {
+  const remove = (from: Element) => {
+    onRemoved?.(from)
     if (field.pinned && !field.required) {
       filters.update(filter.field, { values: [] })
     } else {
@@ -208,8 +210,7 @@ export function FilterChip({
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.key === 'Backspace' || e.key === 'Delete') && removable && open === null) {
       e.preventDefault()
-      remove()
-      onRemoved?.()
+      remove(e.target as Element)
     }
   }
   const setPart = (part: 'field' | 'operator' | 'value') => (next: boolean) =>
@@ -325,7 +326,7 @@ export function FilterChip({
           <button
             type="button"
             aria-label={t.remove(field.label)}
-            onClick={remove}
+            onClick={(e) => remove(e.currentTarget)}
             className={cx(
               partClassName,
               'px-1.5 text-(--theme-muted-text-color) hover:text-(--theme-app)',
@@ -1092,12 +1093,17 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
 }
 
 /** Fields with their value pickers alongside, keeping a complete edit in the menu. */
-export function AddFilterMenu({
+export function AddFilterMenu(props: AddFilterMenuProps) {
+  return <FieldsMenu {...props} triggerRef={props.filters.menuTrigger} />
+}
+
+function FieldsMenu({
   filters,
   trigger,
   align = 'start',
   searchableFields,
-}: AddFilterMenuProps) {
+  triggerRef,
+}: AddFilterMenuProps & { triggerRef?: Ref<HTMLButtonElement> | undefined }) {
   const strings = useStrings()
   const t = strings.filters
   const matches = useQueryMatch()
@@ -1118,7 +1124,7 @@ export function AddFilterMenu({
       }}
     >
       {/* The filter provider leaves it off. */}
-      <Menu.Trigger render={trigger} aria-haspopup="menu" />
+      <Menu.Trigger ref={triggerRef} render={trigger} aria-haspopup="menu" />
       {/* Checking a value adds a chip before the trigger, moving it. */}
       <MenuPopup align={align} className="w-56" disableAnchorTracking>
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
@@ -1542,7 +1548,8 @@ function FilterRow({
   // offers it, and Clear, in its footer.
   const [addFolded, setAddFolded] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [focusAt, setFocusAt] = useState<number | null>(null)
+  // The control that took a filter away, and where focus goes once it leaves with the filter.
+  const removal = useRef<{ from: Element; at: number; sheet: Element | null } | null>(null)
 
   const chips = filters ? orderedChips(filters) : []
   const fieldOf = (key: string) => filters?.fields.find((f) => f.key === key)
@@ -1622,18 +1629,33 @@ function FilterRow({
     }
   })
 
-  // Focus moves on from a chip Backspace removed: to the next chip, else to "+".
+  // Focus moves on from a control that left with the filter it removed: to the chip that took its
+  // place, else to "+", else to the Filter button or a quick filter once no chip is left. It runs
+  // on every render because a host's store, such as a router's URL, may apply the change later.
   useEffect(() => {
-    if (focusAt === null || !row.current) {
+    const removed = removal.current
+    if (!removed || removed.from.isConnected) {
       return
     }
-    const remaining = row.current.querySelectorAll<HTMLElement>('[data-filter-chip]')
+    if (document.activeElement && document.activeElement !== document.body) {
+      removal.current = null
+      return
+    }
+    const within = removed.sheet?.isConnected ? removed.sheet : row.current
+    const chip = within?.querySelectorAll('[data-filter-chip]')[removed.at]
     const target =
-      remaining[focusAt]?.querySelector<HTMLElement>('button') ??
-      row.current.querySelector<HTMLElement>('[data-filter-add]')
+      chip?.querySelector<HTMLElement>('button') ??
+      within?.querySelector<HTMLElement>('[data-filter-add]') ??
+      filters?.menuTrigger?.current ??
+      box.current?.querySelector<HTMLElement>('button')
     target?.focus()
-    setFocusAt(null)
-  }, [focusAt])
+    // A narrow row may yet move what took focus into the sheet, and focus then moves on again.
+    removal.current = target ? { ...removed, from: target } : null
+  })
+  const onRemoved = (at: number) => (from: Element) => {
+    const inSheet = !box.current?.contains(from)
+    removal.current = { from, at, sheet: inSheet ? from.closest('[role="dialog"]') : null }
+  }
 
   const visible = narrow && limit !== null ? limit : chips.length
   const shownChips = chips.filter(
@@ -1664,14 +1686,22 @@ function FilterRow({
     <button
       type="button"
       data-filter-clear=""
-      onClick={resetting ? filters.reset : filters.clear}
+      onClick={(e) => {
+        // Past every chip, so focus goes to "+" or the Filter button.
+        onRemoved(Number.POSITIVE_INFINITY)(e.currentTarget)
+        if (resetting) {
+          filters.reset()
+        } else {
+          filters.clear()
+        }
+      }}
       className={buttonClasses({ variant: 'ghost', size: 'sm' })}
     >
       {resetting ? strings.common.reset : strings.common.clear}
     </button>
   )
   const addButton = (
-    <AddFilterMenu
+    <FieldsMenu
       filters={filters}
       searchableFields={searchableFields}
       trigger={
@@ -1712,7 +1742,7 @@ function FilterRow({
     >
       <div className="flex flex-col gap-2">
         {hasQuick && <QuickRow filters={filters} groups={quick} narrow={false} stacked />}
-        {chips.map(({ filter, field }) => (
+        {chips.map(({ filter, field }, i) => (
           <FilterChip
             key={filter.field}
             filters={filters}
@@ -1720,6 +1750,7 @@ function FilterRow({
             field={field}
             stretch
             answers={sheet}
+            onRemoved={onRemoved(i)}
           />
         ))}
         {extraChips}
@@ -1751,7 +1782,7 @@ function FilterRow({
           filter={filter}
           field={field}
           answers={!sheet}
-          onRemoved={() => setFocusAt(i)}
+          onRemoved={onRemoved(i)}
         />
       ))}
       {extraChips}

@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { Calendar, DatePicker, type DatePickerProps } from './DatePicker'
+import { Field } from './Field'
 import { UIProvider } from './Provider'
 
 function Controlled({
@@ -243,6 +244,25 @@ describe('DatePicker', () => {
     await openTimes()
     typeTime('10:00')
     expect(onValueChange).toHaveBeenLastCalledWith('2001-03-14T10:00')
+  })
+
+  it('says it is required in its description, as a button takes no aria-required', () => {
+    render(
+      <>
+        <Field label="Starts" required description="The first day">
+          <DatePicker value="" onValueChange={() => {}} />
+        </Field>
+        <Field label="Ends">
+          <DatePicker value="" onValueChange={() => {}} />
+        </Field>
+        <DatePicker aria-label="Due" aria-required value="" onValueChange={() => {}} />
+      </>,
+    )
+    const starts = screen.getByRole('button', { name: 'Starts' })
+    expect(starts).toHaveAccessibleDescription('Required The first day')
+    expect(starts).not.toHaveAttribute('aria-required')
+    expect(screen.getByRole('button', { name: 'Ends' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('button', { name: 'Due' })).toHaveAccessibleDescription('Required')
   })
 
   it('clears unless required', async () => {

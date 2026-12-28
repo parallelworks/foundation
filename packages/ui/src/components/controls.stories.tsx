@@ -934,6 +934,46 @@ export const SettingRowsInAHostWithErrors: StoryObj = {
   },
 }
 
+/** A row whose control is two labeled fields, each stacked under its label. On a phone the fields
+ *  keep the height they have on a wide screen, and one beside a button still grows. */
+export const SettingRowWithStackedFields: StoryObj = {
+  render: () => (
+    <div className="max-w-3xl">
+      <SettingsCard title="Alerts">
+        <SettingRow label="Sender" helpText="Who alerts come from">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="sender-name" className="text-sm">
+                Name
+              </label>
+              <Input id="sender-name" defaultValue="Operations" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="sender-address" className="text-sm">
+                Address
+              </label>
+              <Input id="sender-address" defaultValue="ops@example.com" />
+            </div>
+          </div>
+        </SettingRow>
+        <SettingRow label="Reply to" htmlFor="sender-reply">
+          <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
+            <Input id="sender-reply" defaultValue="help@example.com" />
+            <Button type="submit">Save</Button>
+          </form>
+        </SettingRow>
+      </SettingsCard>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const beside = canvas.getByRole('textbox', { name: 'Reply to' }).offsetHeight
+    for (const name of ['Name', 'Address']) {
+      await expect(canvas.getByRole('textbox', { name }).offsetHeight).toBe(beside)
+    }
+  },
+}
+
 // A team's planning settings and a notification channel's events, as a host writes them:
 // short selects in a fixed width, and switches, one with a long error.
 function PlanningSettingsDemo() {

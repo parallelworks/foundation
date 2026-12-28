@@ -296,6 +296,7 @@ export function CropDialog({
           min={1}
           max={maxZoom}
           step={0.05}
+          format={{ style: 'percent' }}
           aria-label={t.zoom}
           className="w-64 max-w-full"
         />

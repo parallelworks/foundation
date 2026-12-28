@@ -35,6 +35,7 @@ export interface DatePickerProps {
   'aria-labelledby'?: string | undefined
   'aria-describedby'?: string | undefined
   'aria-invalid'?: boolean | undefined
+  /** Has the button's description say the date is required, as a required Field does. */
   'aria-required'?: boolean | undefined
   /** `sm` for dense places such as toolbars and table cells, `lg` for a form that stands alone,
    *  such as sign-in. */
@@ -237,14 +238,17 @@ export function DatePicker({
   const shown = day
     ? (day.getFullYear() === new Date().getFullYear() ? shownDayThisYear : shownDay).format(day)
     : undefined
+  const isRequired = Boolean(ariaRequired || field?.['aria-required'])
   const triggerProps = {
     id: id ?? field?.id,
     disabled,
     'aria-label': ariaLabel,
     'aria-labelledby': ariaLabelledBy ?? (ariaLabel ? undefined : field?.['aria-labelledby']),
-    'aria-describedby': ariaDescribedBy ?? field?.['aria-describedby'],
+    'aria-describedby':
+      [isRequired && `${uid}required`, ariaDescribedBy ?? field?.['aria-describedby']]
+        .filter(Boolean)
+        .join(' ') || undefined,
     'aria-invalid': ariaInvalid || field?.['aria-invalid'],
-    'aria-required': ariaRequired || field?.['aria-required'],
   }
 
   // A day at an end of the range bounds the time too, as datetime-local's min and max do.
@@ -253,6 +257,12 @@ export function DatePicker({
 
   const picker = (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
+      {/* A button can't take aria-required, so its description says it. */}
+      {isRequired && (
+        <span id={`${uid}required`} hidden>
+          {t.required}
+        </span>
+      )}
       <Tooltip content={triggerTooltip}>
         {trigger ? (
           <Popover.Trigger {...triggerProps} render={trigger} />

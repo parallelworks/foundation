@@ -65,5 +65,6 @@ describe('ImageUpload', () => {
       target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] },
     })
     expect(await screen.findByRole('dialog', { name: 'Image for Platform' })).toBeInTheDocument()
+    expect(screen.getByRole('slider', { name: 'Zoom' })).toHaveAttribute('aria-valuetext', '100%')
   })
 })

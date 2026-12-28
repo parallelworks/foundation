@@ -631,6 +631,20 @@ describe('Combobox group headings', () => {
     expect(within(list).getAllByRole('option')).toHaveLength(2)
   })
 
+  it('puts the options under a heading in a group it names, for a screen reader to say', async () => {
+    render(<Picker />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Model' }))
+    const list = await screen.findByRole('listbox')
+    const names = (group: string) =>
+      within(within(list).getByRole('group', { name: group }))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    expect(names('Gateway')).toEqual(['Large'])
+    expect(names('Pool')).toEqual(['Small'])
+    // A heading that only reports a status has no options to group.
+    expect(within(list).getAllByRole('group')).toHaveLength(2)
+  })
+
   it('lists items between groups where they sit, without a heading', async () => {
     render(
       <Combobox
@@ -646,6 +660,7 @@ describe('Combobox group headings', () => {
     )
     const list = await open()
     expect(headings(list)).toEqual(['Americas'])
+    expect(within(list).getAllByRole('group')).toHaveLength(1)
     expect(
       within(list)
         .getAllByRole('option')
@@ -796,6 +811,29 @@ describe('Combobox as a picker', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
     expect(onQueryChange).toHaveBeenLastCalledWith('')
+  })
+
+  it('keeps its one value on Escape with the list closed, and lets the key through', () => {
+    const onValueChange = vi.fn()
+    const onKeyDown = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: listens for the key the field lets through
+      <div onKeyDown={(e) => onKeyDown(e.key)}>
+        <Combobox
+          aria-label="Team"
+          items={teams}
+          defaultValue={teams[0]?.value}
+          onValueChange={onValueChange}
+        />
+      </div>,
+    )
+    const input = screen.getByRole('combobox', { name: 'Team' })
+    const before = (input as HTMLInputElement).value
+    expect(before).not.toBe('')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue(before)
+    expect(onKeyDown).toHaveBeenCalledWith('Escape')
   })
 
   it('reads a row by its label and then its hint', async () => {

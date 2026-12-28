@@ -1,6 +1,6 @@
 import { Autocomplete as BaseAutocomplete } from '@base-ui/react/autocomplete'
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import { dequal } from 'dequal'
 import {
   type ClipboardEvent,
@@ -673,6 +673,11 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
         details.cancel()
         return
       }
+      // Escape on a closed list keeps the choice, so its text stays too.
+      if (!props.multiple && details.reason === 'escape-key' && !(open ?? ownOpen)) {
+        details.cancel()
+        return
+      }
       setInputValue(next)
       onQueryChange?.(next)
     },
@@ -735,6 +740,12 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
       value={selected}
       defaultValue={toSingle(props.defaultValue)}
       onValueChange={(next, details) => {
+        // As with chips, Escape on a closed list keeps what was chosen.
+        if (details.reason === 'escape-key') {
+          details.cancel()
+          details.allowPropagation()
+          return
+        }
         if (next?.action) {
           details.cancel()
           onCreate?.(String(next.value))
@@ -855,7 +866,11 @@ function ItemContent<Value>({
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <Tooltip content={entry.label} overflowOnly>
-            <span id={`${id}label`} className="truncate">
+            {/* A narrow or touch screen has no room or no hover for the tooltip, so it wraps there. */}
+            <span
+              id={`${id}label`}
+              className="truncate wrap-anywhere max-sm:whitespace-normal pointer-coarse:whitespace-normal"
+            >
               {entry.label}
             </span>
           </Tooltip>
@@ -1095,7 +1110,14 @@ function ListPopup<Value>({
 }
 
 type Row<Value> =
-  { kind: 'group'; group: EntryGroup<Value> } | { kind: 'item'; entry: Entry<Value>; index: number }
+  | { kind: 'group'; group: EntryGroup<Value> }
+  | {
+      kind: 'item'
+      entry: Entry<Value>
+      index: number
+      /** The headed group it sits in. */
+      group: EntryGroup<Value> | undefined
+    }
 
 // Base UI navigates by leaf item, so group headings are rows of their own that items count past.
 function toRows<Value>(
@@ -1111,12 +1133,13 @@ function toRows<Value>(
   const rowOfItem: number[] = []
   for (const node of nodes) {
     const leaves = 'items' in node ? node.items : [node]
-    if ('items' in node && !node.headless) {
-      rows.push({ kind: 'group', group: node })
+    const group = 'items' in node && !node.headless ? node : undefined
+    if (group) {
+      rows.push({ kind: 'group', group })
     }
     for (const entry of leaves) {
       rowOfItem.push(rows.length)
-      rows.push({ kind: 'item', entry, index: rowOfItem.length - 1 })
+      rows.push({ kind: 'item', entry, index: rowOfItem.length - 1, group })
     }
   }
   return { rows, rowOfItem }
@@ -1198,6 +1221,56 @@ function VirtualList<Value>({
   if (rows.length === 0) {
     return <BaseCombobox.List className={cx(tall && 'min-h-0 flex-1')} />
   }
+  const drawRow = (virtual: VirtualItem) => {
+    const row = rows[virtual.index]
+    const style: CSSProperties = {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: '100%',
+      transform: `translateY(${virtual.start}px)`,
+    }
+    if (!row) {
+      return null
+    }
+    if (row.kind === 'group') {
+      return (
+        <div
+          key={virtual.key}
+          role="presentation"
+          data-index={virtual.index}
+          ref={virtualizer.measureElement}
+          style={style}
+          className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs text-(--theme-muted-text-color)"
+        >
+          <GroupHeading group={row.group} />
+        </div>
+      )
+    }
+    return renderItem(row.entry, {
+      key: virtual.key,
+      props: {
+        index: row.index,
+        ref: virtualizer.measureElement,
+        'data-index': virtual.index,
+        'aria-setsize': rowOfItem.length,
+        'aria-posinset': row.index + 1,
+        style,
+      },
+    })
+  }
+  // The rows drawn, those of a headed group together. A status group has no option to hold.
+  const runs: { group: EntryGroup<Value> | undefined; virtuals: VirtualItem[] }[] = []
+  for (const virtual of virtualizer.getVirtualItems()) {
+    const row = rows[virtual.index]
+    const group = row?.group?.items.length ? row.group : undefined
+    const last = runs.at(-1)
+    if (last && last.group === group) {
+      last.virtuals.push(virtual)
+    } else {
+      runs.push({ group, virtuals: [virtual] })
+    }
+  }
   const total = virtualizer.getTotalSize()
   return (
     <BaseCombobox.List
@@ -1220,44 +1293,17 @@ function VirtualList<Value>({
       style={{ height: total }}
     >
       <div role="presentation" className="relative w-full" style={{ height: total }}>
-        {virtualizer.getVirtualItems().map((virtual) => {
-          const row = rows[virtual.index]
-          const style: CSSProperties = {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            transform: `translateY(${virtual.start}px)`,
-          }
-          if (!row) {
-            return null
-          }
-          if (row.kind === 'group') {
-            return (
-              <div
-                key={virtual.key}
-                role="presentation"
-                data-index={virtual.index}
-                ref={virtualizer.measureElement}
-                style={style}
-                className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs text-(--theme-muted-text-color)"
-              >
-                <GroupHeading group={row.group} />
-              </div>
-            )
-          }
-          return renderItem(row.entry, {
-            key: virtual.key,
-            props: {
-              index: row.index,
-              ref: virtualizer.measureElement,
-              'data-index': virtual.index,
-              'aria-setsize': rowOfItem.length,
-              'aria-posinset': row.index + 1,
-              style,
-            },
-          })
-        })}
+        {runs.flatMap(({ group, virtuals }) =>
+          group ? (
+            // Named by its text, since its heading may be scrolled out of the rows drawn.
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this groups options
+            <div key={`group${group.order}`} role="group" aria-label={group.label}>
+              {virtuals.map(drawRow)}
+            </div>
+          ) : (
+            virtuals.map(drawRow)
+          ),
+        )}
       </div>
     </BaseCombobox.List>
   )

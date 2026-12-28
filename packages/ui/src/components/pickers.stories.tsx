@@ -431,7 +431,7 @@ function DateChipDemo() {
         }
       />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Starts">
+        <Field label="Starts" required>
           <DatePicker value={starts} onValueChange={setStarts} max={ends} />
         </Field>
         <Field label="Ends">
@@ -444,11 +444,15 @@ function DateChipDemo() {
 
 /** A chip of the host's own opens the calendar and says the date its own way. A field's date
  *  leaves out the year while it is this year. The popup takes a typed date, yyyy-mm-dd or the
- *  locale's own, which moves the calendar to it; Enter picks it. */
+ *  locale's own, which moves the calendar to it; Enter picks it. A required one says so in its
+ *  description. */
 export const DateChip: StoryObj = {
   render: () => <DateChipDemo />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Starts' })).toHaveAccessibleDescription(
+      'Required',
+    )
     await userEvent.click(canvas.getByRole('button', { name: 'Ends' }))
     const box = await screen.findByRole('textbox', { name: 'Type a date' })
     await waitFor(() => expect(box).toHaveFocus())
