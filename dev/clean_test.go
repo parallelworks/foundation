@@ -977,6 +977,145 @@ func TestCleanGoCachesTrimsTheOthersToo(t *testing.T) {
 	}
 }
 
+// goWorkFolder makes a 100-byte work folder in tmp that last changed ago.
+func goWorkFolder(t *testing.T, tmp, name string, ago time.Duration) string {
+	t.Helper()
+	p := filepath.Join(tmp, name)
+	write(t, filepath.Join(p, "b001", "exe", "app"), strings.Repeat("x", 100))
+	then := time.Now().Add(-ago)
+	if err := os.Chtimes(p, then, then); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestCleanGoWorkDirsKeepsWhatIsInUse(t *testing.T) {
+	ago := func(d time.Duration) time.Time { return time.Now().Add(-d) }
+	for _, tc := range []struct {
+		name  string
+		procs []process
+		stays bool
+	}{
+		{"nothing running", nil, false},
+		{"its program running", []process{{pid: 2, ppid: 1, start: ago(5 * time.Hour), args: []string{"/other/name/for/tmp/go-build123/b001/exe/app", "serve"}}}, true},
+		{"a tool writing to it", []process{{pid: 2, ppid: 1, start: ago(time.Minute), args: []string{"clang", "-o", "$WORK/go-build123/b001/a.out"}}}, true},
+		{"another's program running", []process{{pid: 2, ppid: 1, start: ago(5 * time.Hour), args: []string{"/tmp/go-build1234/b001/exe/app"}}}, false},
+		{"a build older than it", []process{{pid: 2, ppid: 1, start: ago(5 * time.Hour), args: []string{"go", "test", "./..."}}}, true},
+		{"a build started as it was made", []process{{pid: 2, ppid: 1, start: ago(4*time.Hour - 30*time.Second), args: []string{"go", "test", "./..."}}}, true},
+		{"a build of unknown age", []process{{pid: 2, ppid: 1, args: []string{"go", "test", "./..."}}}, true},
+		{"a build started since", []process{{pid: 2, ppid: 1, start: ago(3 * time.Hour), args: []string{"go", "test", "./..."}}}, false},
+		{"go run, done building", []process{
+			{pid: 2, ppid: 1, start: ago(5 * time.Hour), args: []string{"go", "run", "./app"}},
+			{pid: 3, ppid: 2, start: ago(5 * time.Hour), args: []string{"/tmp/go-build9/b001/exe/app"}},
+		}, false},
+		{"another program", []process{{pid: 2, ppid: 1, start: ago(5 * time.Hour), args: []string{"gopls"}}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubGoCaches(t, nil)
+			list := listProcesses
+			listProcesses = func(context.Context) ([]process, error) { return tc.procs, nil }
+			t.Cleanup(func() { listProcesses = list })
+			tmp := t.TempDir()
+			dir := goWorkFolder(t, tmp, "go-build123", 4*time.Hour)
+			if err := cleanGoWorkDirs(t.Context(), []string{tmp}, false, false, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(dir); (err == nil) != tc.stays {
+				t.Errorf("exists = %v, want %v", err == nil, tc.stays)
+			}
+		})
+	}
+}
+
+func TestCleanGoWorkDirsRemovesOnlyWorkFolders(t *testing.T) {
+	list := listProcesses
+	listProcesses = func(context.Context) ([]process, error) { return nil, nil }
+	t.Cleanup(func() { listProcesses = list })
+	tmp, other := t.TempDir(), t.TempDir()
+	const day = 24 * time.Hour
+	gone := []string{
+		goWorkFolder(t, tmp, "go-build1", day),
+		goWorkFolder(t, tmp, "go-link-2", day),
+		goWorkFolder(t, other, "go-build3", day),
+	}
+	// As a killed test of a module cache leaves one.
+	readOnly := filepath.Join(gone[0], "b001", "exe")
+	if err := os.Chmod(readOnly, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	stay := []string{
+		goWorkFolder(t, tmp, "go-build4", time.Hour),
+		goWorkFolder(t, tmp, "go-build", day),
+		goWorkFolder(t, tmp, "go-build5-notes", day),
+		goWorkFolder(t, tmp, "my-go-build6", day),
+	}
+	cache := goWorkFolder(t, tmp, "go-build7", day)
+	goCacheEntry(t, cache, "00-old", day)
+	if err := os.Chtimes(cache, time.Now().Add(-day), time.Now().Add(-day)); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(tmp, "go-build8")
+	if err := os.Symlink(stay[1], link); err != nil {
+		t.Fatal(err)
+	}
+	stay = append(stay, cache, link)
+	exists := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	tmps := []string{tmp, other, filepath.Join(tmp, "missing")}
+
+	var out strings.Builder
+	if err := cleanGoWorkDirs(t.Context(), tmps, true, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range append(slices.Clone(gone), stay...) {
+		if !exists(p) {
+			t.Errorf("a dry run removed %s", p)
+		}
+	}
+	if want := "Go work folders in " + tmp + ": would free 200B in 2 that killed builds left, 1 kept\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("want %q in:\n%s", want, out.String())
+	}
+
+	out.Reset()
+	if err := cleanGoWorkDirs(t.Context(), tmps, false, false, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range gone {
+		if exists(p) {
+			t.Errorf("left %s", p)
+		}
+	}
+	for _, p := range stay {
+		if !exists(p) {
+			t.Errorf("removed %s", p)
+		}
+	}
+	if want := "Go work folders in " + other + ": freed 100B in 1 that killed builds left, 0 kept\n"; !strings.Contains(out.String(), want) {
+		t.Errorf("want %q in:\n%s", want, out.String())
+	}
+
+	out.Reset()
+	if err := cleanGoWorkDirs(t.Context(), tmps, false, false, &out); err != nil || out.Len() > 0 {
+		t.Errorf("with nothing left to remove: %v, %q", err, out.String())
+	}
+
+	left := goWorkFolder(t, tmp, "go-build9", day)
+	listProcesses = func(context.Context) ([]process, error) { return nil, errors.New("no ps") }
+	if err := cleanGoWorkDirs(t.Context(), tmps, false, false, io.Discard); err == nil || !exists(left) {
+		t.Errorf("without knowing what runs: error %v, %s exists = %v", err, left, exists(left))
+	}
+}
+
+func TestGoTempDirs(t *testing.T) {
+	tmp, other := t.TempDir(), t.TempDir()
+	t.Setenv("TMPDIR", tmp+"/")
+	for gotmp, want := range map[string][]string{"": {tmp}, tmp: {tmp}, other: {tmp, other}} {
+		t.Setenv("GOTMPDIR", gotmp)
+		if got, err := goTempDirs(t.Context()); err != nil || !slices.Equal(got, want) {
+			t.Errorf("GOTMPDIR=%q: %v, %v; want %v", gotmp, got, err, want)
+		}
+	}
+}
+
 func TestCleanScheduleKeepsOtherCaches(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux"} {
 		t.Run(goos, func(t *testing.T) {

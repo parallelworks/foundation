@@ -108,7 +108,7 @@ Describe the app in `dev.json` at the repository root:
 | `dev stack` | Run Postgres on `:5432` and S3 on `127.0.0.1:8333` until interrupted. User, password and database are `name` (required with Postgres); tests get `name_test` |
 | `dev wait [service...]` | Block until a stack started elsewhere accepts connections, or until the services named are up; fails as soon as one fails, exits or turns unhealthy |
 | `dev reset` | Delete the stack's data |
-| `dev clean [repository...]` | Remove finished and long-idle worktrees, and trim Go's build cache; `--install` runs it every 15 minutes ([Cleaning up](#cleaning-up)) |
+| `dev clean [repository...]` | Remove finished and long-idle worktrees and what killed Go builds left, and trim Go's build cache; `--install` runs it every 15 minutes ([Cleaning up](#cleaning-up)) |
 
 Data and each service's latest log live in `.devstack/` beside `dev.json`, or
 `--dir`. The command finds `dev.json` from the working directory up, which is
@@ -279,6 +279,16 @@ locked, was touched within `--idle` (default 6 hours), or runs a dev. Ignored
 files go with a removed worktree, so copy out any build output or stack data
 worth keeping.
 
+Then the folders killed Go builds left go. The go command and its linker work
+in `go-build` and `go-link-` folders in the temporary directory, or in
+`GOTMPDIR`, and remove them when they finish, but not when they are killed, as
+a timed-out test run or a closed `go tool` server is. One stays while a
+running process names it, as the program of a `go run` does, or a running
+build may have made it, and until it has been untouched for two hours. That
+includes one kept with `go build -work`, so copy out anything worth keeping.
+Only your own folders go, and only from the temporary directory `dev clean`
+itself runs with: a sandbox that has another keeps its own.
+
 Then Go's build cache is trimmed to `--go-cache` (default 60GB), least
 recently used first, keeping anything used in the last hour. Entries are
 content-addressed, so one removed is rebuilt when needed; the fuzzing corpus
@@ -307,8 +317,8 @@ reading. A `go run` whose program has started counts as done building, and
 ### On a schedule
 
 `--install` runs `dev clean` every `--every` (default 15 minutes), and once now.
-A run with the cache under its limit, the disk above `--min-free` and no
-finished worktree changes nothing, and one during builds leaves what they may
+A run with the cache under its limit, the disk above `--min-free`, and no
+finished worktree or leftover folder changes nothing, and one during builds leaves what they may
 be reading, so running often is cheap and keeps up with bursts of builds.
 Each install adds its repositories (default: the one here) to those already
 scheduled, and the flags it is given replace the schedule's, while the rest
