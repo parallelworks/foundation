@@ -17,10 +17,13 @@ import {
 } from 'react'
 import { AppLink, isPlainClick, type LinkTarget } from '../components/AppLink'
 import { collapsePanelClassName } from '../components/Disclosure'
+import { NavigationProgress } from '../components/NavigationProgress'
 import { Popover, useClosePopover } from '../components/Popover'
+import { PopupPortal } from '../components/popupContainer'
 import { Tooltip } from '../components/Tooltip'
 import { cx } from '../cx'
 import { ChevronRightIcon, CloseIcon, SidebarCloseIcon, SidebarOpenIcon } from '../icons'
+import { type NavigationScroll, NavigationScrollContext } from './navigationScroll'
 
 export interface AppFrameLabels {
   navigation: string
@@ -74,6 +77,9 @@ export interface AppFrameProps extends Omit<HTMLAttributes<HTMLDivElement>, 'chi
   header?: ReactNode
   /** Optional notice above both navigation and content. */
   banner?: ReactNode
+  /** Whether the next page is loading, such as while the router loads a route's data. A thin
+   *  bar runs along the top of the content once a load outlasts a moment (NavigationProgress). */
+  navigating?: boolean | undefined
   expanded?: boolean
   defaultExpanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
@@ -130,6 +136,7 @@ export function AppFrame({
   footer,
   header,
   banner,
+  navigating,
   expanded: controlledExpanded,
   defaultExpanded = true,
   onExpandedChange,
@@ -174,6 +181,29 @@ export function AppFrame({
   const restoreScroll = useCallback((node: HTMLDivElement | null) => {
     scrollRef.current = node
     if (node) node.scrollTop = savedScrollTop.current
+  }, [])
+  const mobileNow = useRef(isMobile)
+  mobileNow.current = isMobile
+  const navigationScroll = useMemo<NavigationScroll>(() => {
+    // Instant whatever the host's scroll-behavior: the navigation opens already there.
+    const restore = () => {
+      scrollRef.current?.scrollTo({ top: savedScrollTop.current, behavior: 'instant' })
+    }
+    return {
+      top: () => savedScrollTop.current,
+      inDrawer: () => mobileNow.current,
+      restore,
+      reveal: (element) => {
+        restore()
+        const scroller = scrollRef.current
+        if (!scroller || !element || !scroller.contains(element)) return
+        const view = scroller.getBoundingClientRect()
+        const line = element.getBoundingClientRect()
+        const by =
+          line.top < view.top ? line.top - view.top : Math.max(0, line.bottom - view.bottom)
+        if (by !== 0) scroller.scrollTo({ top: scroller.scrollTop + by, behavior: 'instant' })
+      },
+    }
   }, [])
   const portalRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{
@@ -238,6 +268,9 @@ export function AppFrame({
         className="pw-frame-links"
         ref={restoreScroll}
         onScroll={(event) => {
+          // A closing drawer's content can leave before the drawer does, and the scroll that
+          // clamps to what is left is not where the reader left it.
+          if (isMobile && !mobileOpen) return
           savedScrollTop.current = event.currentTarget.scrollTop
         }}
       >
@@ -271,128 +304,135 @@ export function AppFrame({
   }
   return (
     <Context value={state}>
-      <div
-        {...props}
-        className={cx('pw-app-frame', className)}
-        data-mobile={isMobile || undefined}
-        data-full-bleed={fullBleed || undefined}
-        style={style}
-      >
-        <a
-          className="pw-frame-skip"
-          href={`#${mainId}`}
-          onClick={(event) => {
-            event.preventDefault()
-            document.getElementById(mainId)?.focus()
-          }}
+      <NavigationScrollContext value={navigationScroll}>
+        <div
+          {...props}
+          className={cx('pw-app-frame', className)}
+          data-mobile={isMobile || undefined}
+          data-full-bleed={fullBleed || undefined}
+          style={style}
         >
-          {labels.skipToContent}
-        </a>
-        {banner && <div className="pw-frame-banner">{banner}</div>}
-        <div className="pw-frame-body">
-          {!isMobile && (
-            <aside
-              {...sidebarProps}
-              ref={navRef}
-              id={navigationId}
-              className={cx('pw-frame-sidebar', sidebarProps?.className)}
-              data-sidebar-mode={desktopExpanded ? 'expanded' : 'rail'}
-              data-resizing={resizing || undefined}
-              style={{ ...sidebarProps?.style, width: desktopExpanded ? width : railWidth }}
-            >
-              {navContent}
-              {resizable && (
-                // biome-ignore lint/a11y/useSemanticElements: an interactive window splitter requires pointer capture and a full-height drag surface.
-                <div
-                  role="separator"
-                  tabIndex={0}
-                  aria-orientation="vertical"
-                  aria-label={labels.resizeSidebar}
-                  aria-controls={navigationId}
-                  aria-valuemin={railWidth}
-                  aria-valuemax={maximum}
-                  aria-valuenow={Math.round(desktopExpanded ? width : railWidth)}
-                  className="pw-frame-resize"
-                  onPointerDown={(event) => {
-                    if (event.button !== 0 || event.isPrimary === false || drag.current) return
-                    event.preventDefault()
-                    const rect = navRef.current?.getBoundingClientRect()
-                    if (!rect) return
-                    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
-                    drag.current = {
-                      origin: rtl ? rect.right : rect.left,
-                      direction: rtl ? -1 : 1,
-                      pointerId: event.pointerId,
-                      startWidth: width,
-                      width,
-                    }
-                    event.currentTarget.setPointerCapture(event.pointerId)
-                    setResizing(true)
-                  }}
-                  onPointerMove={(event) => resize(event.clientX, event.pointerId)}
-                  onPointerUp={endResize}
-                  onPointerCancel={endResize}
-                  onLostPointerCapture={endResize}
-                  onDoubleClick={() => {
-                    setExpanded(true)
-                    setWidth(defaultWidth)
-                  }}
-                  onKeyDown={(event) => {
-                    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
-                    const smaller = rtl ? 'ArrowRight' : 'ArrowLeft'
-                    const larger = rtl ? 'ArrowLeft' : 'ArrowRight'
-                    if (![smaller, larger, 'Home', 'End'].includes(event.key)) return
-                    event.preventDefault()
-                    if (event.key === 'Home') {
-                      setExpanded(true)
-                      setWidth(minimum)
-                    } else if (event.key === 'End') {
-                      setExpanded(true)
-                      setWidth(maximum)
-                    } else if (event.key === smaller) {
-                      if (width <= minimum) setExpanded(false)
-                      else if (desktopExpanded) setWidth(width - 16)
-                    } else if (!desktopExpanded) setExpanded(true)
-                    else setWidth(width + 16)
-                  }}
-                />
-              )}
-            </aside>
-          )}
-          <div className="pw-frame-surface-wrap">
-            <div className="pw-frame-surface">
-              {header && <div className="pw-frame-header">{header}</div>}
-              <main id={mainId} tabIndex={-1} className={cx('pw-frame-main', mainClassName)}>
-                {children}
-              </main>
-            </div>
-          </div>
-          <div ref={portalRef} />
-        </div>
-        {isMobile && (
-          <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
-            <Dialog.Portal container={portalRef}>
-              <Dialog.Backdrop className="pw-frame-backdrop" />
-              <Dialog.Popup
+          <a
+            className="pw-frame-skip"
+            href={`#${mainId}`}
+            onClick={(event) => {
+              event.preventDefault()
+              document.getElementById(mainId)?.focus()
+            }}
+          >
+            {labels.skipToContent}
+          </a>
+          {banner && <div className="pw-frame-banner">{banner}</div>}
+          <div className="pw-frame-body">
+            {!isMobile && (
+              <aside
                 {...sidebarProps}
+                ref={navRef}
                 id={navigationId}
-                className={cx('pw-frame-drawer', sidebarProps?.className)}
-                aria-label={labels.navigation}
-                aria-modal="true"
-                data-sidebar-mode="drawer"
-                style={{ ...sidebarProps?.style, width }}
+                className={cx('pw-frame-sidebar', sidebarProps?.className)}
+                data-sidebar-mode={desktopExpanded ? 'expanded' : 'rail'}
+                data-resizing={resizing || undefined}
+                style={{ ...sidebarProps?.style, width: desktopExpanded ? width : railWidth }}
               >
-                <div className="pw-frame-mobile-close">
-                  <Dialog.Close className="pw-frame-toggle" aria-label={labels.closeNavigation}>
-                    <CloseIcon />
-                  </Dialog.Close>
-                </div>
                 {navContent}
-              </Dialog.Popup>
-            </Dialog.Portal>
-          </Dialog.Root>
-        )}
-      </div>
+                {resizable && (
+                  // biome-ignore lint/a11y/useSemanticElements: an interactive window splitter requires pointer capture and a full-height drag surface.
+                  <div
+                    role="separator"
+                    tabIndex={0}
+                    aria-orientation="vertical"
+                    aria-label={labels.resizeSidebar}
+                    aria-controls={navigationId}
+                    aria-valuemin={railWidth}
+                    aria-valuemax={maximum}
+                    aria-valuenow={Math.round(desktopExpanded ? width : railWidth)}
+                    className="pw-frame-resize"
+                    onPointerDown={(event) => {
+                      if (event.button !== 0 || event.isPrimary === false || drag.current) return
+                      event.preventDefault()
+                      const rect = navRef.current?.getBoundingClientRect()
+                      if (!rect) return
+                      const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
+                      drag.current = {
+                        origin: rtl ? rect.right : rect.left,
+                        direction: rtl ? -1 : 1,
+                        pointerId: event.pointerId,
+                        startWidth: width,
+                        width,
+                      }
+                      event.currentTarget.setPointerCapture(event.pointerId)
+                      setResizing(true)
+                    }}
+                    onPointerMove={(event) => resize(event.clientX, event.pointerId)}
+                    onPointerUp={endResize}
+                    onPointerCancel={endResize}
+                    onLostPointerCapture={endResize}
+                    onDoubleClick={() => {
+                      setExpanded(true)
+                      setWidth(defaultWidth)
+                    }}
+                    onKeyDown={(event) => {
+                      const rtl = getComputedStyle(event.currentTarget).direction === 'rtl'
+                      const smaller = rtl ? 'ArrowRight' : 'ArrowLeft'
+                      const larger = rtl ? 'ArrowLeft' : 'ArrowRight'
+                      if (![smaller, larger, 'Home', 'End'].includes(event.key)) return
+                      event.preventDefault()
+                      if (event.key === 'Home') {
+                        setExpanded(true)
+                        setWidth(minimum)
+                      } else if (event.key === 'End') {
+                        setExpanded(true)
+                        setWidth(maximum)
+                      } else if (event.key === smaller) {
+                        if (width <= minimum) setExpanded(false)
+                        else if (desktopExpanded) setWidth(width - 16)
+                      } else if (!desktopExpanded) setExpanded(true)
+                      else setWidth(width + 16)
+                    }}
+                  />
+                )}
+              </aside>
+            )}
+            <div className="pw-frame-surface-wrap">
+              <div className="pw-frame-surface">
+                {navigating !== undefined && (
+                  <div className="pw-frame-progress">
+                    <NavigationProgress active={navigating} placement="container" />
+                  </div>
+                )}
+                {header && <div className="pw-frame-header">{header}</div>}
+                <main id={mainId} tabIndex={-1} className={cx('pw-frame-main', mainClassName)}>
+                  {children}
+                </main>
+              </div>
+            </div>
+            <div ref={portalRef} />
+          </div>
+          {isMobile && (
+            <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
+              <PopupPortal as={Dialog.Portal} container={portalRef}>
+                <Dialog.Backdrop className="pw-frame-backdrop" />
+                <Dialog.Popup
+                  {...sidebarProps}
+                  id={navigationId}
+                  className={cx('pw-frame-drawer', sidebarProps?.className)}
+                  aria-label={labels.navigation}
+                  aria-modal="true"
+                  data-sidebar-mode="drawer"
+                  style={{ ...sidebarProps?.style, width }}
+                >
+                  <div className="pw-frame-mobile-close">
+                    <Dialog.Close className="pw-frame-toggle" aria-label={labels.closeNavigation}>
+                      <CloseIcon />
+                    </Dialog.Close>
+                  </div>
+                  {navContent}
+                </Dialog.Popup>
+              </PopupPortal>
+            </Dialog.Root>
+          )}
+        </div>
+      </NavigationScrollContext>
     </Context>
   )
 }
@@ -568,6 +608,8 @@ export interface AppFrameNavGroupProps
   defaultOpen?: boolean
   /** Keep `open` in `usePersistedState` to remember it. */
   onOpenChange?: (open: boolean) => void
+  /** How many items it holds, shown beside its heading while it is folded. */
+  count?: number
   /** A control at the heading's end, such as a menu or an add button. It shows while the
    *  heading is hovered or focused, and not in the rail. */
   action?: ReactNode
@@ -589,6 +631,7 @@ export function AppFrameNavGroup({
   open,
   defaultOpen = true,
   onOpenChange,
+  count,
   action,
   onClick,
   href,
@@ -599,6 +642,8 @@ export function AppFrameNavGroup({
   ...rest
 }: AppFrameNavGroupProps) {
   const frame = useFrameContext()
+  const [ownOpen, setOwnOpen] = useState(defaultOpen)
+  const isOpen = open ?? ownOpen
   const depth = use(NavDepth)
   const expanded = use(NavExpanded) ?? frame.expanded
   const nested = depth > 0 || href != null
@@ -677,6 +722,12 @@ export function AppFrameNavGroup({
         </span>
       )}
       <span className="pw-frame-nav-label">{label}</span>
+      {/* Out of the heading's name, which would otherwise run the two together. */}
+      {collapsible && !isOpen && count != null && (
+        <span aria-hidden="true" className="pw-frame-nav-group-count">
+          {count}
+        </span>
+      )}
     </>
   )
   const chevron = <ChevronRightIcon aria-hidden="true" className="pw-frame-nav-group-chevron" />
@@ -715,9 +766,11 @@ export function AppFrameNavGroup({
   return (
     <Collapsible.Root
       className={groupClass}
-      open={open}
-      defaultOpen={defaultOpen}
-      onOpenChange={(next) => onOpenChange?.(next)}
+      open={isOpen}
+      onOpenChange={(next) => {
+        setOwnOpen(next)
+        onOpenChange?.(next)
+      }}
     >
       {withAction(
         page ? (
@@ -738,3 +791,16 @@ export function AppFrameNavGroup({
     </Collapsible.Root>
   )
 }
+
+export { AppFrameNavSwitch, type AppFrameNavSwitchItem } from './navSwitch'
+export { type AppFrameNavigationPlacement, useAppFrameNavigationPlacement } from './placement'
+export {
+  AppFrameListTakeover,
+  AppFrameTakeover,
+  AppFrameTakeoverBack,
+  AppFrameTakeoverContent,
+  type AppFrameTakeoverGroup,
+  type AppFrameTakeoverRow,
+  type AppFrameTakeoverState,
+  useAppFrameTakeover,
+} from './takeover'

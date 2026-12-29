@@ -1,6 +1,6 @@
 import { Autocomplete as BaseAutocomplete } from '@base-ui/react/autocomplete'
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox'
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type VirtualItem, type Virtualizer } from '@tanstack/react-virtual'
 import { dequal } from 'dequal'
 import {
   type ClipboardEvent,
@@ -20,6 +20,7 @@ import {
 } from 'react'
 import { cx } from '../cx'
 import { AddIcon, CheckIcon, ChevronDownIcon, RemoveIcon } from '../icons'
+import { useByValue } from './byValue'
 import {
   type ComboboxItem,
   type ComboboxItems,
@@ -36,7 +37,7 @@ import { panelClassName, positionerClassName } from './floating'
 import { Loader } from './Loader'
 import { OptionDescription } from './OptionDescription'
 import { useLocale, useStrings } from './Provider'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 import { useQueryMatch } from './search'
 import { tagClasses } from './Tag'
 import { Tooltip } from './Tooltip'
@@ -68,14 +69,14 @@ interface FieldProps {
 type SelectionProps<Value> =
   | {
       multiple?: false | undefined
-      value?: Value | null | undefined
-      defaultValue?: Value | null | undefined
+      value?: NoInfer<Value> | null | undefined
+      defaultValue?: NoInfer<Value> | null | undefined
       onValueChange?: ((value: NoInfer<Value> | null) => void) | undefined
     }
   | {
       multiple: true
-      value?: readonly Value[] | undefined
-      defaultValue?: readonly Value[] | undefined
+      value?: readonly NoInfer<Value>[] | undefined
+      defaultValue?: readonly NoInfer<Value>[] | undefined
       onValueChange?: ((value: NoInfer<Value>[]) => void) | undefined
       /** Typed text the list doesn't have can be added as a value of its own, as tags are. The
        *  values are then strings. For one free-text value, use Autocomplete. */
@@ -213,8 +214,8 @@ function useEntries<Value>(items: ComboboxItems<Value>) {
   }, [items])
 }
 
-// Matches the label, a string value (what free-text fields store) and the group heading, so
-// generic labels like "Login node" are found by the name of the group they sit under.
+// Matches the label, a string value (what free-text fields store), its keywords and the group
+// heading, so generic labels like "Login node" are found by the name of the group they sit under.
 function useEntryFilter() {
   const match = useQueryMatch()
   return useCallback(
@@ -225,6 +226,7 @@ function useEntryFilter() {
         entry.label,
         typeof entry.value === 'string' ? entry.value : undefined,
         entry.group,
+        entry.keywords,
       ),
     [match],
   )
@@ -296,14 +298,17 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     setInputValue(to)
   }
   const [highlighted, setHighlighted] = useState<Entry<Value> | undefined>(undefined)
-  // Open from the start, the list opens a moment after its rows mount, as any other opening
-  // does, so it lands on the chosen row; Base UI's own first-render open would land on the first.
+  // Open from the start, by `defaultOpen` or a host that holds it open, the list opens a moment
+  // after its rows mount, as any other opening does, so it lands on the chosen row; Base UI's own
+  // first-render open would land on the first.
   const [startsOpen] = useState(open === undefined && defaultOpen === true)
   const [ownOpen, setOwnOpen] = useState(false)
+  const [heldClosed, setHeldClosed] = useState(open === true)
   useEffect(() => {
     if (startsOpen) {
       setOwnOpen(true)
     }
+    setHeldClosed(false)
   }, [startsOpen])
 
   // Values the list doesn't have still show, under itemToStringLabel.
@@ -317,6 +322,11 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     value === undefined ? undefined : value === null ? null : entryOf(value)
 
   const selected = props.multiple ? undefined : toSingle(props.value)
+  const selection = useByValue([props.multiple ? undefined : props.value, selected?.label])
+  const previousSelection = useRef(selection)
+  useEffect(() => {
+    previousSelection.current = selection
+  }, [selection])
 
   // Multiple values, held here while uncontrolled so typed and pasted ones can join them;
   // whether the field is full; and the row that adds the typed text when nothing listed or
@@ -590,10 +600,12 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
                       'pr-0.5 outline-none data-highlighted:bg-(--theme-hover)',
                     )}
                   >
-                    {entry.label}
+                    {/* In its own span, as a Tag's, so a label longer than the field ends in an
+                        ellipsis and the × stays in view. */}
+                    <span className="min-w-0 truncate py-px">{entry.label}</span>
                     <BaseCombobox.ChipRemove
                       aria-label={t.removeValue(entry.label)}
-                      className="flex size-4 cursor-pointer items-center justify-center rounded-full text-(--theme-muted-text-color) hover:bg-(--theme-hover) hover:text-(--theme-app)"
+                      className="flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-full text-(--theme-muted-text-color) hover:bg-(--theme-hover) hover:text-(--theme-app)"
                     >
                       <RemoveIcon aria-hidden="true" className="size-2.5" />
                     </BaseCombobox.ChipRemove>
@@ -651,7 +663,23 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     itemToStringLabel: entryLabel,
     // A host that searches for itself gets the items as it gave them.
     filter: onQueryChange ? null : filter,
-    onInputValueChange: (next: string) => {
+    onInputValueChange: (next: string, details: BaseCombobox.Root.ChangeEventDetails) => {
+      // An items refresh must not restore a still-selected label over an active search.
+      if (
+        !props.multiple &&
+        details.reason === 'none' &&
+        inputValue !== null &&
+        (open !== undefined ? open && !heldClosed : ownOpen) &&
+        previousSelection.current === selection
+      ) {
+        details.cancel()
+        return
+      }
+      // Escape on a closed list keeps the choice, so its text stays too.
+      if (!props.multiple && details.reason === 'escape-key' && !(open ?? ownOpen)) {
+        details.cancel()
+        return
+      }
       setInputValue(next)
       onQueryChange?.(next)
     },
@@ -673,7 +701,7 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
     // button's picker is opened to choose, so it opens on a row and Enter takes it at once.
     // Base UI types `'always'` on its Autocomplete alone, though its Combobox takes it too.
     autoHighlight: (trigger ? 'always' : Boolean(creatable || onCreate)) as boolean,
-    ...(open !== undefined ? { open } : startsOpen ? { open: ownOpen } : {}),
+    ...(open !== undefined ? { open: open && !heldClosed } : startsOpen ? { open: ownOpen } : {}),
     onOpenChange: (next: boolean) => {
       setOwnOpen(next)
       // A picker opens to a fresh search; a field of chips keeps what is half typed.
@@ -714,6 +742,12 @@ export function Combobox<Value = string>(props: ComboboxProps<Value>) {
       value={selected}
       defaultValue={toSingle(props.defaultValue)}
       onValueChange={(next, details) => {
+        // As with chips, Escape on a closed list keeps what was chosen.
+        if (details.reason === 'escape-key') {
+          details.cancel()
+          details.allowPropagation()
+          return
+        }
         if (next?.action) {
           details.cancel()
           onCreate?.(String(next.value))
@@ -834,7 +868,11 @@ function ItemContent<Value>({
       <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-2">
           <Tooltip content={entry.label} overflowOnly>
-            <span id={`${id}label`} className="truncate">
+            {/* A narrow or touch screen has no room or no hover for the tooltip, so it wraps there. */}
+            <span
+              id={`${id}label`}
+              className="truncate wrap-anywhere max-sm:whitespace-normal pointer-coarse:whitespace-normal"
+            >
               {entry.label}
             </span>
           </Tooltip>
@@ -994,7 +1032,6 @@ function ListPopup<Value>({
   label?: string | undefined
   labelledBy?: string | undefined
 }) {
-  const portal = usePopupContainer()
   const withDetails = details !== undefined
   const list = (
     <>
@@ -1023,10 +1060,11 @@ function ListPopup<Value>({
     </>
   )
   return (
-    <BaseCombobox.Portal {...portal}>
+    <PopupPortal as={BaseCombobox.Portal}>
       <BaseCombobox.Positioner
         align={align}
         sideOffset={4}
+        positionMethod="fixed"
         className={positionerClassName}
         {...(collisionBoundary && { collisionBoundary })}
       >
@@ -1038,7 +1076,10 @@ function ListPopup<Value>({
             // The popup is the container its narrow layout answers to, wherever the field sits.
             // With a pane beside the list it takes the room there is, so the pane rarely
             // scrolls and many rows show, but not past a height that would be all list.
-            withDetails && '@container/picker flex h-[min(40rem,var(--available-height))] flex-col',
+            withDetails
+              ? '@container/picker flex h-[min(40rem,var(--available-height))] flex-col'
+              : // The search field above the list counts against the room too, so the list gives way to it.
+                'flex max-h-(--available-height) flex-col',
             className,
             panelClassName,
             // Base UI leaves a popup with nothing to show open, as an empty panel, for its host to hide.
@@ -1052,12 +1093,12 @@ function ListPopup<Value>({
               <div
                 aria-hidden="true"
                 data-testid="combobox-details"
-                className="hidden w-1/2 shrink-0 overflow-y-auto overscroll-contain border-l border-(--theme-border) bg-(--theme-panel-bg) @min-[30rem]/picker:block"
+                className="hidden w-1/2 shrink-0 overflow-y-auto overscroll-contain border-l border-(--theme-border) @min-[30rem]/picker:block"
               >
                 {details}
                 {/* Fades what runs on below the edge, so a cut line reads as more to scroll to;
                     the padding above it lets the last line clear it at the end. */}
-                <div className="pointer-events-none sticky bottom-0 -mt-6 h-6 bg-linear-to-t from-(--theme-panel-bg) to-transparent" />
+                <div className="pointer-events-none sticky bottom-0 -mt-6 h-6 bg-linear-to-t from-(--theme-app-bg) to-transparent" />
               </div>
             </div>
           ) : (
@@ -1066,13 +1107,19 @@ function ListPopup<Value>({
           {sizer}
         </BaseCombobox.Popup>
       </BaseCombobox.Positioner>
-    </BaseCombobox.Portal>
+    </PopupPortal>
   )
 }
 
 type Row<Value> =
   | { kind: 'group'; group: EntryGroup<Value> }
-  | { kind: 'item'; entry: Entry<Value>; index: number }
+  | {
+      kind: 'item'
+      entry: Entry<Value>
+      index: number
+      /** The headed group it sits in. */
+      group: EntryGroup<Value> | undefined
+    }
 
 // Base UI navigates by leaf item, so group headings are rows of their own that items count past.
 function toRows<Value>(
@@ -1088,12 +1135,13 @@ function toRows<Value>(
   const rowOfItem: number[] = []
   for (const node of nodes) {
     const leaves = 'items' in node ? node.items : [node]
-    if ('items' in node && !node.headless) {
-      rows.push({ kind: 'group', group: node })
+    const group = 'items' in node && !node.headless ? node : undefined
+    if (group) {
+      rows.push({ kind: 'group', group })
     }
     for (const entry of leaves) {
       rowOfItem.push(rows.length)
-      rows.push({ kind: 'item', entry, index: rowOfItem.length - 1 })
+      rows.push({ kind: 'item', entry, index: rowOfItem.length - 1, group })
     }
   }
   return { rows, rowOfItem }
@@ -1175,6 +1223,56 @@ function VirtualList<Value>({
   if (rows.length === 0) {
     return <BaseCombobox.List className={cx(tall && 'min-h-0 flex-1')} />
   }
+  const drawRow = (virtual: VirtualItem) => {
+    const row = rows[virtual.index]
+    const style: CSSProperties = {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      width: '100%',
+      transform: `translateY(${virtual.start}px)`,
+    }
+    if (!row) {
+      return null
+    }
+    if (row.kind === 'group') {
+      return (
+        <div
+          key={virtual.key}
+          role="presentation"
+          data-index={virtual.index}
+          ref={virtualizer.measureElement}
+          style={style}
+          className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs text-(--theme-muted-text-color)"
+        >
+          <GroupHeading group={row.group} />
+        </div>
+      )
+    }
+    return renderItem(row.entry, {
+      key: virtual.key,
+      props: {
+        index: row.index,
+        ref: virtualizer.measureElement,
+        'data-index': virtual.index,
+        'aria-setsize': rowOfItem.length,
+        'aria-posinset': row.index + 1,
+        style,
+      },
+    })
+  }
+  // The rows drawn, those of a headed group together. A status group has no option to hold.
+  const runs: { group: EntryGroup<Value> | undefined; virtuals: VirtualItem[] }[] = []
+  for (const virtual of virtualizer.getVirtualItems()) {
+    const row = rows[virtual.index]
+    const group = row?.group?.items.length ? row.group : undefined
+    const last = runs.at(-1)
+    if (last && last.group === group) {
+      last.virtuals.push(virtual)
+    } else {
+      runs.push({ group, virtuals: [virtual] })
+    }
+  }
   const total = virtualizer.getTotalSize()
   return (
     <BaseCombobox.List
@@ -1192,49 +1290,22 @@ function VirtualList<Value>({
       className={cx(
         // The panel's gutter: the virtualizer pads the ends, so the list takes only the sides.
         'block overflow-auto overscroll-contain px-1',
-        tall ? 'min-h-0 max-h-full flex-1' : 'max-h-[min(15rem,var(--available-height))]',
+        tall ? 'min-h-0 max-h-full flex-1' : 'min-h-0 max-h-60',
       )}
       style={{ height: total }}
     >
       <div role="presentation" className="relative w-full" style={{ height: total }}>
-        {virtualizer.getVirtualItems().map((virtual) => {
-          const row = rows[virtual.index]
-          const style: CSSProperties = {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: '100%',
-            transform: `translateY(${virtual.start}px)`,
-          }
-          if (!row) {
-            return null
-          }
-          if (row.kind === 'group') {
-            return (
-              <div
-                key={virtual.key}
-                role="presentation"
-                data-index={virtual.index}
-                ref={virtualizer.measureElement}
-                style={style}
-                className="flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs text-(--theme-muted-text-color)"
-              >
-                <GroupHeading group={row.group} />
-              </div>
-            )
-          }
-          return renderItem(row.entry, {
-            key: virtual.key,
-            props: {
-              index: row.index,
-              ref: virtualizer.measureElement,
-              'data-index': virtual.index,
-              'aria-setsize': rowOfItem.length,
-              'aria-posinset': row.index + 1,
-              style,
-            },
-          })
-        })}
+        {runs.flatMap(({ group, virtuals }) =>
+          group ? (
+            // Named by its text, since its heading may be scrolled out of the rows drawn.
+            // biome-ignore lint/a11y/useSemanticElements: a fieldset is for form controls; this groups options
+            <div key={`group${group.order}`} role="group" aria-label={group.label}>
+              {virtuals.map(drawRow)}
+            </div>
+          ) : (
+            virtuals.map(drawRow)
+          ),
+        )}
       </div>
     </BaseCombobox.List>
   )

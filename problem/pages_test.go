@@ -123,7 +123,7 @@ func TestNewDocsRejectsUnsafeLinks(t *testing.T) {
 
 func TestSharedDocsCoverSharedCodes(t *testing.T) {
 	codes := append([]problem.Code{problem.Validation.Code}, problem.StatusCodes...)
-	for _, r := range problem.Rules {
+	for _, r := range append(problem.Rules, problem.Others...) {
 		codes = append(codes, r.Code)
 	}
 	for _, c := range codes {

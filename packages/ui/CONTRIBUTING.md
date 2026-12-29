@@ -55,6 +55,14 @@ fails the PR, since shared runners are too noisy to gate on. What must not
 regress is held by tests that count work instead, such as layout time growing
 in step with the jobs.
 
+`pnpm bench:chat` builds `bench/chat/` and measures a long agent session as a
+host draws it, with find on, as a phone (4× slower CPU) and a desktop: from
+each step through the matches to the next paint, frames over 50 ms, long tasks,
+and how long find takes to read the turns the list doesn't draw. Pass more than
+one build (`name=<built dir>`) to alternate between them round by round.
+`node bench/chat/exact.ts a=<dir> b=<dir>` checks that two builds find the same
+matches, in the same order. These run locally only.
+
 ## Workflow engine
 
 Tests and stories that exercise the form and graph use

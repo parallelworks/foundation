@@ -469,14 +469,17 @@ export const PopoverTooltipTrigger: StoryObj = {
 }
 
 /** A preview after a short hover or on focus, such as a person behind their name. */
-export const HoverCardStory: StoryObj<{ defaultOpen: boolean }> = {
+export const HoverCardStory: StoryObj<{ defaultOpen: boolean; side: 'bottom' | 'right' }> = {
   name: 'Hover card',
-  args: { defaultOpen: true },
-  render: ({ defaultOpen }) => (
+  args: { defaultOpen: true, side: 'bottom' },
+  argTypes: { side: { control: 'inline-radio', options: ['bottom', 'right'] } },
+  render: ({ defaultOpen, side }) => (
     <p className="p-8 text-sm">
       Assigned to{' '}
       <HoverCard
+        key={side}
         defaultOpen={defaultOpen}
+        side={side}
         card={
           <div className="w-64 p-3 text-sm">
             <p className="m-0 font-semibold">Grace Hopper</p>

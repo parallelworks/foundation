@@ -30,6 +30,7 @@ interface StoryArgs {
   withErrorMessage: boolean
   /** Story only: every save fails. */
   failSaves: boolean
+  declineSwitch: boolean
   /** Story only: milliseconds a save takes. */
   saveDelay: number
 }
@@ -45,6 +46,7 @@ const meta: Meta<StoryArgs> = {
     withFooter: false,
     withErrorMessage: false,
     failSaves: false,
+    declineSwitch: false,
     saveDelay: 400,
   },
   parameters: { layout: 'fullscreen' },
@@ -63,7 +65,11 @@ const RULES: AccessRule[] = [
   },
 ]
 
-function useAccess({ failSaves, saveDelay }: Pick<StoryArgs, 'failSaves' | 'saveDelay'>) {
+function useAccess({
+  failSaves,
+  declineSwitch,
+  saveDelay,
+}: Pick<StoryArgs, 'failSaves' | 'declineSwitch' | 'saveDelay'>) {
   const [grants, setGrants] = useState<AccessGrant[]>(WORKSPACE_GRANTS)
   const [restricted, setRestricted] = useState(true)
   const save = async () => {
@@ -83,7 +89,11 @@ function useAccess({ failSaves, saveDelay }: Pick<StoryArgs, 'failSaves' | 'save
       openLabel: 'Everyone in the workspace',
       onChange: async (next: boolean) => {
         await save()
+        if (declineSwitch) {
+          return false
+        }
         setRestricted(next)
+        return true
       },
     },
   }
@@ -162,14 +172,24 @@ export const Inline: Story = {
   },
 }
 
+const chooseVisibility = async (canvasElement: HTMLElement, choice: string) => {
+  const field = within(canvasElement).getByRole('combobox', { name: 'Who can see it' })
+  await userEvent.click(field)
+  await userEvent.click(await screen.findByRole('option', { name: choice }))
+  return field
+}
+
 /** Switching who can see it saves at once, with Undo in a toast. */
 export const Visibility: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const open = canvas.getByRole('button', { name: 'Everyone in the workspace' })
-    fireEvent.click(open)
-    await waitFor(() => expect(open).toHaveAttribute('aria-pressed', 'true'))
+    const field = await chooseVisibility(canvasElement, 'Everyone in the workspace')
+    // Its own choice, not the hidden labels that size it.
+    await waitFor(() =>
+      expect(
+        within(field).getByText('Everyone in the workspace', { ignore: '[aria-hidden="true"]' }),
+      ).toBeVisible(),
+    )
   },
 }
 
@@ -179,11 +199,21 @@ export const VisibilityFailed: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // A click as a mouse makes it: a scripted one also focuses the segment as a keyboard
-    // would, and its ring would read as the choice.
-    fireEvent.click(canvas.getByRole('button', { name: 'Everyone in the workspace' }))
+    await chooseVisibility(canvasElement, 'Everyone in the workspace')
     await expect(
       await canvas.findByText('Couldn’t change to Everyone in the workspace'),
+    ).toBeVisible()
+  },
+}
+
+export const VisibilityDeclined: Story = {
+  args: { declineSwitch: true },
+  render: (args) => <Settings {...args} />,
+  play: async ({ canvasElement }) => {
+    const field = await chooseVisibility(canvasElement, 'Everyone in the workspace')
+    await waitFor(() => expect(field).not.toHaveAttribute('data-disabled'))
+    await expect(
+      within(field).getByText('Only people with access', { ignore: '[aria-hidden="true"]' }),
     ).toBeVisible()
   },
 }
@@ -200,6 +230,31 @@ export const InlineGrant: Story = {
       await userEvent.click(grant)
     }
     await expect(await canvas.findByRole('button', { name: 'Back to access' })).toBeVisible()
+  },
+}
+
+/** The picker in a panel near the bottom of the screen: the list opens above the field, at a
+ *  height that shows its rows, rather than squeezing into the strip below. */
+export const PickerNearBottom: Story = {
+  render: (args) => (
+    <div style={{ paddingTop: 'calc(100vh - 20rem)' }}>
+      <Settings {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const [grant] = canvas
+      .getAllByRole('button', { name: 'Grant access' })
+      .filter((b) => b.getClientRects().length > 0)
+    if (grant) {
+      await userEvent.click(grant)
+    }
+    const field = await canvas.findByRole('combobox', { name: 'People and groups' })
+    await userEvent.click(field)
+    await waitFor(() => {
+      const list = screen.getByRole('listbox').getBoundingClientRect()
+      expect(list.bottom).toBeLessThanOrEqual(field.getBoundingClientRect().top)
+    })
   },
 }
 
@@ -262,9 +317,7 @@ export const SaveFailed: Story = {
   render: (args) => <Settings {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // A click as a mouse makes it: a scripted one also focuses the segment as a keyboard
-    // would, and its ring would read as the choice.
-    fireEvent.click(canvas.getByRole('button', { name: 'Everyone in the workspace' }))
+    await chooseVisibility(canvasElement, 'Everyone in the workspace')
     await expect(
       await canvas.findByText(
         'The server didn’t answer in time. Try again in a moment. Nothing changed.',
@@ -316,6 +369,6 @@ export const InDrawer: Story = {
   },
   play: async () => {
     const dialog = await screen.findByRole('dialog')
-    await expect(within(dialog).getByRole('group', { name: 'Who can see it' })).toBeVisible()
+    await expect(within(dialog).getByRole('combobox', { name: 'Who can see it' })).toBeVisible()
   },
 }

@@ -1,17 +1,21 @@
-import { useCallback, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/Button'
 import { ImageStage, ZOOM_FIT } from '../../components/ImageStage'
 import { positionKeys, withPositionKeys } from '../../components/keys'
 import { Loader } from '../../components/Loader'
-import Markdown from '../../components/Markdown'
-import { useStrings } from '../../components/Provider'
+import Markdown, { type MarkdownProps } from '../../components/Markdown'
+import { LoadBoundary, onDemand } from '../../components/onDemand'
 import { cx } from '../../cx'
 import { Editor } from '../../editor/Editor'
+import type { LineRange } from '../../editor/Monaco'
 import { formatBytes } from '../../format'
 import { DownloadIcon, FileIcon, LockIcon, MusicIcon, ZipIcon } from '../../icons'
 import { FailureDetail } from '../errorText'
 import { type CorsAwareRefresh, CorsIssuePreview } from '../helpers'
 import type { TreeNode, TStorage } from '../lib/types'
+import { exceededTransferLimit } from '../lib/utils'
+import { useFileExplorerStrings } from '../strings'
+import { findHeading } from './headings'
 import { joinSource, type NotebookOutput, parseDelimited, parseNotebook, stripAnsi } from './parse'
 import {
   getFileExtension,
@@ -21,6 +25,7 @@ import {
 } from './previewType'
 import { countLines } from './readCappedBytes'
 import { useObjectBlobUrl } from './useObjectBlobUrl'
+import { useObjectBytes } from './useObjectBytes'
 import { useObjectText } from './useObjectText'
 
 // Streamdown's table/mermaid fullscreen overlays portal to <body> at z-50, which
@@ -30,7 +35,21 @@ const PREVIEW_MARKDOWN_CONTROLS = {
   mermaid: { fullscreen: false },
 }
 
-interface FilePreviewViewerProps {
+const workbookTable = onDemand(() => import('./WorkbookTable'))
+
+/** Where in a file the preview opens, and how the host draws its Markdown. */
+export interface PreviewTarget {
+  /** The 1-based lines of a text file to open at, scrolled into view and left marked. */
+  lines?: LineRange | undefined
+  /** The heading of a Markdown file to open at: a link's fragment, percent-decoded. */
+  heading?: string | undefined
+  /** Per-tag overrides for the elements of Markdown, a notebook's included, such as its links
+   *  and images. A workbook draws its links with `a` too, so a host that keeps the links of a file
+   *  inert keeps them all so. */
+  markdownComponents?: MarkdownProps['components'] | undefined
+}
+
+interface FilePreviewViewerProps extends PreviewTarget {
   node: TreeNode
   kind: PreviewKind
   url: string | null
@@ -42,6 +61,8 @@ interface FilePreviewViewerProps {
   zoom?: number
   onDownload?: (() => void) | undefined
   storage?: TStorage | null
+  /** Whether `url` is a storage service's, whose sharing rules can keep the page from reading it. */
+  signed?: boolean
 }
 
 export function FilePreviewViewer({
@@ -54,10 +75,14 @@ export function FilePreviewViewer({
   zoom = ZOOM_FIT,
   onDownload,
   storage = null,
+  signed = true,
+  lines,
+  heading,
+  markdownComponents,
 }: FilePreviewViewerProps) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const [reloadNonce, setReloadNonce] = useState(0)
-  const onCorsRetry = useCallback<CorsAwareRefresh>(
+  const retryRead = useCallback<CorsAwareRefresh>(
     async (opts) => {
       if (opts?.silent) {
         if (!url) {
@@ -77,6 +102,7 @@ export function FilePreviewViewer({
     },
     [url],
   )
+  const onCorsRetry = signed ? retryRead : undefined
 
   if (urlError) {
     return (
@@ -90,12 +116,22 @@ export function FilePreviewViewer({
     )
   }
 
+  const transferLimit = exceededTransferLimit(node, storage)
+  // A host that can't offer the download yet is still finding the file, which may turn out missing.
+  if (!url && !onDownload && transferLimit === undefined) {
+    return <LinkLoading />
+  }
+  const tooLargeToDownload =
+    transferLimit === undefined
+      ? undefined
+      : t.messages.transferLimitExceeded(formatBytes(transferLimit))
+
   if (kind === 'archive') {
     return (
       <NotPreviewable
         icon={<ZipIcon className="h-9 w-9 text-(--theme-link)" />}
         title={t.preview.archiveTitle}
-        message={t.preview.archiveMessage}
+        message={tooLargeToDownload ?? t.preview.archiveMessage}
         onDownload={onDownload}
       />
     )
@@ -106,18 +142,14 @@ export function FilePreviewViewer({
       <NotPreviewable
         icon={<FileIcon className="h-9 w-9 theme-muted-text" />}
         title={t.preview.unsupportedTitle}
-        message={t.preview.unsupportedMessage}
+        message={tooLargeToDownload ?? t.preview.unsupportedMessage}
         onDownload={onDownload}
       />
     )
   }
 
   if (urlLoading || !url) {
-    return (
-      <div className="flex h-full w-full items-center justify-center">
-        <Loader size={40} label={t.preview.loading} />
-      </div>
-    )
+    return <LinkLoading />
   }
 
   switch (kind) {
@@ -149,6 +181,9 @@ export function FilePreviewViewer({
           onDownload={onDownload}
           storage={storage}
           onCorsRetry={onCorsRetry}
+          lines={lines}
+          heading={heading}
+          markdownComponents={markdownComponents}
         />
       )
     case 'csv':
@@ -162,6 +197,18 @@ export function FilePreviewViewer({
           onCorsRetry={onCorsRetry}
         />
       )
+    case 'workbook':
+      return (
+        <WorkbookView
+          key={reloadNonce}
+          node={node}
+          url={url}
+          onDownload={onDownload}
+          storage={storage}
+          onCorsRetry={onCorsRetry}
+          markdownComponents={markdownComponents}
+        />
+      )
     case 'notebook':
       return (
         <NotebookView
@@ -171,11 +218,21 @@ export function FilePreviewViewer({
           onDownload={onDownload}
           storage={storage}
           onCorsRetry={onCorsRetry}
+          markdownComponents={markdownComponents}
         />
       )
     default:
       return null
   }
+}
+
+function LinkLoading() {
+  const t = useFileExplorerStrings()
+  return (
+    <div className="flex h-full w-full items-center justify-center">
+      <Loader size={40} label={t.preview.loading} />
+    </div>
+  )
 }
 
 function ImageView({
@@ -278,7 +335,7 @@ function AudioView({
 
 // Shared fallback for media load errors and fetch failures (e.g. a CORS-blocked object).
 function PreviewError({ onDownload }: { onDownload?: (() => void) | undefined }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   return (
     <NotPreviewable
       icon={<FileIcon className="h-9 w-9 theme-muted-text" />}
@@ -294,7 +351,8 @@ interface FetchViewProps {
   url: string
   onDownload?: (() => void) | undefined
   storage: TStorage | null
-  onCorsRetry: CorsAwareRefresh
+  /** Absent for a file no storage service's sharing rules apply to. */
+  onCorsRetry: CorsAwareRefresh | undefined
 }
 
 function PdfView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProps) {
@@ -327,14 +385,24 @@ function PdfView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProps
   )
 }
 
-function CodeView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProps) {
-  const t = useStrings().fileExplorer
+function CodeView({
+  node,
+  url,
+  onDownload,
+  storage,
+  onCorsRetry,
+  lines,
+  heading,
+  markdownComponents,
+}: FetchViewProps & PreviewTarget) {
+  const t = useFileExplorerStrings()
   const language = getMonacoLanguage(node)
   const [tail, setTail] = useState(false)
   const limits = previewLimitsFor(storage)
   const { text, loading, error, tooLarge, truncated, corsError } = useObjectText(url, {
     maxBytes: limits.codeBytes,
-    maxLines: limits.codeLines,
+    // The lines asked for are read even past the cap, which the byte cap still holds.
+    maxLines: Math.max(limits.codeLines, lines?.end ?? 0),
     knownSize: node.size,
     cacheKey: node.path,
     tail,
@@ -395,13 +463,13 @@ function CodeView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProp
           onDownload={onDownload}
         >
           {language === 'markdown' ? (
-            <div className="h-full overflow-auto px-5 py-4">
-              <Markdown controls={PREVIEW_MARKDOWN_CONTROLS}>{text ?? ''}</Markdown>
-            </div>
+            <MarkdownView text={text ?? ''} heading={heading} components={markdownComponents} />
           ) : (
             // Editor loads Monaco on first render, so it stays out of the explorer's bundle.
             <Editor
               readOnly
+              key={tail ? 'tail' : 'head'}
+              openAt={tail ? undefined : lines}
               value={text ?? ''}
               language={language}
               ariaLabel={node.name}
@@ -414,6 +482,55 @@ function CodeView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProp
           )}
         </PreviewFetchState>
       </div>
+    </div>
+  )
+}
+
+function MarkdownView({
+  text,
+  heading,
+  components,
+}: {
+  text: string
+  heading: string | undefined
+  components: MarkdownProps['components'] | undefined
+}) {
+  const body = useRef<HTMLDivElement>(null)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: other text has headings of its own.
+  useEffect(() => {
+    const root = body.current
+    if (!heading || !root) {
+      return
+    }
+    const show = () => {
+      const target = findHeading(root, heading)
+      if (target) {
+        target.tabIndex = -1
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
+      }
+      return target !== undefined
+    }
+    if (show()) {
+      return
+    }
+    // The Markdown renderer can still be downloading when this mounts.
+    const drawn = new MutationObserver(() => {
+      if (show()) {
+        drawn.disconnect()
+      }
+    })
+    drawn.observe(root, { childList: true, subtree: true })
+    return () => drawn.disconnect()
+  }, [heading, text])
+  return (
+    <div
+      ref={body}
+      className="h-full overflow-auto px-5 py-4 [&_:is(h1,h2,h3,h4,h5,h6)]:outline-none"
+    >
+      <Markdown controls={PREVIEW_MARKDOWN_CONTROLS} {...(components ? { components } : {})}>
+        {text}
+      </Markdown>
     </div>
   )
 }
@@ -452,7 +569,7 @@ function CsvView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProps
 }
 
 function CsvTable({ node, text, maxRows }: { node: TreeNode; text: string; maxRows: number }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const delimiter = getFileExtension(node.name) === 'tsv' ? '\t' : ','
   const rows = parseDelimited(text, delimiter, maxRows + 2)
   const header = rows[0] ?? []
@@ -500,7 +617,65 @@ function CsvTable({ node, text, maxRows }: { node: TreeNode; text: string; maxRo
   )
 }
 
-function NotebookView({ node, url, onDownload, storage, onCorsRetry }: FetchViewProps) {
+const asBytes = (bytes: Uint8Array<ArrayBuffer>) => bytes
+
+function WorkbookView({
+  node,
+  url,
+  onDownload,
+  storage,
+  onCorsRetry,
+  markdownComponents,
+}: FetchViewProps & Pick<PreviewTarget, 'markdownComponents'>) {
+  const t = useFileExplorerStrings()
+  const limits = previewLimitsFor(storage)
+  const { content, loading, error, tooLarge, corsError } = useObjectBytes(url, {
+    maxBytes: limits.tabularBytes,
+    knownSize: node.size,
+    cacheKey: node.path,
+    toContent: asBytes,
+  })
+  const { Part: WorkbookTable, attempt } = workbookTable.usePart('WorkbookTable')
+  useEffect(() => workbookTable.preload(), [])
+
+  return (
+    <PreviewFetchState
+      loading={loading}
+      tooLarge={tooLarge}
+      size={node.size}
+      error={error}
+      corsError={corsError}
+      storage={storage}
+      onCorsRetry={onCorsRetry}
+      onDownload={onDownload}
+    >
+      {content && (
+        <LoadBoundary key={attempt} failed={<PreviewError onDownload={onDownload} />}>
+          <Suspense fallback={<PreviewLoading />}>
+            <WorkbookTable
+              bytes={content}
+              maxRows={limits.tabularRows}
+              unreadable={
+                <InlineError message={t.preview.workbookParseError} onDownload={onDownload} />
+              }
+              loading={<PreviewLoading />}
+              link={markdownComponents?.a}
+            />
+          </Suspense>
+        </LoadBoundary>
+      )}
+    </PreviewFetchState>
+  )
+}
+
+function NotebookView({
+  node,
+  url,
+  onDownload,
+  storage,
+  onCorsRetry,
+  markdownComponents,
+}: FetchViewProps & Pick<PreviewTarget, 'markdownComponents'>) {
   const { text, loading, error, tooLarge, corsError } = useObjectText(url, {
     maxBytes: previewLimitsFor(storage).notebookBytes,
     knownSize: node.size,
@@ -518,7 +693,7 @@ function NotebookView({ node, url, onDownload, storage, onCorsRetry }: FetchView
       onCorsRetry={onCorsRetry}
       onDownload={onDownload}
     >
-      <NotebookBody text={text ?? ''} onDownload={onDownload} />
+      <NotebookBody text={text ?? ''} onDownload={onDownload} components={markdownComponents} />
     </PreviewFetchState>
   )
 }
@@ -526,11 +701,13 @@ function NotebookView({ node, url, onDownload, storage, onCorsRetry }: FetchView
 function NotebookBody({
   text,
   onDownload,
+  components,
 }: {
   text: string
   onDownload?: (() => void) | undefined
+  components: MarkdownProps['components'] | undefined
 }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const notebook = parseNotebook(text)
   if (!notebook) {
     return <InlineError message={t.preview.notebookParseError} onDownload={onDownload} />
@@ -544,7 +721,12 @@ function NotebookBody({
           if (cell.cell_type === 'markdown') {
             return (
               <div key={key} className="rounded-lg border theme-border px-4 py-3">
-                <Markdown controls={PREVIEW_MARKDOWN_CONTROLS}>{source}</Markdown>
+                <Markdown
+                  controls={PREVIEW_MARKDOWN_CONTROLS}
+                  {...(components ? { components } : {})}
+                >
+                  {source}
+                </Markdown>
               </div>
             )
           }
@@ -577,7 +759,7 @@ function NotebookBody({
 }
 
 function NotebookOutputView({ output }: { output: NotebookOutput }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const [imgError, setImgError] = useState(false)
   const png = output.data?.['image/png']
   if ((typeof png === 'string' || Array.isArray(png)) && !imgError) {
@@ -646,14 +828,14 @@ function PreviewFetchState({
   error: string | null
   corsError: boolean
   storage: TStorage | null
-  onCorsRetry: CorsAwareRefresh
+  onCorsRetry: CorsAwareRefresh | undefined
   onDownload?: (() => void) | undefined
   children: React.ReactNode
 }) {
   if (loading) {
     return <PreviewLoading />
   }
-  if (corsError) {
+  if (corsError && onCorsRetry) {
     return (
       <div className="flex h-full w-full items-center justify-center p-6">
         <CorsIssuePreview selectedStorage={storage} onRefresh={onCorsRetry} />
@@ -683,7 +865,7 @@ function NotPreviewable({
   detail?: string | undefined
   onDownload?: (() => void) | undefined
 }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   return (
     <div className="flex h-full w-full items-center justify-center p-6">
       <div className="flex max-w-md flex-col items-center gap-4 text-center">
@@ -716,7 +898,7 @@ function TooLargeInline({
   size?: number | undefined
   onDownload?: (() => void) | undefined
 }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   return (
     <div className="flex h-full items-center justify-center p-6">
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
@@ -742,7 +924,7 @@ function InlineError({
   message: string
   onDownload?: (() => void) | undefined
 }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   return (
     <div className="flex h-full items-center justify-center p-6">
       <div className="flex max-w-md flex-col items-center gap-3 text-center">

@@ -123,12 +123,13 @@ export const MENU_BUTTON_WIDTH = 24
 
 /**
  * The trailing actions to move into the "…" menu so the rest fit in `room`
- * pixels, last first, or none when everything fits. `shown` is the actions'
- * width as they are now, with `moved` already in the menu, so what they would
- * take with nothing moved is worked out from it and each action's width.
+ * pixels, last first, or none when everything fits. A `primary` action never
+ * moves. `shown` is the actions' width as they are now, with `moved` already in
+ * the menu, so what they would take with nothing moved is worked out from it
+ * and each action's width.
  */
 export function overflowingActions(
-  items: readonly { id: string; width: number }[],
+  items: readonly { id: string; width: number; primary?: boolean | undefined }[],
   shown: number,
   moved: readonly string[],
   room: number,
@@ -142,7 +143,10 @@ export function overflowingActions(
   const next: string[] = []
   // Rounding in the measured widths, so a bar that just fits keeps everything.
   for (let i = items.length - 1; i >= 0 && total > room + 0.5; i--) {
-    const item = items[i] as { id: string; width: number }
+    const item = items[i] as { id: string; width: number; primary?: boolean | undefined }
+    if (item.primary) {
+      continue
+    }
     if (next.length === 0) {
       total += MENU_BUTTON_WIDTH + ACTION_GAP
     }

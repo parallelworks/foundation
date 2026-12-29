@@ -58,6 +58,25 @@ describe('focus rings', () => {
         grants={GRANTS}
       />,
     )
-    expect(drawsFocusRing(screen.getByRole('button', { name: /^Admin/ }))).toBe(true)
+    expect(drawsFocusRing(screen.getByRole('button', { name: /^analytics-admins/ }))).toBe(true)
+  })
+
+  it('outlines a focused row of a one-role access drawer in the focus color', () => {
+    render(
+      <AccessDrawer
+        open
+        onClose={() => {}}
+        resourceName={RESOURCE}
+        roles={ROLES}
+        principals={ALL_PRINCIPALS}
+        grants={GRANTS}
+        singleRole
+      />,
+    )
+    const rows = [...document.querySelectorAll('[id][tabindex="-1"]')].filter((el) =>
+      el.className.includes('focus-visible:-outline-offset-2'),
+    )
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) expect(drawsFocusRing(row)).toBe(true)
   })
 })

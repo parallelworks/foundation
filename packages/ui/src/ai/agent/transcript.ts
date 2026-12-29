@@ -1,7 +1,7 @@
 // The transcript-shaping rules of a terminal coding agent, so a replayed
 // history renders the same blocks the terminal draws.
 import type { ApprovalOption, ApprovalQuestion } from '../types'
-import { clip, sanitizeLabel } from './toolfmt'
+import { clip, sanitizeLabel, sanitizePanelText, stripTerminalEscapes } from './toolfmt'
 
 // TodoWrite's plan pins above the composer instead; a block too would repeat
 // it on every update. ExitPlanMode's whole argument is the plan, rendered as
@@ -99,15 +99,15 @@ export function thinkingHeading(raw: string): string {
   return clip(sanitizeLabel(line), 60)
 }
 
-const INTERRUPTED_MARKER = '[Request interrupted by the user.]'
+/** How a turn the user cut short reads, whether replayed or watched live. */
+export const INTERRUPTED_NOTICE = 'Request interrupted by the user.'
 
-/** How a turn cut short reads, whether replayed or watched live. */
-export const INTERRUPTED_NOTICE = INTERRUPTED_MARKER.slice(1, -1)
-
-/** The line the daemon files as the assistant's when a turn is cut short;
- *  it is a status, not something the model said. */
+/** The line the daemon files as the assistant's when a turn is cut short, by
+ *  the user or for a reason it names ("[Request interrupted because …]"); it
+ *  is a status, not something the model said. */
 export function interruptionNotice(text: string): string | null {
-  return text.trim() === INTERRUPTED_MARKER ? INTERRUPTED_NOTICE : null
+  const line = text.trim()
+  return line.startsWith('[Request interrupted ') && line.endsWith('.]') ? line.slice(1, -1) : null
 }
 
 export function firstNonEmptyLine(text: string, max: number): string {
@@ -130,6 +130,91 @@ export interface SubagentNotice {
   /** The interrupted form is written for the model alone; the child's own
    *  block already reads interrupted, so no line is drawn for it. */
   silent: boolean
+  /** A background command's, rather than a subagent's. */
+  shell?: boolean
+  exitCode?: number
+  failed?: boolean
+  /** How long the subagent ran, or a monitor's time limit; 0 when the notice doesn't say. */
+  elapsedMs?: number
+  /** A monitor's: a script whose output lines arrive as events. An event's
+   *  `body` is the lines it printed, and `preview` the first of them. */
+  monitor?: boolean
+  /** How a monitor ended; unset on an event. `exitCode` says how its script
+   *  exited, and `elapsedMs` how long one that expired or flooded was given. */
+  ended?: MonitorEnd
+  /** The events a monitor sent before it expired. */
+  events?: number
+}
+
+/** A monitor ends when its script exits, when its time runs out, or when it is
+ *  stopped for printing too much. */
+export type MonitorEnd = 'exited' | 'expired' | 'flooded'
+
+/** The words of the line a background task's notice draws. A host that leaves
+ *  out a monitor's lines gets the English ones. */
+export interface SubagentNoticeStrings {
+  messageFrom: (name: string) => string
+  commandCompleted: (name: string) => string
+  commandFailed: (name: string, exitCode: number) => string
+  /** `elapsed` is empty when the notice doesn't say how long it ran. */
+  agentFinished: (name: string, elapsed: string) => string
+  agentFailed: (name: string, elapsed: string) => string
+  /** `line` is the first line the script printed. */
+  monitorEvent?: (name: string, line: string) => string
+  monitorEnded?: (name: string) => string
+  monitorFailed?: (name: string, exitCode: number) => string
+  monitorExpired?: (name: string, elapsed: string, events: number) => string
+  monitorFlooded?: (name: string, elapsed: string) => string
+}
+
+const withElapsed = (line: string, elapsed: string) => (elapsed ? `${line} · ${elapsed}` : line)
+
+const eventCount = (n: number) => (n === 0 ? 'no events' : n === 1 ? '1 event' : `${n} events`)
+
+export const defaultSubagentNoticeStrings: Required<SubagentNoticeStrings> = {
+  messageFrom: (name) => `Message from ${name}`,
+  commandCompleted: (name) => `Background command "${name}" completed (exit code 0)`,
+  commandFailed: (name, code) => `Background command "${name}" failed with exit code ${code}`,
+  agentFinished: (name, elapsed) => withElapsed(`Agent "${name}" finished`, elapsed),
+  agentFailed: (name, elapsed) => withElapsed(`Agent "${name}" failed`, elapsed),
+  monitorEvent: (name, line) => `Monitor event: ${line} · ${name}`,
+  monitorEnded: (name) => `Monitor "${name}" stream ended`,
+  monitorFailed: (name, code) => `Monitor "${name}" script failed (exit ${code})`,
+  monitorExpired: (name, elapsed, events) =>
+    `Monitor "${name}" expired after ${elapsed} with ${eventCount(events)} delivered`,
+  monitorFlooded: (name, elapsed) =>
+    `Monitor "${name}" stopped after ${elapsed} of too much output`,
+}
+
+// A Go duration as the notice writes it, such as "2m59.5s" or "850ms".
+const DURATION_UNITS: Record<string, number> = {
+  h: 3_600_000,
+  m: 60_000,
+  s: 1000,
+  ms: 1,
+  us: 0.001,
+  µs: 0.001,
+  ns: 0.000001,
+}
+
+function parseGoDuration(text: string): number {
+  const units = [...text.trim().matchAll(/(\d+(?:\.\d+)?)(ms|us|µs|ns|h|m|s)/g)]
+  if (units.length === 0 || units.map((u) => u[0]).join('') !== text.trim()) {
+    return 0
+  }
+  return units.reduce((ms, [, n, unit]) => ms + Number(n) * (DURATION_UNITS[unit ?? ''] ?? 0), 0)
+}
+
+/** How long a subagent ran: 42s, 2m 59s or 1h 4m. */
+export function formatAgentDuration(ms: number): string {
+  const s = Math.round(ms / 1000)
+  if (s < 60) {
+    return `${s}s`
+  }
+  if (s < 3600) {
+    return `${Math.floor(s / 60)}m ${s % 60}s`
+  }
+  return `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`
 }
 
 const SUBAGENT_NOTICE_HEADS = new Set(['Background subagent', 'Message from subagent'])
@@ -145,6 +230,9 @@ export function parseSubagentNotice(text: string): SubagentNotice | null {
     return null
   }
   head = head.slice(1, -1)
+  if (head.startsWith('Monitor ')) {
+    return parseMonitorNotice(head.slice('Monitor '.length), body)
+  }
   let shell = false
   let kind: string
   let rest: string
@@ -173,19 +261,32 @@ export function parseSubagentNotice(text: string): SubagentNotice | null {
   if (end === -1) {
     return null
   }
-  const tail = rest.slice(end + 1)
+  const tail = rest.slice(end + 1).trim()
   const notice: SubagentNotice = {
     id,
-    description: rest.slice(0, end),
+    description: rest.slice(0, end).replaceAll('\\[', '[').replaceAll('\\]', ']'),
     interim: kind === 'Message from',
-    silent: tail.includes('was interrupted'),
+    silent: tail.includes('was interrupted') || tail.includes('was stopped by the user'),
     preview: '',
     body: '',
   }
   if (shell) {
-    notice.preview = tail.trim()
+    notice.shell = true
+    notice.preview = tail
+    if (notice.silent) {
+      return notice
+    }
+    const code = /^exited with code (\d+)$/.exec(tail)
+    if (!code) {
+      return null
+    }
+    notice.exitCode = Number(code[1])
     return notice
   }
+  const after = tail.indexOf(' after ')
+  const verb = after === -1 ? tail : tail.slice(0, after)
+  notice.failed = verb === 'failed'
+  notice.elapsedMs = after === -1 ? 0 : parseGoDuration(tail.slice(after + ' after '.length))
   // The closing "(pass <id> as task_id …)" line is addressed to the model.
   const lines = body.split('\n')
   const last = lines[lines.length - 1] ?? ''
@@ -197,12 +298,90 @@ export function parseSubagentNotice(text: string): SubagentNotice | null {
   return notice
 }
 
-/** The line that marks a child's report entering the main conversation. */
-export function subagentDeliveryLine(n: SubagentNotice): string {
-  const name = n.description ? `${n.id} (${n.description})` : n.id
-  let label = n.interim ? `↳ message from ${name}` : `↳ ${name} reported back`
-  if (n.preview) {
-    label += `: ${sanitizeLabel(n.preview)}`
+// A "[Monitor <id> (<desc>) event]" header over the lines a script printed, or
+// one that says how the monitor ended; null for an ending this doesn't know,
+// which keeps its full text.
+function parseMonitorNotice(head: string, body: string): SubagentNotice | null {
+  const open = head.indexOf(' (')
+  if (open === -1) {
+    return null
   }
-  return label
+  const rest = head.slice(open + 2)
+  const end = rest.lastIndexOf(')')
+  if (end === -1) {
+    return null
+  }
+  const notice: SubagentNotice = {
+    id: head.slice(0, open),
+    description: rest.slice(0, end).replaceAll('\\[', '[').replaceAll('\\]', ']'),
+    interim: false,
+    silent: false,
+    preview: '',
+    body: '',
+    monitor: true,
+  }
+  const tail = rest.slice(end + 1).trim()
+  if (tail === 'event') {
+    notice.body = sanitizePanelText(stripTerminalEscapes(body)).trim()
+    notice.preview = firstNonEmptyLine(notice.body, 100)
+    return notice
+  }
+  const exited = /^exited with code (-?\d+)$/.exec(tail)
+  if (exited) {
+    notice.ended = 'exited'
+    notice.exitCode = Number(exited[1])
+    return notice
+  }
+  const expired = /^expired after (\S+) with (no|\d+) events? delivered$/.exec(tail)
+  if (expired) {
+    notice.ended = 'expired'
+    notice.elapsedMs = parseGoDuration(expired[1] ?? '')
+    notice.events = expired[2] === 'no' ? 0 : Number(expired[2])
+    return notice
+  }
+  const flooded = /^stopped after (\S+) of too much output$/.exec(tail)
+  if (flooded) {
+    notice.ended = 'flooded'
+    notice.elapsedMs = parseGoDuration(flooded[1] ?? '')
+    return notice
+  }
+  return null
+}
+
+function monitorLine(n: SubagentNotice, name: string, t: SubagentNoticeStrings): string {
+  const english = defaultSubagentNoticeStrings
+  const elapsed = formatAgentDuration(n.elapsedMs ?? 0)
+  switch (n.ended) {
+    case 'exited':
+      return n.exitCode
+        ? (t.monitorFailed ?? english.monitorFailed)(name, n.exitCode)
+        : (t.monitorEnded ?? english.monitorEnded)(name)
+    case 'expired':
+      return (t.monitorExpired ?? english.monitorExpired)(name, elapsed, n.events ?? 0)
+    case 'flooded':
+      return (t.monitorFlooded ?? english.monitorFlooded)(name, elapsed)
+    default:
+      return (t.monitorEvent ?? english.monitorEvent)(name, n.preview)
+  }
+}
+
+/** The line that marks a child's report, a background command's end or a
+ *  monitor's event entering the main conversation; what was reported opens
+ *  under it. */
+export function subagentDeliveryLine(
+  n: SubagentNotice,
+  t: SubagentNoticeStrings = defaultSubagentNoticeStrings,
+): string {
+  const name = sanitizeLabel(n.description) || n.id
+  if (n.monitor) {
+    return monitorLine(n, name, t)
+  }
+  if (n.interim) {
+    return t.messageFrom(name)
+  }
+  if (n.shell) {
+    return n.exitCode ? t.commandFailed(name, n.exitCode) : t.commandCompleted(name)
+  }
+  const elapsed = n.elapsedMs ? formatAgentDuration(n.elapsedMs) : ''
+  return n.failed ? t.agentFailed(name, elapsed) : t.agentFinished(name, elapsed)
 }

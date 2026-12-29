@@ -1,6 +1,6 @@
 {
   "name": "@parallelworks/i18n",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "description": "Localization for React apps on use-intl: locale negotiation, a provider, lazily loaded catalogs and catalog checks",
   "license": "Apache-2.0",
   "repository": {
@@ -58,8 +58,8 @@
     "prepublishOnly": "pnpm build"
   },
   "dependencies": {
-    "@babel/parser": "^8.0.8",
-    "@formatjs/icu-messageformat-parser": "^3.5.22"
+    "@babel/parser": "^8.1.9",
+    "@formatjs/icu-messageformat-parser": "^3.5.23"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -78,14 +78,14 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "@types/react": "^19.3.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "typescript": "^7.0.2",
-    "use-intl": "^4.14.9",
-    "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "typescript": "^7.1.2",
+    "use-intl": "^4.16.2",
+    "vite": "8.4.5",
+    "vitest": "^5.1.2"
   }
 }

@@ -734,6 +734,97 @@ export const StackedOnLines: StoryObj = {
   },
 }
 
+interface Usage {
+  user: string
+  east: number
+  west: number
+}
+
+const USAGE: Usage[] = [
+  { user: 'maya', east: 1240, west: 310 },
+  { user: 'arjun', east: 860, west: 1975 },
+  { user: 'lena', east: 45, west: 620 },
+  { user: 'tomas', east: 2310, west: 0 },
+]
+
+// A cluster's thumbnail: its initial, where it has no picture.
+const clusterMark = (name: string) => <Avatar name={name} shape="square" size="xs" decorative />
+
+function UsageByCluster({ marks }: { marks: boolean }) {
+  const view = useListView<Usage>({
+    storageKey: 'story-usage-by-cluster',
+    columns: [
+      { key: 'user', label: 'User', alwaysVisible: true, orderBy: 'user' },
+      {
+        key: 'east',
+        label: 'gpu-east · Q3',
+        mark: marks && clusterMark('gpu-east'),
+        align: 'end',
+        stack: false,
+        orderBy: 'east',
+      },
+      {
+        key: 'west',
+        label: 'cpu-west · Q3',
+        mark: marks && clusterMark('cpu-west'),
+        align: 'end',
+        stack: false,
+      },
+    ],
+    orderBys: [
+      { value: 'user', label: 'User', compare: (a, b) => a.user.localeCompare(b.user) },
+      { value: 'east', label: 'gpu-east', compare: (a, b) => a.east - b.east },
+    ],
+  })
+  const hours = (n: number) => n.toLocaleString('en-US')
+  return (
+    <div className="flex flex-col overflow-hidden rounded-md border border-(--theme-border) bg-(--theme-app-bg)">
+      <ListPage view={view} total={USAGE.length} count={{ noun: 'user', nounPlural: 'users' }}>
+        <Table {...listTableProps} tbodyClassName="divide-y divide-(--theme-border)">
+          <ListColumns view={view} />
+          {view.applyOrder(USAGE).map((row) => (
+            <ListRow key={row.user} href={null} items={[]} goTo={() => {}} openMenu={() => {}}>
+              <NameCell
+                icon={<Avatar name={row.user} size="sm" decorative />}
+                name={row.user}
+                href={null}
+              />
+              <Table.Item>
+                <ListCellText className="tabular-nums">{hours(row.east)}</ListCellText>
+              </Table.Item>
+              <Table.Item>
+                <ListCellText className="tabular-nums">{hours(row.west)}</ListCellText>
+              </Table.Item>
+            </ListRow>
+          ))}
+        </Table>
+      </ListPage>
+    </div>
+  )
+}
+
+/** Core hours by cluster, each cluster's column marked with its thumbnail before its name. The
+ *  mark is decorative: the label alone names the column, to a screen reader, on its sort button
+ *  and in Display options. */
+export const MarksInColumnHeaders: StoryObj<{ marks: boolean }> = {
+  args: { marks: true },
+  argTypes: {
+    marks: { description: "ColumnDef: a mark before the label in each cluster column's header." },
+  },
+  render: (args) => <UsageByCluster marks={args.marks} />,
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement)
+    const east = canvas.getByRole('columnheader', { name: 'gpu-east · Q3' })
+    await expect(within(east).getByRole('button')).toHaveAccessibleName('gpu-east · Q3')
+    const west = canvas.getByRole('columnheader', { name: 'cpu-west · Q3' })
+    if (args.marks) {
+      await expect(west.firstElementChild?.firstElementChild).toHaveAttribute('aria-hidden', 'true')
+    } else {
+      await expect(west.innerHTML).toBe('cpu-west · Q3')
+    }
+  },
+}
+
 interface Allocation {
   team: string
   lead: string

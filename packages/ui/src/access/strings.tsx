@@ -33,7 +33,7 @@ export const ACCESS_STRINGS = {
   /** Names the switch between the two ways of listing who has access. */
   arrange: 'List access',
   byRole: 'By role',
-  byPrincipal: 'By person or group',
+  byPrincipal: 'By principal',
   filter: 'Filter by role, person or group',
   grantAccess: 'Grant access',
   privileged: 'Privileged',

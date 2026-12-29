@@ -40,6 +40,22 @@ describe('SegmentedControl', () => {
     }
   })
 
+  it('lights a segment at once, so a pointer moving between two never leaves both partly lit', () => {
+    render(
+      <SegmentedControl
+        label="Range"
+        value="day"
+        options={[
+          { value: 'day', label: 'Day' },
+          { value: 'week', label: 'Week' },
+        ]}
+      />,
+    )
+    for (const name of ['Day', 'Week']) {
+      expect(screen.getByRole('button', { name }).className).not.toMatch(/\b\S*transition\S*\b/)
+    }
+  })
+
   it('keeps the current choice when it is pressed again', () => {
     const onChange = vi.fn()
     render(

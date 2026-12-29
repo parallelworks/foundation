@@ -12,16 +12,45 @@ import { cx } from '../../cx'
 import { formatDateTime, formatDuration, formatTimeLeft, toDateTime } from '../../format'
 import { EditIcon, RetryIcon } from '../../icons'
 import { useChatModelName } from '../core/ChatProvider'
-import { useChatConfig } from '../core/config'
+import { type ApprovalAnswerHandler, useChatConfig } from '../core/config'
+import { replyOf } from '../core/replySlices'
+import { useRemembered } from '../core/rowMemory'
 import { replyText } from '../core/useKeyboardShortcuts'
-import type { ApprovalAnswerValue, AttachmentRef, ChatUser, ChatMessage as Message } from '../types'
+import type { AttachmentRef, ChatUser, ChatMessage as Message } from '../types'
 import Markdown from '../ui/Markdown'
 import { chatProseClasses } from '../ui/prose'
-import AgentMessageParts from './agent/AgentMessageParts'
+import AgentMessageParts, { type PartsSeam } from './agent/AgentMessageParts'
 import BranchNavigator from './BranchNavigator'
+import CommandAnswer from './CommandAnswer'
 import MessageAttachments from './MessageAttachments'
 import { UserMessageText } from './PastedText'
 import { Reasoning } from './Reasoning'
+
+/** Where a message stands in a reply that continues across messages, such as one a host split
+ *  where a page of history starts. */
+export interface ReplySeam {
+  /** It continues the message above: no room above it, and no header of its own. */
+  continues: boolean
+  /** The next message continues it: no room below it, and no actions of its own. */
+  continued: boolean
+  /** Its share of the reply's parts, when a group of them crosses into or out of it. */
+  parts: PartsSeam | undefined
+  /** What its copy copies: the whole reply, or a load of it while its start isn't here. */
+  said: string | (() => Promise<string>) | undefined
+}
+
+/** A button a host adds to a message's actions, drawn as the view draws its own. */
+export interface MessageAction {
+  /** Names the button, and tells it apart from the message's other actions. */
+  label: string
+  icon: ReactNode
+  onClick: () => void
+  disabled?: boolean | undefined
+}
+
+/** The host's actions for a message, given it as the host gave it: a reply drawn in slices passes
+ *  whole. Asked about every message whose actions show, another person's prompt included. */
+export type MessageActions = (message: Message) => readonly MessageAction[]
 
 interface ChatMessageProps {
   message: Message
@@ -43,12 +72,24 @@ interface ChatMessageProps {
   onRegenerate?: ((messageId: string) => void) | undefined
   onRetry?: ((messageId: string) => void) | undefined
   onOpenReasoning?: ((reasoning: string, duration: number | null) => void) | undefined
-  onApprovalAnswer?: ((id: string, answer: ApprovalAnswerValue) => void) | undefined
+  onApprovalAnswer?: ApprovalAnswerHandler | undefined
+  messageActions?: MessageActions | undefined
   /** Drops the row's horizontal padding, for hosts that constrain the column themselves. */
   flush?: boolean | undefined
-  /** Folds tool calls as a terminal transcript does: every run from its first
-   *  call, failures and running calls included. */
+  /** Draws the transcript as a terminal does: every run of tool calls folds
+   *  from its first call, failures and running calls included, and a thought
+   *  shows whole while it streams. */
   foldEveryRun?: boolean | undefined
+  /** A line under the message that stays in view, such as where a queued one
+   *  stands; the hover actions open below it rather than over it. */
+  status?: ReactNode
+  /** Off for a message that offers no actions of its own, such as one in a
+   *  queue that offers Edit for all of it; no room is kept below for them. */
+  actions?: boolean | undefined
+  /** Sits just under the message before it, as one of a stack of queued
+   *  messages, instead of opening a new turn. */
+  stacked?: boolean | undefined
+  seam?: ReplySeam | undefined
 }
 
 /** A message action: the chat's square, tinted from the ink on hover. */
@@ -108,8 +149,13 @@ function ChatMessage({
   onRetry,
   onOpenReasoning,
   onApprovalAnswer,
+  messageActions,
   flush,
   foldEveryRun,
+  status,
+  actions = true,
+  stacked = false,
+  seam,
 }: ChatMessageProps) {
   const isUser = message.role === 'user'
   const isTool = message.role === 'tool'
@@ -137,7 +183,7 @@ function ChatMessage({
   const hasPastes = !!message.pastes?.length
   const hasReasoning = !!message.reasoning
   const toolCallCount = message.parts?.filter((p) => p.kind === 'tool_call').length ?? 0
-  const showReasoningButton = !isUser && !isStreaming && hasReasoning
+  const showReasoningButton = !isUser && !isStreaming && hasReasoning && !seam?.continues
   // A reply that narrated its calls already reads as a sequence of steps; a
   // bare count above it adds nothing and would appear only once it finished.
   const narrated = !!message.parts?.some((p) => p.kind === 'text')
@@ -145,6 +191,7 @@ function ChatMessage({
     !isUser &&
     !isStreaming &&
     !hasReasoning &&
+    !seam?.continues &&
     (!!message.reasoningDuration || (toolCallCount > 0 && (!narrated || !!askerName)))
 
   const { messageMeta: t, thinking: tThinking } = useChatConfig().strings
@@ -153,15 +200,17 @@ function ChatMessage({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const [collapsible, setCollapsible] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useRemembered(message.id, 'expanded', false)
   // Only without a host handler: a host that passes one shows reasoning itself.
-  const [reasoningOpen, setReasoningOpen] = useState(false)
+  const [reasoningOpen, setReasoningOpen] = useRemembered(message.id, 'reasoning', false)
 
   // Long finished assistant replies clamp with a fade; streaming replies never
   // clamp so the tail stays readable while it grows, and the latest reply never
   // clamps so the thread, scrolled to its end, ends on the answer's last line.
+  const inSeam = !!seam
   useEffect(() => {
-    if (isUser || isStreaming || !contentRef.current) {
+    // Part of a reply that continues across messages, which folds as one or not at all.
+    if (isUser || isStreaming || inSeam || !contentRef.current) {
       return
     }
     const el = contentRef.current
@@ -173,7 +222,7 @@ function ChatMessage({
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [isUser, isStreaming])
+  }, [isUser, isStreaming, inSeam])
 
   // Focus and select text when entering edit mode
   useEffect(() => {
@@ -254,16 +303,36 @@ function ChatMessage({
     </span>
   )
 
+  // A reply that continues across messages has room only around all of it.
+  const replyRoom = seam
+    ? cx(seam.continues ? 'pt-0' : 'pt-3', seam.continued ? 'pb-0' : 'pb-3')
+    : 'py-3'
+  const hostActions = () =>
+    (messageActions?.(replyOf(message)) ?? []).map((action) => (
+      <IconButton
+        key={action.label}
+        label={action.label}
+        onClick={action.onClick}
+        disabled={action.disabled}
+        size="md"
+        className={actionClasses}
+        icon={action.icon}
+      />
+    ))
   const hasParts = !!message.parts?.length
   if (hasParts && !message.content) {
-    const said = replyText(message)
+    const said = seam?.said ?? replyText(message)
+    const actionable = !isUser && !isStreaming && !seam?.continued
+    const host = actionable ? hostActions() : []
+    const offers = actionable && (said || onRegenerate || meta || host.length > 0)
     return (
-      <div className={cx('group py-3 w-full', !flush && 'sm:px-4')}>
+      <div className={cx('group w-full', replyRoom, !flush && 'sm:px-4')}>
         <AgentMessageParts
           message={partsMessage}
           isStreaming={isStreaming}
           onApprovalAnswer={approvalAnswer}
           foldEveryRun={foldEveryRun}
+          seam={seam?.parts}
         />
         {hasError && (
           <Callout tone="error" size="sm" className="mt-2">
@@ -272,7 +341,7 @@ function ChatMessage({
           </Callout>
         )}
         {isStreaming && !isUser && <div aria-hidden className="mt-2 h-7" />}
-        {!isUser && !isStreaming && (said || onRegenerate || meta) && (
+        {offers && (
           <div className="chat-actions -ml-1.5 mt-2 flex items-center gap-0.5">
             {said && (
               <CopyButton
@@ -292,6 +361,7 @@ function ChatMessage({
                 icon={<RetryIcon />}
               />
             )}
+            {host}
             {onNavigateBranch && (
               <BranchNavigator
                 messages={allMessages}
@@ -324,7 +394,11 @@ function ChatMessage({
       role="none"
       // A question opens a new turn, so it takes the larger space above it;
       // the room below it holds its hover actions clear of the reply.
-      className={cx('group w-full', isUser ? 'pt-8 pb-5' : 'py-3', !flush && 'sm:px-4')}
+      className={cx(
+        'group w-full',
+        isUser ? cx(stacked ? 'pt-2' : 'pt-8', actions && 'pb-5') : replyRoom,
+        !flush && 'sm:px-4',
+      )}
     >
       {/* Editing mode - full width container */}
       {isEditing ? (
@@ -409,6 +483,7 @@ function ChatMessage({
                   isStreaming={isStreaming}
                   onApprovalAnswer={approvalAnswer}
                   foldEveryRun={foldEveryRun}
+                  seam={seam?.parts}
                 />
               </div>
             )}
@@ -424,15 +499,19 @@ function ChatMessage({
             {message.content ? (
               otherAuthor ? (
                 <div className="flex items-end gap-2">
-                  <Avatar
-                    src={otherAuthor.avatarUrl}
-                    name={otherAuthor.name || otherAuthor.username}
-                    size="sm"
-                    className="mb-0.5"
-                  />
+                  {/* An agent's initials would read as a person's; its name above says who it is. */}
+                  {otherAuthor.kind !== 'agent' && (
+                    <Avatar
+                      src={otherAuthor.avatarUrl}
+                      name={otherAuthor.name || otherAuthor.username}
+                      size="sm"
+                      tooltip
+                      className="mb-0.5"
+                    />
+                  )}
                   <div
                     className={cx(
-                      'px-4 py-2.5 chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-tint',
+                      'px-4 py-2.5 reading-ink chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-tint',
                       hasPastes && 'chat-bubble-roomy',
                     )}
                   >
@@ -442,7 +521,7 @@ function ChatMessage({
               ) : isUser ? (
                 <div
                   className={cx(
-                    'px-4 py-2.5 chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-bubble-user',
+                    'px-4 py-2.5 reading-ink chat-ink rounded-[1.25rem] max-w-[80%] inline-block whitespace-pre-wrap wrap-break-word text-[1rem] leading-6 chat-bubble-user',
                     hasPastes && 'chat-bubble-roomy',
                   )}
                 >
@@ -458,10 +537,18 @@ function ChatMessage({
               )
             ) : null}
 
+            {isUser && message.commandAnswer && (
+              <CommandAnswer
+                answer={message.commandAnswer}
+                alignEnd={isRightAligned}
+                afterAvatar={!!otherAuthor && otherAuthor.kind !== 'agent'}
+              />
+            )}
+
             {!isUser && collapsible && !isStreaming && !latest && (
               <button
                 type="button"
-                onClick={() => setExpanded((e) => !e)}
+                onClick={() => setExpanded(!expanded)}
                 className="text-xs font-medium theme-muted-text hover:theme-text transition-colors"
               >
                 {expanded ? common.showLess : common.showMore}
@@ -503,11 +590,13 @@ function ChatMessage({
               />
             )}
 
+            {status}
+
             {/* Holds the actions' room while the reply streams, so they appear without moving it */}
             {isStreaming && !isUser && <div aria-hidden className="mt-2 h-7" />}
 
             {/* Actions */}
-            {!isStreaming && !isEditing && (
+            {actions && !isStreaming && !isEditing && !seam?.continued && (
               <div
                 className={cx(
                   'chat-actions flex items-center gap-0.5 transition-opacity duration-150',
@@ -521,7 +610,7 @@ function ChatMessage({
                 {/* Copy */}
                 {message.content && (
                   <CopyButton
-                    text={message.content ?? ''}
+                    text={seam?.said ?? message.content ?? ''}
                     label={t.copyLabel}
                     quiet
                     size="md"
@@ -550,6 +639,8 @@ function ChatMessage({
                     icon={<RetryIcon />}
                   />
                 )}
+
+                {hostActions()}
 
                 {/* Branch Navigator (assistant messages only) */}
                 {!isUser && onNavigateBranch && (

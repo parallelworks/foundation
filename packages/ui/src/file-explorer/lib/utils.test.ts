@@ -4,6 +4,7 @@ import {
   attachmentDisposition,
   collectObjectKeysToDelete,
   createTreeBuilder,
+  filterTree,
   getDirectoryNameError,
   getDirectoryObjectPath,
   getDirectoryPrefixFromNode,
@@ -480,6 +481,54 @@ describe('createTreeBuilder reuse across rebuilds', () => {
       'a.txt',
       'b.txt',
     ])
+  })
+})
+
+describe('filterTree', () => {
+  const storage: TStorage = { id: 's1', name: 'storage', user: 'user' }
+  const tree = buildTree([storage], {
+    listings: listings({
+      'user/storage/': [dir('logs/'), dir('notes/'), file('README.md')],
+      'user/storage/logs/': [file('logs/run.log'), dir('logs/old/')],
+      'user/storage/logs/old/': [file('logs/old/run-1.log')],
+      'user/storage/notes/': [file('notes/todo.md')],
+    }),
+  })
+  const named = (text: string) => (node: TreeNode) => node.name.includes(text)
+  const namesUnder = (filtered: Record<string, TreeNode[]>, dirPath: string) =>
+    getNodeChildren(filtered, dirPath).map((node) => node.path)
+
+  it('keeps what the filter accepts and each folder on the way to a match', () => {
+    const filtered = filterTree(tree.parentToChildrenMap, named('run'))
+
+    expect(namesUnder(filtered, 'user/storage/')).toEqual(['user/storage/logs/'])
+    expect(namesUnder(filtered, 'user/storage/logs/')).toEqual([
+      'user/storage/logs/old/',
+      'user/storage/logs/run.log',
+    ])
+    expect(namesUnder(filtered, 'user/storage/logs/old/')).toEqual([
+      'user/storage/logs/old/run-1.log',
+    ])
+    expect(filtered['user/storage/notes/']).toBeUndefined()
+  })
+
+  it('shows a folder nothing is listed under by its own name alone', () => {
+    const filtered = filterTree(tree.parentToChildrenMap, named('notes'))
+
+    expect(namesUnder(filtered, 'user/storage/')).toEqual(['user/storage/notes/'])
+    expect(namesUnder(filtered, 'user/storage/notes/')).toEqual([])
+  })
+
+  it('leaves nothing once no name matches', () => {
+    expect(filterTree(tree.parentToChildrenMap, named('zzz'))).toEqual({})
+  })
+
+  it('finishes on a folder listed under itself', () => {
+    const cycle: Record<string, TreeNode[]> = {
+      'a/': [{ name: 'a', path: 'a/', type: 'directory' }],
+    }
+
+    expect(filterTree(cycle, () => false)).toEqual({})
   })
 })
 

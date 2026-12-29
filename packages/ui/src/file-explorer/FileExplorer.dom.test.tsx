@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isPlainClick } from '../components/AppLink'
 import { type UILinkComponent, UIProvider } from '../components/Provider'
 import { clearSelection, selectText } from '../test/selection'
 import { CorsError } from './lib/errors'
 import type { TListPageRequest } from './lib/paging'
-import type { TreeNode, TStorage, TStorageObject } from './lib/types'
+import type { ExplorerObject, TreeNode, TStorage, TStorageObject } from './lib/types'
 
 const responsive = vi.hoisted(() => ({ width: null as number | null }))
 vi.mock('../components/useWidth', () => ({ useWidth: () => responsive.width }))
@@ -17,6 +18,7 @@ vi.mock('./FilePreview/Inline', () => ({ FilePreviewInline: () => null }))
 
 import FileExplorer from './FileExplorer'
 import { FileExplorerProvider } from './FileExplorerContext'
+import { dialogPreviewRoot, loadPreviewContent } from './FilePreview/previewCache'
 
 const VIEWPORT = 600
 
@@ -596,6 +598,26 @@ describe('FileExplorer mutations', () => {
     expect(treeItem('deep.txt')).toBeDefined()
     expect(script.callsFor('a/sub/')).toHaveLength(1)
   })
+
+  it('moves focus to the files grid, not the page, after a file is deleted from its row', async () => {
+    const { script } = await renderExplorer(FOLDER_A)
+    const one = (await screen.findByLabelText('Select one.txt')).closest('tr') as HTMLElement
+    const more = within(one).getByRole('button', { name: 'More actions' })
+    more.focus()
+    fireEvent.click(more)
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm delete' })
+    // The re-list after the delete shows the skeleton in the table's place, as it does
+    // against a real store, so the table and its rows are drawn again.
+    script.hold('a/')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(script.callsFor('a/')).toHaveLength(2))
+    await waitFor(() => expect(screen.queryByRole('grid', { name: 'Files' })).toBeNull())
+    await script.release('a/')
+
+    await waitFor(() => expect(screen.queryByLabelText('Select one.txt')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('grid', { name: 'Files' })).toHaveFocus())
+  })
 })
 
 describe('FileExplorer storages prop', () => {
@@ -819,6 +841,81 @@ describe('FileExplorer selection across navigation', () => {
   })
 })
 
+describe('FileExplorer filter', () => {
+  type Filter = ComponentProps<typeof FileExplorer>['filter']
+  const named = (text: string) => (node: TreeNode) => node.name.includes(text)
+  const element = (script: Script, filter: Filter, selectedPath = FOLDER_A) => (
+    <FileExplorerProvider>
+      <FileExplorer
+        getProviderAndClient={script.getProviderAndClient}
+        storages={[storage]}
+        selectedPath={selectedPath}
+        onPathChange={() => {}}
+        filter={filter}
+      />
+    </FileExplorerProvider>
+  )
+  const treeNames = () => screen.getAllByRole('treeitem').map((row) => row.textContent)
+
+  it('keeps the matches and the folders on the way to them, and lists nothing again', async () => {
+    const script = scriptedStorage()
+    const { rerender } = render(element(script, undefined))
+    await act(async () => {})
+    await findTreeItem('sub')
+    const listed = script.calls.length
+
+    rerender(element(script, { keep: named('sub') }))
+    await act(async () => {})
+
+    expect(treeNames()).toEqual(['bucket', 'a', 'sub'])
+    expect(script.calls).toHaveLength(listed)
+  })
+
+  it('keeps a selection the filter hides, with the tab stopping at the first row meanwhile', async () => {
+    const script = scriptedStorage()
+    const file = `${FOLDER_A}/one.txt`
+    const { rerender } = render(element(script, undefined, file))
+    await act(async () => {})
+    expect(await findTreeItem('one.txt')).toHaveAttribute('aria-selected', 'true')
+
+    rerender(element(script, { keep: named('sub') }, file))
+    await act(async () => {})
+    expect(treeNames()).toEqual(['bucket', 'a', 'sub'])
+    expect(treeItem('bucket')).toHaveAttribute('tabindex', '0')
+    expect(treeItem('sub')).toHaveAttribute('tabindex', '-1')
+
+    rerender(element(script, undefined, file))
+    await act(async () => {})
+    expect(treeItem('one.txt')).toHaveAttribute('aria-selected', 'true')
+    expect(treeItem('one.txt')).toHaveAttribute('tabindex', '0')
+  })
+
+  it('says what the host wrote once nothing listed is left, and only then', async () => {
+    const script = scriptedStorage()
+    script.hold('')
+    render(element(script, { keep: named('zzz'), empty: 'Nothing matches' }))
+    await act(async () => {})
+    await waitFor(() => expect(script.callsFor('')).toHaveLength(1))
+    expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument()
+
+    await script.release('')
+    expect(await screen.findByText('Nothing matches')).toBeInTheDocument()
+    expect(treeNames()).toEqual(['bucket'])
+  })
+
+  it('marks what matched in each shown name', async () => {
+    const script = scriptedStorage()
+    const { rerender } = render(element(script, undefined))
+    await act(async () => {})
+    await findTreeItem('sub')
+
+    rerender(element(script, { keep: named('sub'), mark: (name) => <mark>{name}</mark> }))
+    await act(async () => {})
+
+    expect(within(await findTreeItem('sub')).getByText('sub').tagName).toBe('MARK')
+  })
+})
+
 describe('FileExplorer host extensions', () => {
   it('adds host row actions to a folder menu and shows host content in the folder header', async () => {
     const script = scriptedStorage()
@@ -968,6 +1065,47 @@ describe('FileExplorer transfer limit', () => {
     expect(followsNotice(screen.getByText('huge.bin'))).toBeTruthy()
     expect(followsNotice(screen.getByText('ok.txt'))).toBeFalsy()
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeEnabled()
+  })
+})
+
+describe('FileExplorer folder download', () => {
+  const folderExplorer = (
+    selectedPath: string,
+    downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string },
+  ) => (
+    <FileExplorerProvider>
+      <FileExplorer
+        getProviderAndClient={scriptedStorage().getProviderAndClient}
+        storages={[storage]}
+        selectedPath={selectedPath}
+        onPathChange={() => {}}
+        downloadCommand={downloadCommand}
+      />
+    </FileExplorerProvider>
+  )
+
+  it('offers only the command for a folder, and nothing without one or at the root', async () => {
+    const command = {
+      label: 'Or use the CLI',
+      build: (objects: ExplorerObject[]) =>
+        objects.map(({ type, key }) => `cp ${type} ${key}`).join('\n'),
+    }
+    const { rerender } = render(folderExplorer(FOLDER_A, command))
+    await act(async () => {})
+
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    expect(
+      await screen.findByRole('menuitem', { name: /Download to this computer/ }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('cp directory a/')).toBeInTheDocument()
+
+    rerender(folderExplorer(FOLDER_A))
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
+
+    rerender(folderExplorer(ROOT, command))
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: 'Download' })).toBeDisabled()
   })
 })
 
@@ -1189,4 +1327,14 @@ describe('narrow explorer', () => {
     expect(screen.getByRole('tree')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Folders' })).not.toBeInTheDocument()
   })
+})
+
+it("stops its own preview downloads as it unmounts, and not an open dialog's", async () => {
+  const pending = () => new Promise<never>(() => {})
+  const { unmount } = await renderExplorer('')
+  const own = loadPreviewContent('bucket/a.txt', pending)
+  const dialogs = loadPreviewContent(`${dialogPreviewRoot('one')}a.txt`, pending)
+  unmount()
+  expect(own.controller.signal.aborted).toBe(true)
+  expect(dialogs.controller.signal.aborted).toBe(false)
 })

@@ -408,6 +408,40 @@ export const RichRows: StoryObj<{ size: MenuSize }> = {
   },
 }
 
+/** A pick among choices with a second line: the check centers on the row it marks, while each
+ *  icon stays beside its label. */
+export const ChecksWithDescriptions: StoryObj = {
+  render: function Render() {
+    const [picked, setPicked] = useState('ada-laptop')
+    const choice = (name: string, description: string): MenuEntry => ({
+      label: name,
+      description,
+      icon: <TerminalIcon />,
+      checked: picked === name,
+      onClick: () => setPicked(name),
+    })
+    return (
+      <ActionMenu
+        label="Run on"
+        items={[
+          choice('build-01', 'Server · v8.3.0'),
+          choice('ada-laptop', 'Computer · v8.3.0'),
+          choice('gpu-02', 'Server · v8.2.1'),
+        ]}
+        triggerClassName={triggerClassName}
+      >
+        {picked}
+      </ActionMenu>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Run on' }))
+    await expect(
+      await screen.findByRole('menuitemcheckbox', { name: /ada-laptop/ }),
+    ).toHaveAttribute('aria-checked', 'true')
+  },
+}
+
 /** Icons of different sizes, a 16px glyph, a 14px one and a color dot, sit in one 16px slot,
  *  so every label starts on the same line. A copy without a noun still confirms it copied. */
 export const MixedIconSizes: StoryObj = {

@@ -8,7 +8,9 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # A new push to a PR cancels the CI of its last one. Each push to canary runs
+  # to the end, because publish.yml publishes only a commit whose CI passed.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +24,7 @@ jobs:
       contents: read # checkout
     services:
       postgres:
-        image: postgres:18@sha256:979bccfde35445db618c65107d27d08c6c21339d8dc3ad4c830c6633947be0e4
+        image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         env:
           POSTGRES_DB: foundation_test
           POSTGRES_HOST_AUTH_METHOD: trust
@@ -36,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: setup-go
         with:
           go-version-file: go.mod
@@ -92,7 +94,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         id: setup-go
         with:
           go-version-file: dev/go.mod
@@ -102,15 +104,15 @@ jobs:
         run: |
           echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "modules=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-      # Same prefix-restore scheme as the go job. The Postgres binaries the
-      # test downloads are cached with it.
+      # Same prefix-restore scheme as the go job. Cache the embedded database's
+      # binaries and supervisor with it.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: go-cache
         with:
           path: |
             ${{ steps.go-paths.outputs.build }}
             ${{ steps.go-paths.outputs.modules }}
-            ~/.embedded-postgres-go
+            ~/.cache/embedded-postgres/v2
           key: go-dev-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('dev/go.sum', 'tools/go.sum') }}
           restore-keys: go-dev-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-
       - name: Check
@@ -121,7 +123,7 @@ jobs:
           path: |
             ${{ steps.go-paths.outputs.build }}
             ${{ steps.go-paths.outputs.modules }}
-            ~/.embedded-postgres-go
+            ~/.cache/embedded-postgres/v2
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
   js:
@@ -184,13 +186,13 @@ jobs:
           persist-credentials: false
           # A PR checkout is a merge commit; its first parent is the tested base.
           fetch-depth: 2
-      - name: Test change detection
-        run: node --test .github/scripts/changes.test.mjs
+      - name: Test the workflows' scripts
+        run: node --test '.github/scripts/*.test.mjs'
       - name: Detect affected checks
         id: changes
         if: github.event_name == 'pull_request'
         run: node .github/scripts/changes.mjs >> "$GITHUB_OUTPUT"
-      - uses: zizmorcore/zizmor-action@53290badfa369cb0bf7ad16342cb62c2fa47ac7b # v0.8.0
+      - uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           # Fail the job on findings instead of uploading SARIF, which would
           # need security-events: write.

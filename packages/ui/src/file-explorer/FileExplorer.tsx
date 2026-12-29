@@ -22,8 +22,8 @@ import { Drawer } from '../components/Drawer'
 import { InfoTip } from '../components/InfoTip'
 import { keyedByContent } from '../components/keys'
 import { Loader } from '../components/Loader'
-import { MenuItem, MenuPopup, MenuSeparator } from '../components/Menu'
-import type { MenuEntry } from '../components/MenuEntries'
+import { MenuGroupLabel, MenuItem, MenuPopup, MenuSeparator } from '../components/Menu'
+import { ActionRow, type MenuEntry } from '../components/MenuEntries'
 import {
   useLocale,
   useNavigation,
@@ -74,7 +74,7 @@ import { type Failure, FailureLine, FailureText, ShownError, useErrorText } from
 import { useFileExplorer } from './FileExplorerContext'
 import { FilePreview } from './FilePreview'
 import { FilePreviewInline } from './FilePreview/Inline'
-import { clearPreviewCache } from './FilePreview/previewCache'
+import { clearPreviewCache, isExplorerPreview } from './FilePreview/previewCache'
 import { canPreview, PREVIEW_URL_EXPIRES_IN } from './FilePreview/previewType'
 import { UserRow } from './FileRow'
 import { FileTable } from './FileTable'
@@ -117,6 +117,7 @@ import {
   createTreeBuilder,
   ensureTrailingSlash,
   exceededTransferLimit,
+  filterTree,
   getDirectoryNameError,
   getDirectoryObjectPath,
   getNodeChildren,
@@ -128,11 +129,12 @@ import {
   pruneNodesInsideSelectedDirectories,
   removeLeadingAndTrailingSlashes,
 } from './lib/utils'
+import { useFileExplorerStrings } from './strings'
 import { TreeView } from './TreeView'
 
 // The URI stays selectable text; its own button copies it whole.
 function UriCard({ value }: { value: string }) {
-  const { fileExplorer: t } = useStrings()
+  const t = useFileExplorerStrings()
   const scheme = getUriScheme(value)
   return (
     <div className="flex items-stretch overflow-hidden rounded-lg border theme-border bg-(--theme-input-bg)">
@@ -192,6 +194,19 @@ type IFileExplorerProps = ExplorerNavigation & {
    * also owns the width, so the tree fills its container instead of carrying
    * its own resize handle. */
   treeOnly?: boolean
+  /** Narrows the tree to the folders and files `keep` accepts, and to each
+   *  folder on the way to one it does; the pane beside the tree is not narrowed.
+   *  Only listed folders are searched, so an unexpanded folder shows by its own
+   *  name alone, and the roots always stay. */
+  filter?:
+    | {
+        keep: (node: TreeNode) => boolean
+        /** A row's name with what it matched marked; the name itself when left out. */
+        mark?: ((name: string) => ReactNode) | undefined
+        /** Said under the roots once the listed folders hold nothing `keep` accepts. */
+        empty?: ReactNode | undefined
+      }
+    | undefined
   /** Changes when the host has written into the selected folder outside the
    * explorer's own upload flow, so the folder is re-listed and shows the file. */
   refreshKey?: unknown
@@ -203,8 +218,9 @@ type IFileExplorerProps = ExplorerNavigation & {
   /** URIs that name an object, shown on its details and offered under Copy;
    * the first is what Copy URI copies. None hides them. */
   objectUris?: ((storage: TStorage, key: string) => string[]) | undefined
-  /** A shell command that downloads files, offered beside the browser
-   * download. An empty command hides it for that selection. */
+  /** A shell command that downloads files, offered beside the browser download under
+   * `label`, which names it as the other way: "Or use the CLI". An empty command hides
+   * it for that selection. */
   downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string } | undefined
   /** Host actions for a row's menu, placed after the built-in ones and before Copy. */
   extraRowActions?: ((node: TreeNode, storage: TStorage | undefined) => RowAction[]) | undefined
@@ -300,6 +316,7 @@ export default function FileExplorer({
   pathHref,
   getProviderAndClient,
   treeOnly = false,
+  filter,
   initialExpandedPaths,
   onExpandedPathsChange,
   objectUris,
@@ -318,7 +335,7 @@ export default function FileExplorer({
     }
   }, [selectedPath, narrow, foldersPath])
   const copySubmenu = useCopySubmenu()
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const { common } = useStrings()
   const locale = useLocale()
   const { copy } = useCopy()
@@ -363,8 +380,24 @@ export default function FileExplorer({
       }),
     [buildTree, storages, listings, showUserHierarchy, typeGroups, viewer, incompleteDirs],
   )
+  // The tree alone narrows; the explorer's own reads of the map, such as the pane's, see every row.
+  const keep = filter?.keep
+  const shown = useMemo(
+    () => (keep ? filterTree(parentToChildrenMap, keep) : null),
+    [parentToChildrenMap, keep],
+  )
 
   const [loadingPaths, setLoadingPaths] = useState<Set<string>>(new Set())
+  // Effects claim the first listings; before that commit, nothing is known to be still coming.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  // The filter leaves nothing below the roots and no listing is on its way.
+  const nothingLeft =
+    mounted &&
+    !!filter &&
+    shown !== null &&
+    Object.keys(shown).length === 0 &&
+    loadingPaths.size === 0
 
   // The router may strip trailing slashes on directory paths; tree keys
   // carry them for dirs. Prefer the dir form when both the raw value and
@@ -550,8 +583,11 @@ export default function FileExplorer({
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<TreeNode[] | null>(null)
+  // The table row a single delete came from. The re-list after it draws the table again, so
+  // focus moves on to the grid rather than to the page.
+  const [pendingDeleteRow, setPendingDeleteRow] = useState<Element | null>(null)
 
-  useEffect(() => clearPreviewCache, [])
+  useEffect(() => () => clearPreviewCache(isExplorerPreview), [])
   const { openMenu, contextMenu } = useContextMenu()
 
   const [sidebarWidth, setSidebarWidth] = usePersistedState(
@@ -940,27 +976,25 @@ export default function FileExplorer({
     setUploadModalOpen(true)
   }
 
-  const hasFolderSelected = (): boolean => {
-    if (checkedItems.size > 0) {
-      return Array.from(checkedItems)
-        .map((path) => treeMap[path])
-        .some((node) => node && node.type === 'directory')
-    }
-    if (selectedNode && selectedNode.type === 'directory') {
-      return true
-    }
-    return false
+  // The checked items, or else the open file or folder. A storage's root is
+  // where it opens, so it is never offered for download as a whole.
+  const getNodesToDownload = (): TreeNode[] => {
+    const nodes =
+      checkedItems.size > 0
+        ? Array.from(checkedItems)
+            .map((path) => treeMap[path])
+            .filter((node): node is TreeNode => node !== undefined)
+        : selectedNode
+          ? [selectedNode]
+          : []
+    return nodes.filter((node) => !node.root)
   }
 
-  // The checked files, or else the open file.
-  const getFilesToDownload = (): TreeNode[] => {
-    if (checkedItems.size > 0) {
-      return Array.from(checkedItems)
-        .map((path) => treeMap[path])
-        .filter((node): node is TreeNode => node?.type === 'file')
-    }
-    return selectedNode?.type === 'file' ? [selectedNode] : []
-  }
+  const hasFolderSelected = (): boolean =>
+    getNodesToDownload().some((node) => node.type === 'directory')
+
+  const getFilesToDownload = (): TreeNode[] =>
+    getNodesToDownload().filter((node) => node.type === 'file')
 
   const handleDownload = async () => {
     const filesToDownload = getFilesToDownload()
@@ -1144,11 +1178,12 @@ export default function FileExplorer({
     triggerBrowserDownload(presignedUrl, node.name)
   }
 
-  const deleteNode = (node: TreeNode) => {
+  const deleteNode = (node: TreeNode, row?: Element | null) => {
     if (!storageCanDelete(findStorage(node.storageId))) {
       toast.error(t.messages.noWriteAccess)
       return
     }
+    setPendingDeleteRow(row ?? null)
     setPendingDelete([node])
     setDeleteModalOpen(true)
   }
@@ -1178,7 +1213,7 @@ export default function FileExplorer({
   }
 
   // Order: lead → actions → Copy → delete last.
-  const buildRowMenu = (node: TreeNode): MenuEntry[] => {
+  const buildRowMenu = (node: TreeNode, row?: Element | null): MenuEntry[] => {
     const storage = findStorage(node.storageId)
     const nodeCanDelete = storageCanDelete(storage)
     const nodeCanShare = storage?.canShare !== false
@@ -1234,7 +1269,7 @@ export default function FileExplorer({
         label: common.delete,
         icon: <TrashIcon />,
         destructive: true,
-        onClick: () => deleteNode(node),
+        onClick: () => deleteNode(node, row),
       })
     }
 
@@ -1321,13 +1356,15 @@ export default function FileExplorer({
   }
 
   const generateDownloadCommand = (): string => {
-    const filesToDownload = getFilesToDownload()
-    if (!downloadCommand || filesToDownload.length === 0) {
+    const nodesToDownload = getNodesToDownload()
+    if (!downloadCommand || nodesToDownload.length === 0) {
       return ''
     }
-    const objects = filesToDownload.flatMap((node) => {
+    const objects = nodesToDownload.flatMap((node) => {
       const storage = findStorage(node.storageId)
-      return storage ? [{ storage, key: getObjectKeyFromNode(node), name: node.name }] : []
+      return storage
+        ? [{ storage, key: getObjectKeyFromNode(node), name: node.name, type: node.type }]
+        : []
     })
     return downloadCommand.build(objects)
   }
@@ -1345,6 +1382,7 @@ export default function FileExplorer({
     } else if (selectedNode) {
       nodesToDelete = [selectedNode]
     }
+    setPendingDeleteRow(null)
     setPendingDelete(pruneNodesInsideSelectedDirectories(nodesToDelete))
     setDeleteModalOpen(true)
   }
@@ -1679,6 +1717,8 @@ export default function FileExplorer({
   }
 
   const downloadCommandText = generateDownloadCommand()
+  const nothingToDownload = getNodesToDownload().length === 0
+  const folderSelected = hasFolderSelected()
   const downloadBlockedLimit = getFilesToDownload()
     .map((node) => exceededTransferLimit(node, findStorage(node.storageId)))
     .find((limit) => limit !== undefined)
@@ -1694,8 +1734,8 @@ export default function FileExplorer({
         size: 'sm',
       })}
       disabled={
-        (checkedItems.size === 0 && selectedNode?.type !== 'file') ||
-        hasFolderSelected() ||
+        nothingToDownload ||
+        (folderSelected && !downloadCommandText) ||
         !selectedNode?.storageId ||
         downloadBlockedReason !== undefined
       }
@@ -1756,7 +1796,7 @@ export default function FileExplorer({
         {/* Tree Contents Section */}
         <TreeView
           rootNodes={rootNodes}
-          parentToChildrenMap={parentToChildrenMap}
+          parentToChildrenMap={shown ?? parentToChildrenMap}
           expandedPaths={expandedPaths}
           selectedPath={normalizedSelectedPath}
           loadingPaths={loadingPaths}
@@ -1771,6 +1811,8 @@ export default function FileExplorer({
           onContextMenu={openNodeContextMenu}
           onPreviewFile={openPreview}
           paging={treePaging}
+          mark={filter?.mark}
+          afterRows={nothingLeft ? filter?.empty : undefined}
         />
       </div>
     </TreeFrame>
@@ -1921,8 +1963,7 @@ export default function FileExplorer({
                     <input
                       type="file"
                       multiple
-                      // @ts-expect-error - The `webkitdirectory` attribute is not standard but widely supported for folder uploads
-                      webkitdirectory="true"
+                      {...{ webkitdirectory: 'true' }}
                       ref={folderInputRef}
                       className="hidden"
                       onChange={(e) => {
@@ -1986,25 +2027,37 @@ export default function FileExplorer({
                         </Tooltip>
                       )}
                       <MenuPopup align="end" className="w-72">
-                        <MenuItem onClick={handleDownload}>{t.chrome.downloadFromBrowser}</MenuItem>
+                        <ActionRow
+                          action={{
+                            label: t.chrome.downloadFromBrowser,
+                            description: folderSelected
+                              ? t.chrome.downloadFolderWithCli
+                              : t.chrome.downloadFromBrowserHint,
+                            icon: <DownloadIcon />,
+                            disabled: folderSelected,
+                            onClick: handleDownload,
+                          }}
+                        />
                         {downloadCommand && downloadCommandText && (
                           <>
                             <MenuSeparator />
-                            {/* Copyable text, not an action, so it sits outside the items. */}
-                            <div className="px-2 py-1.5">
-                              <p className="text-sm text-center pb-1.5">{downloadCommand.label}</p>
-                              <CopyCodeBlock text={downloadCommandText}>
-                                <div className="overflow-x-auto text-xs">
-                                  {keyedByContent(downloadCommandText.split('\n'), (l) => l).map(
-                                    ({ key, item: line }) => (
-                                      <div key={key} className="whitespace-nowrap">
-                                        {line}
-                                      </div>
-                                    ),
-                                  )}
-                                </div>
-                              </CopyCodeBlock>
-                            </div>
+                            <Menu.Group>
+                              <MenuGroupLabel>{downloadCommand.label}</MenuGroupLabel>
+                              {/* Copyable text, not an action, so it sits outside the items. */}
+                              <div className="px-2 pb-1.5">
+                                <CopyCodeBlock text={downloadCommandText}>
+                                  <div className="overflow-x-auto text-xs">
+                                    {keyedByContent(downloadCommandText.split('\n'), (l) => l).map(
+                                      ({ key, item: line }) => (
+                                        <div key={key} className="whitespace-nowrap">
+                                          {line}
+                                        </div>
+                                      ),
+                                    )}
+                                  </div>
+                                </CopyCodeBlock>
+                              </div>
+                            </Menu.Group>
                           </>
                         )}
                       </MenuPopup>
@@ -2416,6 +2469,7 @@ export default function FileExplorer({
         }}
         align="center"
         destructive
+        removes={pendingDeleteRow}
         title={t.confirmDelete.title}
         description={t.confirmDelete.text}
         confirmLabel={common.delete}

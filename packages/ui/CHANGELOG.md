@@ -1,5 +1,931 @@
 # Changelog
 
+## [0.178.2](https://github.com/parallelworks/foundation/compare/ui-v0.178.1...ui-v0.178.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui:** names and options read whole on a phone, focus stays put, and number fields and pickers keep what was entered ([#1038](https://github.com/parallelworks/foundation/issues/1038)) ([f4c4098](https://github.com/parallelworks/foundation/commit/f4c4098352d46c6a7f0829d2eb450bcb460bf7db))
+
+## [0.178.1](https://github.com/parallelworks/foundation/compare/ui-v0.178.0...ui-v0.178.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** the arrow keys do nothing in the chat's image viewer when a message has one image ([#1036](https://github.com/parallelworks/foundation/issues/1036)) ([18aa659](https://github.com/parallelworks/foundation/commit/18aa659aac6a140c2fc6f23e952608c82e50fd33))
+
+## [0.178.0](https://github.com/parallelworks/foundation/compare/ui-v0.177.0...ui-v0.178.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a hover card can open beside a list row, in place of the row's title tooltip ([#1033](https://github.com/parallelworks/foundation/issues/1033)) ([7070455](https://github.com/parallelworks/foundation/commit/7070455ac4c432475e01aa86738496c09a7ba3e5))
+
+
+### Bug Fixes
+
+* **ui:** a solid caret sits after finished text while the turn keeps running ([#1035](https://github.com/parallelworks/foundation/issues/1035)) ([2e9fc60](https://github.com/parallelworks/foundation/commit/2e9fc601a847b175ebc8c7ca3697fb4da8998280))
+
+## [0.177.0](https://github.com/parallelworks/foundation/compare/ui-v0.176.0...ui-v0.177.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** a sent message rises into the transcript, and says when its files didn't upload ([#1027](https://github.com/parallelworks/foundation/issues/1027)) ([7328cd4](https://github.com/parallelworks/foundation/commit/7328cd41f0a40b3e4488893aabed4f9dd82d8dcc))
+
+## [0.176.0](https://github.com/parallelworks/foundation/compare/ui-v0.175.0...ui-v0.176.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** suggest slash command arguments in the chat composer ([#1025](https://github.com/parallelworks/foundation/issues/1025)) ([80d5996](https://github.com/parallelworks/foundation/commit/80d59963d2509bf1cc6de32422bca947ac023f58))
+
+## [0.175.0](https://github.com/parallelworks/foundation/compare/ui-v0.174.1...ui-v0.175.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** Combobox options can be found by keywords their row doesn't show ([#1018](https://github.com/parallelworks/foundation/issues/1018)) ([7dcb07d](https://github.com/parallelworks/foundation/commit/7dcb07d09c266e07a41b8ee44f4c10f79551cf3c))
+* **ui:** the file preview draws .xlsx workbooks ([#1016](https://github.com/parallelworks/foundation/issues/1016)) ([f1153d0](https://github.com/parallelworks/foundation/commit/f1153d0290101f9738cc5e78eaad5536a0360a5c))
+
+
+### Bug Fixes
+
+* **ui:** the code editor's right-click menu has no background ([#1017](https://github.com/parallelworks/foundation/issues/1017)) ([c837ae5](https://github.com/parallelworks/foundation/commit/c837ae5207ec5ebbbf034e5bc1d92e1012390f29))
+
+## [0.174.1](https://github.com/parallelworks/foundation/compare/ui-v0.174.0...ui-v0.174.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** a popup left open while its panel scrolls makes the page taller and shifts it sideways ([#1014](https://github.com/parallelworks/foundation/issues/1014)) ([f8c7df1](https://github.com/parallelworks/foundation/commit/f8c7df14ca66953646b4443aa41b88db908f2de7))
+
+## [0.174.0](https://github.com/parallelworks/foundation/compare/ui-v0.173.2...ui-v0.174.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** CreateModal can move on from the name on Enter, and reports Option/Alt on ⌘Enter ([#1009](https://github.com/parallelworks/foundation/issues/1009)) ([fb4b931](https://github.com/parallelworks/foundation/commit/fb4b931fe9767487400b8f3f6315c873e4418e02))
+
+
+### Bug Fixes
+
+* **deps:** ui works with Base UI 1.10, with Go and npm packages at their latest ([#1010](https://github.com/parallelworks/foundation/issues/1010)) ([d4ba13b](https://github.com/parallelworks/foundation/commit/d4ba13bee00e362bfb0140b79b18ef0eb6d7dde0))
+
+## [0.173.2](https://github.com/parallelworks/foundation/compare/ui-v0.173.1...ui-v0.173.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** a create dialog's property pills scroll out of view when its description is long ([#1005](https://github.com/parallelworks/foundation/issues/1005)) ([d80580d](https://github.com/parallelworks/foundation/commit/d80580d0e027f81633164f5edcaccc34b6ddf878))
+* **ui:** canceling a change to who can see a resource still says it changed ([#1007](https://github.com/parallelworks/foundation/issues/1007)) ([035bb07](https://github.com/parallelworks/foundation/commit/035bb071cdeb967ab93647d9d6f4c376e3970b48))
+
+## [0.173.1](https://github.com/parallelworks/foundation/compare/ui-v0.173.0...ui-v0.173.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** Send now reports a message as sent before the running turn receives it ([#1003](https://github.com/parallelworks/foundation/issues/1003)) ([d8d57e3](https://github.com/parallelworks/foundation/commit/d8d57e3b2bd709760bf7d0c43dabd67c36490c07))
+
+## [0.173.0](https://github.com/parallelworks/foundation/compare/ui-v0.172.3...ui-v0.173.0) (2026-12-22)
+
+
+### Features
+
+* **ui:** FilePreviewDialog previews one file a host names ([#1001](https://github.com/parallelworks/foundation/issues/1001)) ([334e106](https://github.com/parallelworks/foundation/commit/334e10696adfa098198c6d3a5437414ca2879f8f))
+
+## [0.172.3](https://github.com/parallelworks/foundation/compare/ui-v0.172.2...ui-v0.172.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** Send now gives no feedback while queued messages are being sent ([#999](https://github.com/parallelworks/foundation/issues/999)) ([05d5305](https://github.com/parallelworks/foundation/commit/05d53053f8f37ce5a4ba5abd7fc2b76bba1968b3))
+
+## [0.172.2](https://github.com/parallelworks/foundation/compare/ui-v0.172.1...ui-v0.172.2) (2026-12-21)
+
+
+### Performance Improvements
+
+* **ui:** load an approval's block only when an approval draws ([#997](https://github.com/parallelworks/foundation/issues/997)) ([22ef472](https://github.com/parallelworks/foundation/commit/22ef472bd2918eb3ec93fdbf0ce17a2416745eb7))
+
+## [0.172.1](https://github.com/parallelworks/foundation/compare/ui-v0.172.0...ui-v0.172.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **ui:** no prompt is pinned over a reply still being written when its prompt isn't loaded ([#995](https://github.com/parallelworks/foundation/issues/995)) ([010151b](https://github.com/parallelworks/foundation/commit/010151b6231cbdc2bac75b7fdc0a15b3c1ce3573))
+
+## [0.172.0](https://github.com/parallelworks/foundation/compare/ui-v0.171.1...ui-v0.172.0) (2026-12-21)
+
+
+### Features
+
+* **ui:** CreateModalSelect shows a spinner while its options load ([#993](https://github.com/parallelworks/foundation/issues/993)) ([6ab52a3](https://github.com/parallelworks/foundation/commit/6ab52a3f6959ba7d688fa8de6093ff00ee947714))
+
+## [0.171.1](https://github.com/parallelworks/foundation/compare/ui-v0.171.0...ui-v0.171.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ui:** scrolling something near the end of a session into view slides the panel around it up over a blank band ([#990](https://github.com/parallelworks/foundation/issues/990)) ([81edc11](https://github.com/parallelworks/foundation/commit/81edc11550bfe52f1921b90155dd1491e715c7f6))
+
+## [0.171.0](https://github.com/parallelworks/foundation/compare/ui-v0.170.1...ui-v0.171.0) (2026-12-20)
+
+
+### Features
+
+* **ui:** a host can hold the workflow engine's preload back until it wants it ([#986](https://github.com/parallelworks/foundation/issues/986)) ([559a5c4](https://github.com/parallelworks/foundation/commit/559a5c48a1a4211c27f982fbcc3cd5e3529eff1d))
+
+
+### Performance Improvements
+
+* **ui:** a reply streaming a long code block costs a phone about 30% less main thread a chunk ([#985](https://github.com/parallelworks/foundation/issues/985)) ([262eacb](https://github.com/parallelworks/foundation/commit/262eacbc705a1dd01164cacf235dd6c85c19120b))
+* **ui:** Markdown loads 60 KB less until it draws code, and coloring a long code block holds a phone a third less ([#988](https://github.com/parallelworks/foundation/issues/988)) ([5071985](https://github.com/parallelworks/foundation/commit/5071985a4be033e3647232b0f816b52363938f6a))
+* **ui:** typing in the composer measures only its box, 6–15% less main-thread time a key ([#987](https://github.com/parallelworks/foundation/issues/987)) ([fd50444](https://github.com/parallelworks/foundation/commit/fd504443026ae2df2d6234388fb41562f0ef1c23))
+
+## [0.170.1](https://github.com/parallelworks/foundation/compare/ui-v0.170.0...ui-v0.170.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ui:** a reply still being written shows a stray copy button and gap below the history loaded above it ([#981](https://github.com/parallelworks/foundation/issues/981)) ([88d729a](https://github.com/parallelworks/foundation/commit/88d729ab09595e79ea798d8472e22c9c73bdacaa))
+* **ui:** a segment lights at once, so moving a pointer back and forth between two doesn't flicker ([#982](https://github.com/parallelworks/foundation/issues/982)) ([47a8750](https://github.com/parallelworks/foundation/commit/47a8750333581e4d1d514c8cc2e1cee7fc490361))
+* **ui:** combobox searches reset when options refresh ([#978](https://github.com/parallelworks/foundation/issues/978)) ([f90374a](https://github.com/parallelworks/foundation/commit/f90374ae9328983d56eda06c7b46183eaf650c79))
+* **ui:** who can see it in the access panel looks like tabs instead of a choice ([#983](https://github.com/parallelworks/foundation/issues/983)) ([17a71eb](https://github.com/parallelworks/foundation/commit/17a71ebc1ce7f2d868b7426c4508524de6f7d9c5))
+
+## [0.170.0](https://github.com/parallelworks/foundation/compare/ui-v0.169.0...ui-v0.170.0) (2026-12-18)
+
+
+### Features
+
+* **ui:** FileExplorer takes a filter that narrows the tree to the rows it keeps and the folders on the way to them ([#973](https://github.com/parallelworks/foundation/issues/973)) ([7192902](https://github.com/parallelworks/foundation/commit/7192902cd102ec9aea732ccbcde6a16f38e1b3f5))
+* **ui:** hosts add their own buttons to a message's actions ([#972](https://github.com/parallelworks/foundation/issues/972)) ([0c2eef5](https://github.com/parallelworks/foundation/commit/0c2eef5877219345c806802310564275e7a09590))
+
+
+### Bug Fixes
+
+* **ui:** an answer typed into a question on a short phone screen is hidden under the composer ([#976](https://github.com/parallelworks/foundation/issues/976)) ([d69a653](https://github.com/parallelworks/foundation/commit/d69a653d928e0d6538f3fdf3e3ef50c781d7d8f0))
+* **ui:** buttons show the arrow cursor instead of a pointer on hover ([#971](https://github.com/parallelworks/foundation/issues/971)) ([e3924fb](https://github.com/parallelworks/foundation/commit/e3924fbe0fd531526e854fbb4dfe56d28d4f664b))
+* **ui:** granting access to everyone looks like the button didn't work, and the access drawer lists roles that don't apply ([#975](https://github.com/parallelworks/foundation/issues/975)) ([7a147b9](https://github.com/parallelworks/foundation/commit/7a147b9a88fd7763d13d743591ccb730030736b3))
+* **ui:** scrolling to the top of a reply still being written never loads the messages before it ([#980](https://github.com/parallelworks/foundation/issues/980)) ([8a669f2](https://github.com/parallelworks/foundation/commit/8a669f28a71cae589fefd1cd10e280e8e100a7f4))
+
+## [0.169.0](https://github.com/parallelworks/foundation/compare/ui-v0.168.0...ui-v0.169.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** a confirm dialog can ask for a name before it confirms ([#974](https://github.com/parallelworks/foundation/issues/974)) ([bd2c3ec](https://github.com/parallelworks/foundation/commit/bd2c3ec924b179c315410ee9c29c1013777cc92a))
+
+## [0.168.0](https://github.com/parallelworks/foundation/compare/ui-v0.167.1...ui-v0.168.0) (2026-12-15)
+
+
+### Features
+
+* **ui:** per-image upload progress in the composer and messages ([#967](https://github.com/parallelworks/foundation/issues/967)) ([ba6600c](https://github.com/parallelworks/foundation/commit/ba6600c8b038410858b9d57aade3b03b0712036a))
+
+## [0.167.1](https://github.com/parallelworks/foundation/compare/ui-v0.167.0...ui-v0.167.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **ui:** the logo loader's P has a square corner at its foot instead of a notch ([#962](https://github.com/parallelworks/foundation/issues/962)) ([8a35975](https://github.com/parallelworks/foundation/commit/8a359759ec9ac183a81fbb000145c645a4b24d4f))
+
+## [0.167.0](https://github.com/parallelworks/foundation/compare/ui-v0.166.1...ui-v0.167.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the file explorer's Download menu offers the host's command for a selected folder ([#958](https://github.com/parallelworks/foundation/issues/958))
+
+### Features
+
+* **ui:** the file explorer's Download menu offers the host's command for a selected folder ([#958](https://github.com/parallelworks/foundation/issues/958)) ([f61c179](https://github.com/parallelworks/foundation/commit/f61c1792b11c59252ee2f16ba5369efa2780e8cb))
+* **ui:** the permission picker offers plan, and says why when the machine rules it out ([#959](https://github.com/parallelworks/foundation/issues/959)) ([9ca8661](https://github.com/parallelworks/foundation/commit/9ca8661d2b7d34e6e57d49cd40a925ce2020172f))
+
+
+### Bug Fixes
+
+* **ui:** unsent answers disappear when switching sessions ([#960](https://github.com/parallelworks/foundation/issues/960)) ([4f28541](https://github.com/parallelworks/foundation/commit/4f2854130ee2f686e6d94b822f2fc3d5a5f8264a))
+
+## [0.166.1](https://github.com/parallelworks/foundation/compare/ui-v0.166.0...ui-v0.166.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **ui:** Retry on a command's output keeps keyboard focus in the output, and touching a command on a phone no longer downloads its viewer ([#957](https://github.com/parallelworks/foundation/issues/957)) ([c21678a](https://github.com/parallelworks/foundation/commit/c21678a4f330244287f6177329ff4cf275564e8a))
+
+
+### Performance Improvements
+
+* **ui:** a command's output in a transcript loads its viewer when it opens, 69 KB less before a transcript draws, and 168 KB less for a host that shows only approvals ([#952](https://github.com/parallelworks/foundation/issues/952)) ([a3b8589](https://github.com/parallelworks/foundation/commit/a3b85896097a6387ed399a428e53f72d1f08f24e))
+* **ui:** popups and pickers load as they open: 149 KB less before a chat draws, 79 KB before a page ([#953](https://github.com/parallelworks/foundation/issues/953)) ([ab8728d](https://github.com/parallelworks/foundation/commit/ab8728de078f3e844fc305b939a6fa92814758e6))
+
+## [0.166.0](https://github.com/parallelworks/foundation/compare/ui-v0.165.2...ui-v0.166.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** the file explorer names a storage service's refusal from a host that calls it without its SDK ([#954](https://github.com/parallelworks/foundation/issues/954)) ([1ec72b4](https://github.com/parallelworks/foundation/commit/1ec72b4eef88496cf5ecb939531ec3eee543c535))
+
+
+### Performance Improvements
+
+* **ui:** a page that shows a brand logo downloads only the logos it shows, not all 25 ([#951](https://github.com/parallelworks/foundation/issues/951)) ([6c90376](https://github.com/parallelworks/foundation/commit/6c90376a6449d89aeacb25fe39ac181d73f00c6f))
+
+## [0.165.2](https://github.com/parallelworks/foundation/compare/ui-v0.165.1...ui-v0.165.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **ui:** a menu row with a description shows its check beside the label instead of centered on the row ([#947](https://github.com/parallelworks/foundation/issues/947)) ([58c6c19](https://github.com/parallelworks/foundation/commit/58c6c199cb708ae7d6a1baa50f8535c565dfb4ec))
+* **ui:** Markdown's diagrams keep their layout and look when the host resolves mermaid 12 ([#946](https://github.com/parallelworks/foundation/issues/946)) ([5967f06](https://github.com/parallelworks/foundation/commit/5967f069cfafaaa693686ab6cf58c68cfce1c408))
+
+
+### Performance Improvements
+
+* **ui:** a list's date filter loads its calendar when it opens, 80 KB less on every page with a list ([#945](https://github.com/parallelworks/foundation/issues/945)) ([c2cc037](https://github.com/parallelworks/foundation/commit/c2cc037d23b3762c79082544c95ac30fd14aaba4))
+
+## [0.165.1](https://github.com/parallelworks/foundation/compare/ui-v0.165.0...ui-v0.165.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ui:** a long session flickers at its end after Jump to latest, and on every frame while it ends in a compaction ([#940](https://github.com/parallelworks/foundation/issues/940)) ([4f4d7df](https://github.com/parallelworks/foundation/commit/4f4d7df856e9705292860cb2a10ba25fe8870e9d))
+* **ui:** a selection dragged from past the end of a code block's line starts at that line's start ([#934](https://github.com/parallelworks/foundation/issues/934)) ([afae628](https://github.com/parallelworks/foundation/commit/afae628f5d2abee0fc59e9415deac195f67d440d))
+
+## [0.165.0](https://github.com/parallelworks/foundation/compare/ui-v0.164.7...ui-v0.165.0) (2026-12-10)
+
+
+### Features
+
+* **ui:** hidden characters in model-written text show as marks a person can read, and approvals say how many there are ([#903](https://github.com/parallelworks/foundation/issues/903)) ([d4eb838](https://github.com/parallelworks/foundation/commit/d4eb838103503df802b6359e9cdc59abc399bf00))
+* **ui:** text read at length can take the chat's darker ink outside the chat ([#932](https://github.com/parallelworks/foundation/issues/932)) ([cea0b0b](https://github.com/parallelworks/foundation/commit/cea0b0b8f9d58a9c118f8fa756007ea01f6fb7a2))
+
+
+### Bug Fixes
+
+* **ui:** an avatar showing initials sits lower on a line of text than one showing a picture ([#931](https://github.com/parallelworks/foundation/issues/931)) ([c1bbf77](https://github.com/parallelworks/foundation/commit/c1bbf77caa8f69e6ed29a00f2cc8683db4249e31))
+* **ui:** the browser download in the file explorer's Download menu is easy to miss ([#928](https://github.com/parallelworks/foundation/issues/928)) ([e523cad](https://github.com/parallelworks/foundation/commit/e523cad7157a190c10df8f25e76eefd4a3a31975))
+
+
+### Performance Improvements
+
+* **ui:** a log viewer loads its time filter's calendar only as the filter is about to open, 75 KB less ([#930](https://github.com/parallelworks/foundation/issues/930)) ([07146e4](https://github.com/parallelworks/foundation/commit/07146e42c1c513f43e178894b1acf25a67578c77))
+
+## [0.164.7](https://github.com/parallelworks/foundation/compare/ui-v0.164.6...ui-v0.164.7) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** find's count no longer names a match for a frame before the match is highlighted ([#927](https://github.com/parallelworks/foundation/issues/927)) ([0c0a682](https://github.com/parallelworks/foundation/commit/0c0a682e4720119defd5a0739d3b8f4db13ec3d8))
+
+## [0.164.6](https://github.com/parallelworks/foundation/compare/ui-v0.164.5...ui-v0.164.6) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** a click in a conversation list can flash the highlight back onto the row that was open ([#921](https://github.com/parallelworks/foundation/issues/921)) ([fd21c34](https://github.com/parallelworks/foundation/commit/fd21c348b527236e5fd935ffdf22c18fb90fe8c2))
+
+## [0.164.5](https://github.com/parallelworks/foundation/compare/ui-v0.164.4...ui-v0.164.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** find shows a match far along a line of a wide code block, diff or table ([#924](https://github.com/parallelworks/foundation/issues/924)) ([8789d83](https://github.com/parallelworks/foundation/commit/8789d838b06aaa6ed472400dfd02fe4c174cb099))
+
+## [0.164.4](https://github.com/parallelworks/foundation/compare/ui-v0.164.3...ui-v0.164.4) (2026-12-09)
+
+
+### Performance Improvements
+
+* **ui:** Markdown without math no longer downloads the math typesetter, 68 KB less per page ([#922](https://github.com/parallelworks/foundation/issues/922)) ([c471453](https://github.com/parallelworks/foundation/commit/c471453399656236b4e2f33a265bf9c5a54b20c2))
+
+## [0.164.3](https://github.com/parallelworks/foundation/compare/ui-v0.164.2...ui-v0.164.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** a section link or scrollIntoView() no longer shifts the app frame out of reach, scrolling only the page ([#919](https://github.com/parallelworks/foundation/issues/919)) ([72aedcc](https://github.com/parallelworks/foundation/commit/72aedcc900d4f0930afa8561fb72a003174c5b64))
+
+## [0.164.2](https://github.com/parallelworks/foundation/compare/ui-v0.164.1...ui-v0.164.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ui:** stepping quickly through find's matches no longer lands on one with nothing shown ([#917](https://github.com/parallelworks/foundation/issues/917)) ([85dbc05](https://github.com/parallelworks/foundation/commit/85dbc05caa436de16b09e4af5243fed52eb117c4))
+
+## [0.164.1](https://github.com/parallelworks/foundation/compare/ui-v0.164.0...ui-v0.164.1) (2026-12-09)
+
+
+### Performance Improvements
+
+* **ui:** a folded run of tool calls above a streaming reply is no longer drawn again for every chunk ([#911](https://github.com/parallelworks/foundation/issues/911)) ([f785caa](https://github.com/parallelworks/foundation/commit/f785caa3c082323a8bd732824d9781da36fb9868))
+* **ui:** a long session shows its last screen sooner as it opens, filling in the turns above over the next few frames ([#914](https://github.com/parallelworks/foundation/issues/914)) ([2f52be6](https://github.com/parallelworks/foundation/commit/2f52be631fc10cb3cb92ad03f0c245b6b20ae53f))
+* **ui:** find in a long transcript no longer hitches on a phone while it reads the turns out of view ([#908](https://github.com/parallelworks/foundation/issues/908)) ([aa3699a](https://github.com/parallelworks/foundation/commit/aa3699a2538314c7cefa3efcaf330ac5f2aeb8ac))
+* **ui:** streaming a code block costs a phone a fifth to a third less, and code in view is colored first when a session opens ([#912](https://github.com/parallelworks/foundation/issues/912)) ([8ade489](https://github.com/parallelworks/foundation/commit/8ade489a5793172122d90dc6d26e9236216a106d))
+* **ui:** switching back to a conversation, reopening it and stepping through Find are about a quarter faster on a phone ([#909](https://github.com/parallelworks/foundation/issues/909)) ([2f23ce6](https://github.com/parallelworks/foundation/commit/2f23ce62fc6645f5da629d546c06b354563fb5d7))
+
+## [0.164.0](https://github.com/parallelworks/foundation/compare/ui-v0.163.0...ui-v0.164.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** a queued message waiting for the agent's next step offers Send now ([#904](https://github.com/parallelworks/foundation/issues/904)) ([f6f0f52](https://github.com/parallelworks/foundation/commit/f6f0f52187537ba83fd87919e0989ec7ce441a66))
+
+## [0.163.0](https://github.com/parallelworks/foundation/compare/ui-v0.162.0...ui-v0.163.0) (2026-12-08)
+
+
+### Features
+
+* **ui:** DatePicker's time opens a typed box over a list of the day's times, in place of the browser's own time picker ([#905](https://github.com/parallelworks/foundation/issues/905)) ([36a736d](https://github.com/parallelworks/foundation/commit/36a736da286867c06c2d7fd56a2c5054765c2511))
+
+## [0.162.0](https://github.com/parallelworks/foundation/compare/ui-v0.161.1...ui-v0.162.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** a list's filters and search text can live in the page's URL ([#851](https://github.com/parallelworks/foundation/issues/851)) ([fe844c7](https://github.com/parallelworks/foundation/commit/fe844c773db9a62a6eea202f82b0fab6231c369f))
+
+
+### Bug Fixes
+
+* **ui:** a list's pinned search and footer in the app frame's navigation slide as it scrolls ([#898](https://github.com/parallelworks/foundation/issues/898)) ([a2ea5f6](https://github.com/parallelworks/foundation/commit/a2ea5f6e7d9f5fcd10daec5e61664550c51bc1ce))
+* **ui:** the add-filter menu stays put as a checked value's chip moves its trigger ([#855](https://github.com/parallelworks/foundation/issues/855)) ([b670276](https://github.com/parallelworks/foundation/commit/b670276b2d34528e14f97171fb480b09eadceb17))
+
+## [0.161.1](https://github.com/parallelworks/foundation/compare/ui-v0.161.0...ui-v0.161.1) (2026-12-07)
+
+
+### Performance Improvements
+
+* **ui:** scrolling up through a turn of hundreds of tool calls no longer hitches on a phone ([#895](https://github.com/parallelworks/foundation/issues/895)) ([af310d1](https://github.com/parallelworks/foundation/commit/af310d107a4f33282273cfac6770334a6b9c4f19))
+
+## [0.161.0](https://github.com/parallelworks/foundation/compare/ui-v0.160.0...ui-v0.161.0) (2026-12-07)
+
+
+### Features
+
+* **ui:** a long list in a phone's drawer shows its first rows sooner, and opens where the reader left it, on the current row ([#896](https://github.com/parallelworks/foundation/issues/896)) ([38cdf86](https://github.com/parallelworks/foundation/commit/38cdf86066d5eb9bf7ee6f56fae674ff1c96e554))
+
+## [0.160.0](https://github.com/parallelworks/foundation/compare/ui-v0.159.0...ui-v0.160.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** Markdown's math and diagrams come from optional peers ([#867](https://github.com/parallelworks/foundation/issues/867))
+
+### Features
+
+* **ui:** a filter row holds chips from outside its list, before + and Clear ([#853](https://github.com/parallelworks/foundation/issues/853)) ([9de2f8d](https://github.com/parallelworks/foundation/commit/9de2f8dff966061a2bb32dbea02d70e77d13fce2))
+* **ui:** a session view can take the reply it streams from a store, so each frame redraws only that reply ([#892](https://github.com/parallelworks/foundation/issues/892)) ([34d69d3](https://github.com/parallelworks/foundation/commit/34d69d3394f169087c7b041d63c81dcc4de7a82b))
+* **ui:** a short filter list can opt in to type-to-search ([#857](https://github.com/parallelworks/foundation/issues/857)) ([6e37b66](https://github.com/parallelworks/foundation/commit/6e37b662a2dc003880ca8070e6040f808727ad00))
+* **ui:** an icon is edited by hovering it, with a corner button to remove it ([#852](https://github.com/parallelworks/foundation/issues/852)) ([b7887ba](https://github.com/parallelworks/foundation/commit/b7887ba529497c41a0190982e2ff24de4971970d))
+* **ui:** export useSplitter so an app can make a panel of its own resizable ([#884](https://github.com/parallelworks/foundation/issues/884)) ([e5293ff](https://github.com/parallelworks/foundation/commit/e5293ffeee1f9ac96712c75a6a55f49736fd5d7c))
+* **ui:** how a state reads, for hosts that draw their own lamp, from the headless entry too ([#886](https://github.com/parallelworks/foundation/issues/886)) ([47eb47b](https://github.com/parallelworks/foundation/commit/47eb47b0fca7d204a08abfe7052353bc05a921ee))
+* **ui:** Markdown's math and diagrams come from optional peers ([#867](https://github.com/parallelworks/foundation/issues/867)) ([ee3ffa7](https://github.com/parallelworks/foundation/commit/ee3ffa7330112a3e9b9d25cad279be77afbbd84b))
+
+
+### Bug Fixes
+
+* **ui:** a conversation row's highlight flashes back to the open row on click, and flickers near the row's edge ([#891](https://github.com/parallelworks/foundation/issues/891)) ([c890f2f](https://github.com/parallelworks/foundation/commit/c890f2f397997e4a96707151b2d18cfcc93340cd))
+* **ui:** a row's menu button in a navigation with colors of its own keeps its icon visible while hovered or open ([#888](https://github.com/parallelworks/foundation/issues/888)) ([e8b7014](https://github.com/parallelworks/foundation/commit/e8b701418a245f52a419eff41e629bb007f5266c))
+* **ui:** an approval prompt can show a command disguised by bidi or invisible characters ([#883](https://github.com/parallelworks/foundation/issues/883)) ([2d5b4f8](https://github.com/parallelworks/foundation/commit/2d5b4f8943d00c718c241a206b9c8a42f9bee479))
+* **ui:** an empty date picker opens on a month where every day is out of range ([#890](https://github.com/parallelworks/foundation/issues/890)) ([4624f96](https://github.com/parallelworks/foundation/commit/4624f96d362e98c6dc17eb3fa66f8de841798fb1))
+* **ui:** an inline access panel's picker opens with room instead of squeezed into its card ([#885](https://github.com/parallelworks/foundation/issues/885)) ([38e3649](https://github.com/parallelworks/foundation/commit/38e3649d98005c0c0b2b5f47ae780d6bf434026a))
+* **ui:** clicking a pinned prompt in a long transcript scrolls past it to the first turn ([#854](https://github.com/parallelworks/foundation/issues/854)) ([99c730b](https://github.com/parallelworks/foundation/commit/99c730b371080ff1c2423c4f4fa973a39a015953))
+* **ui:** rows of a list in the app frame's navigation show past its pinned search and footer ([#882](https://github.com/parallelworks/foundation/issues/882)) ([b445db4](https://github.com/parallelworks/foundation/commit/b445db4eb195e5a1323666f4ee772a57ee58a1d0))
+* **ui:** the slash command menu does not open for a slash typed after other text ([#877](https://github.com/parallelworks/foundation/issues/877)) ([fc9d173](https://github.com/parallelworks/foundation/commit/fc9d173d96e11fe9736e8d3a94d54d999440558e))
+
+## [0.159.0](https://github.com/parallelworks/foundation/compare/ui-v0.158.0...ui-v0.159.0) (2026-12-02)
+
+
+### Features
+
+* **ui:** a list column's header can show a mark before its label ([#880](https://github.com/parallelworks/foundation/issues/880)) ([19fa0c0](https://github.com/parallelworks/foundation/commit/19fa0c0197decdd092c3fbe6f0c689cb2857a667))
+
+## [0.158.0](https://github.com/parallelworks/foundation/compare/ui-v0.157.1...ui-v0.158.0) (2026-12-02)
+
+
+### Features
+
+* **ui:** NavigationProgress runs a thin bar along the top while the next page loads, and AppFrame takes navigating ([#878](https://github.com/parallelworks/foundation/issues/878)) ([9b83ca8](https://github.com/parallelworks/foundation/commit/9b83ca89d005619440af1e2f8c90418067e72e29))
+
+## [0.157.1](https://github.com/parallelworks/foundation/compare/ui-v0.157.0...ui-v0.157.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **ui:** a code block in a reply keeps its colors and its place at the end when the reply finishes ([#875](https://github.com/parallelworks/foundation/issues/875)) ([0c106af](https://github.com/parallelworks/foundation/commit/0c106afe54c385831919b243a191ee9d8f17d1c1))
+
+## [0.157.0](https://github.com/parallelworks/foundation/compare/ui-v0.156.1...ui-v0.157.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** find can read out of sight only what a long session's stored text says may match, and past 1,000 matches keeps those near the reader ([#874](https://github.com/parallelworks/foundation/issues/874)) ([451b1e8](https://github.com/parallelworks/foundation/commit/451b1e83a799274bb8df609b8a64e7385ba468b9))
+
+
+### Bug Fixes
+
+* **ui:** comments in code blocks are drawn in italics, as the code theme sets them ([#872](https://github.com/parallelworks/foundation/issues/872)) ([e138845](https://github.com/parallelworks/foundation/commit/e1388455c22cc96a48edcd4b7d089f14af7e0a14))
+
+## [0.156.1](https://github.com/parallelworks/foundation/compare/ui-v0.156.0...ui-v0.156.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** a code block streaming into an answer draws again only the line still arriving ([#870](https://github.com/parallelworks/foundation/issues/870)) ([4827a82](https://github.com/parallelworks/foundation/commit/4827a82394b89e6b0767ac6888f4c984ab3d0f0d))
+
+## [0.156.0](https://github.com/parallelworks/foundation/compare/ui-v0.155.2...ui-v0.156.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a page header action marked primary stays in the bar when the others move into its menu ([#866](https://github.com/parallelworks/foundation/issues/866)) ([7bd95b2](https://github.com/parallelworks/foundation/commit/7bd95b2758c59cac4b9db593005f4583957c9f05))
+
+
+### Performance Improvements
+
+* **ui:** a turn of hundreds of tool calls opens and scrolls without drawing all of it at once ([#869](https://github.com/parallelworks/foundation/issues/869)) ([f13528f](https://github.com/parallelworks/foundation/commit/f13528f2f87f9a5aae8f2242bd6f2b03ea3ce8ed))
+
+## [0.155.2](https://github.com/parallelworks/foundation/compare/ui-v0.155.1...ui-v0.155.2) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a long session waits for a pause in typing, reads again only what changed, and looks back past history whose matches are folded away ([#864](https://github.com/parallelworks/foundation/issues/864)) ([8541131](https://github.com/parallelworks/foundation/commit/8541131790494a3b428cd81160fd824884a1001f))
+
+## [0.155.1](https://github.com/parallelworks/foundation/compare/ui-v0.155.0...ui-v0.155.1) (2026-12-01)
+
+
+### Performance Improvements
+
+* **ui:** find in a transcript no longer highlights the code in the messages it reads out of sight ([#862](https://github.com/parallelworks/foundation/issues/862)) ([91bcacc](https://github.com/parallelworks/foundation/commit/91bcacc134ac8a9962654a5ce39e48568e79b1ad))
+
+## [0.155.0](https://github.com/parallelworks/foundation/compare/ui-v0.154.0...ui-v0.155.0) (2026-12-01)
+
+
+### Features
+
+* **ui:** a session view can open a long conversation from its end and load what came before as the reader needs it ([#860](https://github.com/parallelworks/foundation/issues/860)) ([b264422](https://github.com/parallelworks/foundation/commit/b264422b1cdd78c992e50546818680fab9f1f5e5))
+
+## [0.154.0](https://github.com/parallelworks/foundation/compare/ui-v0.153.0...ui-v0.154.0) (2026-11-25)
+
+
+### Features
+
+* **ui:** a conversation list can be the app frame's navigation at any width, with a switch between sibling lists ([#848](https://github.com/parallelworks/foundation/issues/848)) ([4ffc1fb](https://github.com/parallelworks/foundation/commit/4ffc1fb2d6f40f1b1389fc7ee38edb84de9782a8))
+
+## [0.153.0](https://github.com/parallelworks/foundation/compare/ui-v0.152.0...ui-v0.153.0) (2026-11-25)
+
+
+### Features
+
+* **ui:** a folded run's running calls hang under its line, which shows the newest call's time and, once done, counts the calls that failed ([#841](https://github.com/parallelworks/foundation/issues/841)) ([df04bcd](https://github.com/parallelworks/foundation/commit/df04bcde404d2752adf5174b72343a44bf999a64))
+
+## [0.152.0](https://github.com/parallelworks/foundation/compare/ui-v0.151.1...ui-v0.152.0) (2026-11-25)
+
+
+### Features
+
+* **ui:** the composer's take-back rules import without a DOM ([#844](https://github.com/parallelworks/foundation/issues/844)) ([4005d35](https://github.com/parallelworks/foundation/commit/4005d35175c552c122ec1dbe9bdbf1c8ea721554))
+
+
+### Bug Fixes
+
+* **ui:** a composer under a pinned prompt keeps its focus and draft as the first message arrives ([#846](https://github.com/parallelworks/foundation/issues/846)) ([552503f](https://github.com/parallelworks/foundation/commit/552503f6707d315931a147820dfbc2523b317fcd))
+
+## [0.151.1](https://github.com/parallelworks/foundation/compare/ui-v0.151.0...ui-v0.151.1) (2026-11-25)
+
+
+### Bug Fixes
+
+* **deps:** ui accepts monaco-editor 0.58, with the npm packages at their latest ([#832](https://github.com/parallelworks/foundation/issues/832)) ([ad6a64b](https://github.com/parallelworks/foundation/commit/ad6a64b417c8ca95f828925230d0192f428a8b38))
+* **ui:** a summary opened under a command, notice or subagent in a transcript draws its headings at a document's size ([#806](https://github.com/parallelworks/foundation/issues/806)) ([d90d893](https://github.com/parallelworks/foundation/commit/d90d893d3852c3c9c4dcd37694443276613ce084))
+* **ui:** a transcript at its latest turn moves as the composer is typed in, and loops under a live reply as tall as the view ([#839](https://github.com/parallelworks/foundation/issues/839)) ([1d01bb5](https://github.com/parallelworks/foundation/commit/1d01bb5e4ffc3add0ab178e19ff876fad35c1ad7))
+* **ui:** a URL in a message the reader sent shows as plain text instead of a link ([#838](https://github.com/parallelworks/foundation/issues/838)) ([a84820a](https://github.com/parallelworks/foundation/commit/a84820a3b1a88efeb2b1f1df56be52dc29cac38c))
+
+## [0.151.0](https://github.com/parallelworks/foundation/compare/ui-v0.150.2...ui-v0.151.0) (2026-11-25)
+
+
+### Features
+
+* **ui:** a host that runs `!` lines as shell commands can give the composer a terminal's shell mode ([#829](https://github.com/parallelworks/foundation/issues/829)) ([c60329b](https://github.com/parallelworks/foundation/commit/c60329baa18d5eccc112cc58975b2e37ccfc1078))
+
+
+### Bug Fixes
+
+* **ui:** a hovered button stays risen under a pointer on its bottom edge instead of flickering ([#826](https://github.com/parallelworks/foundation/issues/826)) ([ae5ffdc](https://github.com/parallelworks/foundation/commit/ae5ffdc51ff6c701b3c08d2199e57f686290845a))
+* **ui:** a searchable dropdown opened with little room runs off the screen, hiding its search field ([#814](https://github.com/parallelworks/foundation/issues/814)) ([7520a61](https://github.com/parallelworks/foundation/commit/7520a61baea565c5c67ca832becf047ffda17fbe))
+* **ui:** CreateModal flashes its empty name red when the dialog is dismissed ([#828](https://github.com/parallelworks/foundation/issues/828)) ([205cfb8](https://github.com/parallelworks/foundation/commit/205cfb8fbd79ebb37ddb385161091eef2e218225))
+
+## [0.150.2](https://github.com/parallelworks/foundation/compare/ui-v0.150.1...ui-v0.150.2) (2026-11-24)
+
+
+### Bug Fixes
+
+* **ui:** after answering an approval, a reply that comes at once stops below the fold ([#821](https://github.com/parallelworks/foundation/issues/821)) ([12c0167](https://github.com/parallelworks/foundation/commit/12c01673f7d4eeaf9e6038e64d06ba470e2c4e8e))
+
+## [0.150.1](https://github.com/parallelworks/foundation/compare/ui-v0.150.0...ui-v0.150.1) (2026-11-24)
+
+
+### Bug Fixes
+
+* **ui:** a command's answer hangs from its message instead of from a hook floating under it ([#817](https://github.com/parallelworks/foundation/issues/817)) ([b53e6e6](https://github.com/parallelworks/foundation/commit/b53e6e6e88949d25424f19d135709c8f8242f2b8))
+
+## [0.150.0](https://github.com/parallelworks/foundation/compare/ui-v0.149.0...ui-v0.150.0) (2026-11-24)
+
+
+### Features
+
+* **ui:** AskApproval takes notes on every single-select question ([#815](https://github.com/parallelworks/foundation/issues/815)) ([ee18329](https://github.com/parallelworks/foundation/commit/ee18329fd811632a0c59489efa776629ee81fec3))
+
+
+### Bug Fixes
+
+* **ui:** a long word in a notice's detail runs past the column on a narrow screen ([#816](https://github.com/parallelworks/foundation/issues/816)) ([ffd00bc](https://github.com/parallelworks/foundation/commit/ffd00bc2c3d8f23ac726ce6877fdebfa6dd6cbe6))
+* **ui:** after a send, a long transcript can stop above the new message instead of following it ([#819](https://github.com/parallelworks/foundation/issues/819)) ([eb05a57](https://github.com/parallelworks/foundation/commit/eb05a575fc9cd603b6630f348009f0cd3cd7df97))
+
+## [0.149.0](https://github.com/parallelworks/foundation/compare/ui-v0.148.0...ui-v0.149.0) (2026-11-23)
+
+
+### Features
+
+* **ui:** a host can take the files picked from the composer's +, dropped on it or pasted into it ([#811](https://github.com/parallelworks/foundation/issues/811)) ([acf91de](https://github.com/parallelworks/foundation/commit/acf91def4ee4b457cd8900759920412bd620e91c))
+
+## [0.148.0](https://github.com/parallelworks/foundation/compare/ui-v0.147.0...ui-v0.148.0) (2026-11-23)
+
+
+### Features
+
+* **ui:** the composer tells the host which messages it took back went into the box ([#809](https://github.com/parallelworks/foundation/issues/809)) ([9d6d9e6](https://github.com/parallelworks/foundation/commit/9d6d9e6bfba76c73c3a2bb9a05a818caac531883))
+
+## [0.147.0](https://github.com/parallelworks/foundation/compare/ui-v0.146.2...ui-v0.147.0) (2026-11-23)
+
+
+### Features
+
+* **ui:** the session view's recall() can fill only an empty composer, and says whether anything came back ([#807](https://github.com/parallelworks/foundation/issues/807)) ([22ef2c5](https://github.com/parallelworks/foundation/commit/22ef2c56f8dfc748e37e0f01b8466d7d2d9ad3aa))
+
+## [0.146.2](https://github.com/parallelworks/foundation/compare/ui-v0.146.1...ui-v0.146.2) (2026-11-17)
+
+
+### Performance Improvements
+
+* **ui:** find in a long transcript opens at once instead of drawing the whole conversation, and holds a third less memory on a phone ([#804](https://github.com/parallelworks/foundation/issues/804)) ([1724937](https://github.com/parallelworks/foundation/commit/17249375acc09778de2d5b5f2ff858a4a82be2db))
+
+## [0.146.1](https://github.com/parallelworks/foundation/compare/ui-v0.146.0...ui-v0.146.1) (2026-11-17)
+
+
+### Performance Improvements
+
+* **ui:** a long transcript keeps only the turns near the view, so reading it back to its start no longer fills a phone's memory ([#802](https://github.com/parallelworks/foundation/issues/802)) ([90a1f5a](https://github.com/parallelworks/foundation/commit/90a1f5a1ba3f697c6522e469872c3222422e2709))
+
+## [0.146.0](https://github.com/parallelworks/foundation/compare/ui-v0.145.1...ui-v0.146.0) (2026-11-16)
+
+
+### Features
+
+* **ui:** a host can hand a message back to the session view's composer, such as one whose turn failed before it was read ([#797](https://github.com/parallelworks/foundation/issues/797)) ([d1518c5](https://github.com/parallelworks/foundation/commit/d1518c5913abb04f14cbd3a7a024f56f60b7c93c))
+
+## [0.145.1](https://github.com/parallelworks/foundation/compare/ui-v0.145.0...ui-v0.145.1) (2026-11-16)
+
+
+### Bug Fixes
+
+* **ui:** a long transcript draws its last turns and the rest as you scroll up, so a phone no longer closes the tab ([#795](https://github.com/parallelworks/foundation/issues/795)) ([251fdd2](https://github.com/parallelworks/foundation/commit/251fdd2e47eef1850ab9536263701962afeef91f))
+
+## [0.145.0](https://github.com/parallelworks/foundation/compare/ui-v0.144.2...ui-v0.145.0) (2026-11-15)
+
+
+### Features
+
+* **ui:** a page's list in the app frame's navigation folds its groups as the list it stands in for does, and a folded group shows how many it holds ([#790](https://github.com/parallelworks/foundation/issues/790)) ([c0f0258](https://github.com/parallelworks/foundation/commit/c0f0258ce92ba078f426614402ec7793a2379f24))
+
+## [0.144.2](https://github.com/parallelworks/foundation/compare/ui-v0.144.1...ui-v0.144.2) (2026-11-15)
+
+
+### Performance Improvements
+
+* **ui:** a folded run of tool calls draws its calls when it is first opened, not with the transcript ([#791](https://github.com/parallelworks/foundation/issues/791)) ([c71a8b7](https://github.com/parallelworks/foundation/commit/c71a8b7c4c741823ebba0af0d2c171870cf45d72))
+* **ui:** an edit's diff in a transcript is colored when it comes near the screen, not when the transcript is drawn ([#792](https://github.com/parallelworks/foundation/issues/792)) ([2a56795](https://github.com/parallelworks/foundation/commit/2a56795fa40afe77d9b29b81c3c32bc745e7519c))
+
+## [0.144.1](https://github.com/parallelworks/foundation/compare/ui-v0.144.0...ui-v0.144.1) (2026-11-15)
+
+
+### Bug Fixes
+
+* **ui:** a subagent card a turn's end marked interrupted still says so after the subagent finishes ([#787](https://github.com/parallelworks/foundation/issues/787)) ([3955fea](https://github.com/parallelworks/foundation/commit/3955fea9a849ed5dfdcd2825dedd70af3fd270fd))
+
+## [0.144.0](https://github.com/parallelworks/foundation/compare/ui-v0.143.0...ui-v0.144.0) (2026-11-15)
+
+
+### Features
+
+* **ui:** a host without a DOM sets and reads the locale through the headless entry ([#786](https://github.com/parallelworks/foundation/issues/786)) ([6fe09c6](https://github.com/parallelworks/foundation/commit/6fe09c6fc6c8ca49e0ec99af781659aa426acf80))
+
+
+### Bug Fixes
+
+* **ui:** a live time rendered on a server shows when the server started, not when it rendered ([6fe09c6](https://github.com/parallelworks/foundation/commit/6fe09c6fc6c8ca49e0ec99af781659aa426acf80))
+
+## [0.143.0](https://github.com/parallelworks/foundation/compare/ui-v0.142.0...ui-v0.143.0) (2026-11-15)
+
+
+### Features
+
+* **ui:** ↑ in the composer also recalls what a reopened conversation sent before this tab ([#784](https://github.com/parallelworks/foundation/issues/784)) ([dce1516](https://github.com/parallelworks/foundation/commit/dce1516313454153533f74ab4ef90245bd912bbf))
+
+## [0.142.0](https://github.com/parallelworks/foundation/compare/ui-v0.141.0...ui-v0.142.0) (2026-11-15)
+
+
+### Features
+
+* **ui:** typing a :shortcode in the composer lists the matching emoji to pick from ([#782](https://github.com/parallelworks/foundation/issues/782)) ([2bb64ba](https://github.com/parallelworks/foundation/commit/2bb64ba1ef31131f6e1b21297d097184abbb1f3e))
+
+## [0.141.0](https://github.com/parallelworks/foundation/compare/ui-v0.140.0...ui-v0.141.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** the slash command menu says what each command takes, and keeps saying it while its arguments are typed ([#777](https://github.com/parallelworks/foundation/issues/777)) ([ab7e767](https://github.com/parallelworks/foundation/commit/ab7e767bd4c1323fae084f3178578b8112e1d8b4))
+
+## [0.140.0](https://github.com/parallelworks/foundation/compare/ui-v0.139.1...ui-v0.140.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** a host's own Stop beside a session view hands back what waits to the composer, as Escape does ([#778](https://github.com/parallelworks/foundation/issues/778)) ([21bc04e](https://github.com/parallelworks/foundation/commit/21bc04e522ffac9952fd40424bb3e868e2bff7f6))
+
+## [0.139.1](https://github.com/parallelworks/foundation/compare/ui-v0.139.0...ui-v0.139.1) (2026-11-14)
+
+
+### Bug Fixes
+
+* **ui:** stopping an agent's turn strands the messages waiting on it instead of putting them back in the composer ([#775](https://github.com/parallelworks/foundation/issues/775)) ([dcd3636](https://github.com/parallelworks/foundation/commit/dcd3636da022677055ec1096ed0b11c27813de46))
+
+## [0.139.0](https://github.com/parallelworks/foundation/compare/ui-v0.138.0...ui-v0.139.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** messages sent but not read yet can be taken back to edit, with ↑ in an empty composer or Edit under the queue ([#753](https://github.com/parallelworks/foundation/issues/753)) ([1fea5b8](https://github.com/parallelworks/foundation/commit/1fea5b8a6200159ff0f34681807836391a438d56))
+
+## [0.138.0](https://github.com/parallelworks/foundation/compare/ui-v0.137.0...ui-v0.138.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** a message's picture holds its place before its preview has loaded ([#769](https://github.com/parallelworks/foundation/issues/769)) ([ec1558b](https://github.com/parallelworks/foundation/commit/ec1558b41b8f4c32edfc645825a5dbbfe39bf8d8))
+
+
+### Performance Improvements
+
+* **ui:** a reply streaming at the end of a long turn redraws only itself ([#771](https://github.com/parallelworks/foundation/issues/771)) ([37f4b53](https://github.com/parallelworks/foundation/commit/37f4b53f091664fb56e731bccd1cf4e082e215e7))
+
+## [0.137.0](https://github.com/parallelworks/foundation/compare/ui-v0.136.0...ui-v0.137.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** an approval shows its answer as on its way while a host is still sending it ([#767](https://github.com/parallelworks/foundation/issues/767)) ([ed2f8ec](https://github.com/parallelworks/foundation/commit/ed2f8ec771b8c047e38e02cc55d723e863ebac31))
+
+## [0.136.0](https://github.com/parallelworks/foundation/compare/ui-v0.135.1...ui-v0.136.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** paste cards and the default model and allocation import without a DOM ([#764](https://github.com/parallelworks/foundation/issues/764)) ([d05aacb](https://github.com/parallelworks/foundation/commit/d05aacb469a9adf6b5f8cc4eef01b027907dd547))
+
+
+### Performance Improvements
+
+* **ui:** a session view redraws only the reply its host streams, not every message before it ([#765](https://github.com/parallelworks/foundation/issues/765)) ([9201fe2](https://github.com/parallelworks/foundation/commit/9201fe2afe61a3caa6c4eae09cf6fff3cc5365b0))
+
+## [0.135.1](https://github.com/parallelworks/foundation/compare/ui-v0.135.0...ui-v0.135.1) (2026-11-14)
+
+
+### Bug Fixes
+
+* **ui:** a conversation sidebar shows nothing while its list loads ([#761](https://github.com/parallelworks/foundation/issues/761)) ([4cdd8cd](https://github.com/parallelworks/foundation/commit/4cdd8cd779981374264841b14becb0cb88749208))
+* **ui:** an agent's monitor call folds into a run and its header shows the whole script ([#763](https://github.com/parallelworks/foundation/issues/763)) ([acb7b49](https://github.com/parallelworks/foundation/commit/acb7b49599739441d9a5b347ce2164129fb0760e))
+
+## [0.135.0](https://github.com/parallelworks/foundation/compare/ui-v0.134.2...ui-v0.135.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** an agent transcript draws a monitor's events and how it ended ([#759](https://github.com/parallelworks/foundation/issues/759)) ([0030556](https://github.com/parallelworks/foundation/commit/0030556baa69de3efee0a2aec15b0ddec3c3e595))
+
+## [0.134.2](https://github.com/parallelworks/foundation/compare/ui-v0.134.1...ui-v0.134.2) (2026-11-14)
+
+
+### Bug Fixes
+
+* **ui:** an agent transcript says "Thinking" beside the activity line, and on a finished thought whose time was not recorded ([#757](https://github.com/parallelworks/foundation/issues/757)) ([42d001d](https://github.com/parallelworks/foundation/commit/42d001d22108521e8129f9f5b3ca5ba4f2ac5233))
+
+## [0.134.1](https://github.com/parallelworks/foundation/compare/ui-v0.134.0...ui-v0.134.1) (2026-11-14)
+
+
+### Bug Fixes
+
+* **ui:** an agent author's avatar shows initials that read as a person's ([#755](https://github.com/parallelworks/foundation/issues/755)) ([cedde62](https://github.com/parallelworks/foundation/commit/cedde6221e75c6dff030d311f94d707185f3d1da))
+
+## [0.134.0](https://github.com/parallelworks/foundation/compare/ui-v0.133.0...ui-v0.134.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** a host can draw a line under a tool call and keep the call's own drawing ([#751](https://github.com/parallelworks/foundation/issues/751)) ([42a8276](https://github.com/parallelworks/foundation/commit/42a82769c4fe5006ded23f477dff76a369fc4134))
+* **ui:** a message's author avatar names them on hover, and an agent author draws as an agent ([#750](https://github.com/parallelworks/foundation/issues/750)) ([bb3a44d](https://github.com/parallelworks/foundation/commit/bb3a44d30dd4fdc68d9fb80cd4214a192ad79fea))
+
+
+### Bug Fixes
+
+* **ui:** hovering a queued message covers its Remove link with the copy button ([#752](https://github.com/parallelworks/foundation/issues/752)) ([9002be0](https://github.com/parallelworks/foundation/commit/9002be02f4131dbeb81a8cc6e3258d3ece8644f8))
+
+## [0.133.0](https://github.com/parallelworks/foundation/compare/ui-v0.132.0...ui-v0.133.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** a host can open the images in its own composer in the chat's image viewer ([#749](https://github.com/parallelworks/foundation/issues/749)) ([bde6542](https://github.com/parallelworks/foundation/commit/bde65428c186ff9e2eaf7962e14755b83c44c152))
+
+
+### Bug Fixes
+
+* **ui:** an answered question's card doesn't make clear which answer the reader gave ([#747](https://github.com/parallelworks/foundation/issues/747)) ([edefac4](https://github.com/parallelworks/foundation/commit/edefac49a85993333a7e9cd8289057b28280dc55))
+
+## [0.132.0](https://github.com/parallelworks/foundation/compare/ui-v0.131.0...ui-v0.132.0) (2026-11-14)
+
+
+### Features
+
+* **ui:** the formatters, strings and clock import without a DOM ([#746](https://github.com/parallelworks/foundation/issues/746)) ([5440ad8](https://github.com/parallelworks/foundation/commit/5440ad8e4c6414d5507ae38e0e79c9d259adc793))
+
+
+### Bug Fixes
+
+* **ui:** a screen reader announces the effort picker's chip as only its level, such as "high" ([#744](https://github.com/parallelworks/foundation/issues/744)) ([d77d349](https://github.com/parallelworks/foundation/commit/d77d349398fcc6e4de07792b44c34ab79a4c46fb))
+
+## [0.131.0](https://github.com/parallelworks/foundation/compare/ui-v0.130.0...ui-v0.131.0) (2026-11-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** the effort picker has five levels, the same for every model, and its chip keeps one width as the level changes ([#737](https://github.com/parallelworks/foundation/issues/737))
+
+### Features
+
+* **ui:** the effort picker has five levels, the same for every model, and its chip keeps one width as the level changes ([#737](https://github.com/parallelworks/foundation/issues/737)) ([177c5b1](https://github.com/parallelworks/foundation/commit/177c5b138d145a7ba403a269946e6d0d01888f78))
+
+## [0.130.0](https://github.com/parallelworks/foundation/compare/ui-v0.129.0...ui-v0.130.0) (2026-11-13)
+
+
+### Features
+
+* **ui:** the chat's types and logic import without its components ([#740](https://github.com/parallelworks/foundation/issues/740)) ([be1a545](https://github.com/parallelworks/foundation/commit/be1a545e55a8d40b4abfab39a88a77dad702deb9))
+
+
+### Bug Fixes
+
+* **ui:** Escape stops a session's turn only while the session view is on screen ([#741](https://github.com/parallelworks/foundation/issues/741)) ([598fcda](https://github.com/parallelworks/foundation/commit/598fcda7862e70c415f41af6bbb87249027cf050))
+
+## [0.129.0](https://github.com/parallelworks/foundation/compare/ui-v0.128.0...ui-v0.129.0) (2026-11-13)
+
+
+### Features
+
+* **ui:** a page's list in the app frame's navigation can show more items under the new one ([#738](https://github.com/parallelworks/foundation/issues/738)) ([a606975](https://github.com/parallelworks/foundation/commit/a606975c5f906f3aceaade4a22dcd0bb76a52df0))
+
+## [0.128.0](https://github.com/parallelworks/foundation/compare/ui-v0.127.0...ui-v0.128.0) (2026-11-13)
+
+
+### Features
+
+* **ui:** a page's list can take the app frame's navigation on a narrow screen ([#735](https://github.com/parallelworks/foundation/issues/735)) ([4e006ed](https://github.com/parallelworks/foundation/commit/4e006edae9b207c05396e40da4f11b11a0cfb04f))
+
+
+### Bug Fixes
+
+* **ui:** a transcript that loads before the markdown renderer shows its replies as raw text, then reflows ([#734](https://github.com/parallelworks/foundation/issues/734)) ([9fdb303](https://github.com/parallelworks/foundation/commit/9fdb303bfe0badb890a367a0e33e3e25b0706af1))
+
+## [0.127.0](https://github.com/parallelworks/foundation/compare/ui-v0.126.0...ui-v0.127.0) (2026-11-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** icons, the visual editors' text and the file explorer's defaults load with the pages that show them ([#732](https://github.com/parallelworks/foundation/issues/732))
+
+### Bug Fixes
+
+* **ui:** a run's graph zooms back out at each update after you zoom in ([#713](https://github.com/parallelworks/foundation/issues/713)) ([ceee330](https://github.com/parallelworks/foundation/commit/ceee33072853c6bd70b6b21f622c663352b79aaa))
+
+
+### Performance Improvements
+
+* **ui:** icons, the visual editors' text and the file explorer's defaults load with the pages that show them ([#732](https://github.com/parallelworks/foundation/issues/732)) ([fa0dd55](https://github.com/parallelworks/foundation/commit/fa0dd5597cfeb42a0fd7527bd5914f5afb80f66f))
+
+## [0.126.0](https://github.com/parallelworks/foundation/compare/ui-v0.125.0...ui-v0.126.0) (2026-11-12)
+
+
+### Features
+
+* **ui:** an approval's directory option can name the directory it opens ([#731](https://github.com/parallelworks/foundation/issues/731)) ([e0c3fd3](https://github.com/parallelworks/foundation/commit/e0c3fd30eab8aa3a45a45abfea24db906c1b4767))
+* **ui:** hosts can start loading the markdown renderer before any markdown shows ([#728](https://github.com/parallelworks/foundation/issues/728)) ([27885b1](https://github.com/parallelworks/foundation/commit/27885b1fb9978d27cbdd53ebe411391685dd391b))
+
+
+### Bug Fixes
+
+* **ui:** a picture a tool call returned opens as its blurry preview, not the full image ([#730](https://github.com/parallelworks/foundation/issues/730)) ([0d13ca3](https://github.com/parallelworks/foundation/commit/0d13ca371365b3b7c3c3eb980b6af37cbcdefeeb))
+
+## [0.125.0](https://github.com/parallelworks/foundation/compare/ui-v0.124.1...ui-v0.125.0) (2026-11-12)
+
+
+### Features
+
+* **ui:** an effort picker sets how hard the model thinks, on a slider from faster to smarter ([#725](https://github.com/parallelworks/foundation/issues/725)) ([f1b808b](https://github.com/parallelworks/foundation/commit/f1b808ba38005c7a3073a2b1912ba904e2559eb8))
+
+
+### Bug Fixes
+
+* **ui:** a command that only opens a picker moves a reader scrolled up to an earlier turn to the newest message ([#727](https://github.com/parallelworks/foundation/issues/727)) ([944016e](https://github.com/parallelworks/foundation/commit/944016e675d96ea96d6ef0204891c4e4bf8ce4ae))
+* **ui:** a transcript scrolls itself to the newest turn a moment after it opens ([#723](https://github.com/parallelworks/foundation/issues/723)) ([cedc9eb](https://github.com/parallelworks/foundation/commit/cedc9eb45ddbacb804b44d565d27cf744d6912a2))
+* **ui:** nested sidebar items lose width to a deep indent ([#722](https://github.com/parallelworks/foundation/issues/722)) ([bb7dc27](https://github.com/parallelworks/foundation/commit/bb7dc27755d710af2ccf033f8962aaf637ed6f19))
+* **ui:** sending a message while scrolled up to an earlier turn leaves the view there ([#724](https://github.com/parallelworks/foundation/issues/724)) ([b9aed4b](https://github.com/parallelworks/foundation/commit/b9aed4bf193f122eef9597212df7bd8ac268ac29))
+
+## [0.124.1](https://github.com/parallelworks/foundation/compare/ui-v0.124.0...ui-v0.124.1) (2026-11-12)
+
+
+### Bug Fixes
+
+* **ui:** a turn stopped for a reason other than the user reads as the model's words, in brackets ([#720](https://github.com/parallelworks/foundation/issues/720)) ([a8ffa99](https://github.com/parallelworks/foundation/commit/a8ffa99a06eb5dfac4d8939f77d9899fcbe2e955))
+
+## [0.124.0](https://github.com/parallelworks/foundation/compare/ui-v0.123.0...ui-v0.124.0) (2026-11-12)
+
+
+### Features
+
+* **ui:** session transcripts can pin the prompt of the turn in view ([#717](https://github.com/parallelworks/foundation/issues/717)) ([bf9c520](https://github.com/parallelworks/foundation/commit/bf9c520950de5c90521e3b4b1c44ae48407f5f74))
+
+## [0.123.0](https://github.com/parallelworks/foundation/compare/ui-v0.122.3...ui-v0.123.0) (2026-11-12)
+
+
+### Features
+
+* **ui:** a command the person ran keeps its answer under their message, with a plan it showed in a box ([#714](https://github.com/parallelworks/foundation/issues/714)) ([d7f4cdc](https://github.com/parallelworks/foundation/commit/d7f4cdc36d2aca61f1e33909e3f8a787a063a6db))
+
+
+### Bug Fixes
+
+* **ui:** a first message that fails to send leaves the composer empty ([#715](https://github.com/parallelworks/foundation/issues/715)) ([3c90a89](https://github.com/parallelworks/foundation/commit/3c90a896d77cd627fb92a39a13e842277cc89317))
+* **ui:** deleting a sidebar group's last row from the keyboard moves focus to the next group's heading, not its first row ([#710](https://github.com/parallelworks/foundation/issues/710)) ([8d1dcbb](https://github.com/parallelworks/foundation/commit/8d1dcbbf063e9645ca02ab405efeeaa609a79b9e))
+
+## [0.122.3](https://github.com/parallelworks/foundation/compare/ui-v0.122.2...ui-v0.122.3) (2026-11-11)
+
+
+### Bug Fixes
+
+* **ui:** agent transcripts show a declined, unattended or stopped call as one, and read like the terminal ([#711](https://github.com/parallelworks/foundation/issues/711)) ([8795c5a](https://github.com/parallelworks/foundation/commit/8795c5a1badb0b8632cda19c1cf04d0cfdb1ed68))
+
+## [0.122.2](https://github.com/parallelworks/foundation/compare/ui-v0.122.1...ui-v0.122.2) (2026-11-11)
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 for the net/http server crash advisory, with the open Go and npm updates ([#705](https://github.com/parallelworks/foundation/issues/705)) ([a3a7067](https://github.com/parallelworks/foundation/commit/a3a7067014eadfb9596ff47d9b2a67cbcbddae89))
+* **ui:** a conversation sidebar or stage row cut short has no way to read its whole title ([#703](https://github.com/parallelworks/foundation/issues/703)) ([ddc59d7](https://github.com/parallelworks/foundation/commit/ddc59d780027a72857ffe3f64c46ea1756c1ff4b))
+
+## [0.122.1](https://github.com/parallelworks/foundation/compare/ui-v0.122.0...ui-v0.122.1) (2026-11-11)
+
+
+### Bug Fixes
+
+* **ui:** a band crosses the page behind the composer where a new conversation starts, when the panel color is translucent ([#696](https://github.com/parallelworks/foundation/issues/696)) ([90d79f5](https://github.com/parallelworks/foundation/commit/90d79f5a56fffae60cb691453538288af62d373e))
+
+## [0.122.0](https://github.com/parallelworks/foundation/compare/ui-v0.121.0...ui-v0.122.0) (2026-11-11)
+
+
+### Features
+
+* **ui:** arrow keys move between conversation sidebar rows, and a row can take keys such as Backspace to delete ([#695](https://github.com/parallelworks/foundation/issues/695)) ([f09e860](https://github.com/parallelworks/foundation/commit/f09e8603783a38e1de4dbaac847371f59c8b4631))
+* **ui:** typing the closing colon of an emoji shortcode in the composer turns it into its emoji ([#693](https://github.com/parallelworks/foundation/issues/693)) ([887656a](https://github.com/parallelworks/foundation/commit/887656a0dba9c587fda82a19f4e1229256daa3c4))
+
+## [0.121.0](https://github.com/parallelworks/foundation/compare/ui-v0.120.0...ui-v0.121.0) (2026-11-11)
+
+
+### Features
+
+* **ui:** a confirmation moves focus on from the row it removes ([#684](https://github.com/parallelworks/foundation/issues/684)) ([f0e4e81](https://github.com/parallelworks/foundation/commit/f0e4e810840fb2d4fe61d6275e3f31e9a03da1e6))
+* **ui:** hosts can read the draft a composer holds ([#686](https://github.com/parallelworks/foundation/issues/686)) ([cc1878e](https://github.com/parallelworks/foundation/commit/cc1878ef314cbc062af07de3c82d795002fcd541))
+
+
+### Bug Fixes
+
+* **ui:** a free-text field holding a value no suggestion matches opens an empty list from its button ([#682](https://github.com/parallelworks/foundation/issues/682)) ([2aabc5d](https://github.com/parallelworks/foundation/commit/2aabc5d12bf391163a5559061b5a8dd85a95b870))
+* **ui:** a long chip label in a multiple Combobox ends in an ellipsis, its × in view ([#690](https://github.com/parallelworks/foundation/issues/690)) ([73f9746](https://github.com/parallelworks/foundation/commit/73f9746cfb576dd7287c4cec9404582d06ec54e6))
+* **ui:** an allowed tool call splits its run instead of folding into it ([#692](https://github.com/parallelworks/foundation/issues/692)) ([0dab277](https://github.com/parallelworks/foundation/commit/0dab277a7e6dac2a34e6b09ecd28d1db833b73bf))
+* **ui:** on a phone, a list of fixed table layout shows its selection checkboxes whole, and they take a press ([#691](https://github.com/parallelworks/foundation/issues/691)) ([2c7a583](https://github.com/parallelworks/foundation/commit/2c7a583c0ed1a6fef19c251d3e771e3117268d70))
+
 ## [0.120.0](https://github.com/parallelworks/foundation/compare/ui-v0.119.3...ui-v0.120.0) (2026-11-07)
 
 

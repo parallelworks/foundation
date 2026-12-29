@@ -1,14 +1,18 @@
 import {
   type CSSProperties,
+  memo,
   type ReactNode,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from 'react'
 import { cx } from '../cx'
 import { DownloadIcon } from '../icons'
+import { CodeLine } from './CodeLine'
 import { CopyButton } from './CopyButton'
 import type { CodeToken } from './codeHighlight'
 import { IconButton } from './IconButton'
@@ -43,8 +47,8 @@ export interface CodeBlockProps {
   fill?: boolean | undefined
   /** The tallest it grows before it scrolls, as a CSS length or in pixels. */
   maxHeight?: number | string | undefined
-  /** The code is still arriving: highlighting is not cached, and the block
-   *  keeps its end in view while it is scrolled there. */
+  /** The code is still arriving: each chunk is colored as it is drawn, and the
+   *  block keeps its end in view while it is scrolled there. */
   streaming?: boolean | undefined
   /** On a phone, reaches past the host's content padding (`p-4`) to the
    *  container's edges, without corners, so long lines get the screen's width. */
@@ -52,61 +56,228 @@ export interface CodeBlockProps {
   className?: string | undefined
 }
 
-interface Highlighted {
+// A line is drawn again only when its text or tokens change, so a block that
+// streams in redraws the line still arriving, not every line above it.
+const Line = memo(CodeLine)
+
+type Highlighting = typeof import('./codeHighlight')
+
+// The highlighter loads with the first block that renders, never with the page. Once it has, a
+// block colors its code as it draws it.
+let highlighting: Highlighting | undefined
+let loadingHighlighting: Promise<Highlighting> | undefined
+
+function loadHighlighting(): Promise<Highlighting> {
+  loadingHighlighting ??= import('./codeHighlight').then((module) => {
+    highlighting = module
+    return module
+  })
+  return loadingHighlighting
+}
+
+interface Waiting {
+  box: RefObject<HTMLElement | null>
   source: string
   language: string
-  lines: CodeToken[][]
+  color: () => void
+  /** The tokenizer reading the block and how much of its code it has read, once begun. */
+  read?: { tokenizer: InstanceType<Highlighting['CodeTokenizer']>; at: number }
 }
 
-// The highlighter loads with the first block that renders, never with the page.
-function useHighlighted(source: string, language: string, streaming: boolean) {
-  const [state, setState] = useState<Highlighted | null>(null)
-  const latest = useRef({ source, language })
-  latest.current = { source, language }
-  useEffect(() => {
-    let mounted = true
-    // A result can land after newer code has come in, as one does while it
-    // streams; it still colors the lines the newer code shares with it.
-    const accept = (lines: CodeToken[][]) => {
-      const now = latest.current
-      if (mounted && now.language === language && now.source.startsWith(source)) {
-        setState({ source, language, lines })
+// Whole blocks drawn plain until their colors are worked out, nearest the view first, a slice of
+// time at a time. Blocks in view are colored as the commit that draws them ends, for a slice, and
+// what that leaves follows in turns of their own, so neither a page of code nor the first block in
+// a language, whose grammar compiles as it is first read, holds the page up for longer than that.
+const waiting = new Set<Waiting>()
+const awaitingGrammar = new Set<string>()
+let checkQueued = false
+let turnQueued = false
+
+// How long a turn at coloring runs before the page gets the thread back.
+const COLOR_SLICE_MS = 4
+// Each step reads at least this much more of a block's code, to the end of a line, and at least a
+// sixty-fourth of it, so most blocks are read in one step and a long one in a bounded number.
+const COLOR_STEP = 1024
+const STEPS_PER_BLOCK = 64
+
+/** How far the block is from the viewport, or Infinity for one that isn't shown. */
+function distanceFromView(el: Element | null): number {
+  const box = el?.getBoundingClientRect()
+  if (!box || box.height === 0) {
+    return Number.POSITIVE_INFINITY
+  }
+  if (box.right <= 0 || box.left >= innerWidth) {
+    return Number.POSITIVE_INFINITY
+  }
+  return box.top >= innerHeight ? box.top - innerHeight : box.bottom <= 0 ? -box.bottom : 0
+}
+
+/** Loads the grammars waiting blocks need. One that loads colors nothing in the turn that made it. */
+function loadGrammars(h: Highlighting) {
+  for (const entry of waiting) {
+    if (!h.isReady(entry.language) && !awaitingGrammar.has(entry.language)) {
+      awaitingGrammar.add(entry.language)
+      const loaded = () => {
+        awaitingGrammar.delete(entry.language)
+        colorLater()
       }
+      h.load(entry.language).then(loaded, () => awaitingGrammar.delete(entry.language))
     }
-    import('./codeHighlight')
-      .then(({ highlightCode }) => {
-        const ready = highlightCode(source, language, streaming, accept)
-        if (ready) {
-          accept(ready)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      mounted = false
-    }
-  }, [source, language, streaming])
-  return state
+  }
 }
 
-// Each line's tokens, or null for a line still shown plain: one not
-// highlighted yet, or one that changed since it was.
-function tokensFor(state: Highlighted | null, source: string, language: string, count: number) {
-  const out: (CodeToken[] | null)[] = new Array(count).fill(null)
-  if (!state || state.language !== language || !source.startsWith(state.source)) {
-    return out
+/** Loads the grammars waiting blocks need, and colors the blocks in view whose grammar is ready
+ *  for a slice. */
+function colorInView(h: Highlighting) {
+  loadGrammars(h)
+  colorSome(h, true)
+}
+
+/** Once for every block a commit draws, after them all. */
+function afterCommit() {
+  checkQueued = false
+  if (highlighting) {
+    colorInView(highlighting)
+  } else {
+    loadHighlighting().then(colorInView, () => {})
   }
-  if (state.source === source) {
-    if (state.lines.length === count) {
-      return state.lines
+}
+
+type PostTask = (callback: () => void) => Promise<unknown>
+
+// A task of its own, which a run of them is never held back between as nested timeouts are, each
+// at least 4ms after the one before once they nest five deep.
+function nextTurn(callback: () => void) {
+  const scheduler = (globalThis as { scheduler?: { postTask?: PostTask } }).scheduler
+  if (scheduler?.postTask) {
+    scheduler.postTask(callback)
+    return
+  }
+  const { port1, port2 } = new MessageChannel()
+  port1.onmessage = () => {
+    port1.close()
+    callback()
+  }
+  port2.postMessage(null)
+}
+
+function colorLater() {
+  if (!turnQueued && waiting.size > 0) {
+    turnQueued = true
+    nextTurn(() => {
+      turnQueued = false
+      if (highlighting) {
+        colorSome(highlighting, false)
+      }
+    })
+  }
+}
+
+/** Reads the next lines of a block until the slice is up; true once the block is colored. The
+ *  grammar carries on from one step to the next, so the block reads as it does read whole. */
+function colorLines(h: Highlighting, entry: Waiting, start: number): boolean {
+  // Another block of the same code may have been colored since this one began.
+  if (h.cachedHighlight(entry.source, entry.language)) {
+    waiting.delete(entry)
+    entry.color()
+    return true
+  }
+  entry.read ??= { tokenizer: new h.CodeTokenizer(), at: 0 }
+  const read = entry.read
+  // Code with no grammar has no state to carry from one step to the next, so it is read whole.
+  const step = h.hasGrammar(entry.language)
+    ? Math.max(COLOR_STEP, Math.ceil(entry.source.length / STEPS_PER_BLOCK))
+    : Number.POSITIVE_INFINITY
+  do {
+    const end = entry.source.indexOf('\n', read.at + step - 1)
+    if (end < 0) {
+      h.highlight(entry.source, entry.language, read.tokenizer)
+      waiting.delete(entry)
+      entry.color()
+      return true
     }
-    return out
+    read.at = end + 1
+    read.tokenizer.tokenize(entry.source.slice(0, read.at), entry.language)
+  } while (performance.now() - start < COLOR_SLICE_MS)
+  return false
+}
+
+/** Colors the waiting blocks whose grammar is ready, nearest the view first, or those in view
+ *  alone, for a slice of time, and leaves the rest to later turns. */
+function colorSome(h: Highlighting, inViewOnly: boolean) {
+  const nearest = [...waiting]
+    .filter((entry) => h.isReady(entry.language))
+    .map((entry) => ({ entry, distance: distanceFromView(entry.box.current) }))
+    .filter(({ distance }) => !inViewOnly || distance === 0)
+    .sort((a, b) => a.distance - b.distance)
+  // After measuring, which may lay the page out: a slice spent on that would color nothing.
+  const start = performance.now()
+  for (const { entry } of nearest) {
+    if (performance.now() - start >= COLOR_SLICE_MS) {
+      break
+    }
+    colorLines(h, entry, start)
   }
-  // The last line of an older result may have been cut short.
-  const settled = Math.min(state.source.split('\n').length - 1, state.lines.length, count)
-  for (let i = 0; i < settled; i++) {
-    out[i] = state.lines[i] ?? null
+  if ([...waiting].some((entry) => h.isReady(entry.language))) {
+    colorLater()
   }
-  return out
+}
+
+function waitForColor(entry: Waiting): () => void {
+  waiting.add(entry)
+  if (!checkQueued) {
+    checkQueued = true
+    queueMicrotask(afterCommit)
+  }
+  return () => {
+    waiting.delete(entry)
+  }
+}
+
+// Each line's tokens, or null while the block shows its code plain. Code that streams in, and a
+// block colored once already, is colored in the same commit that draws it; a whole block waits
+// its turn the first time.
+function useHighlighted(
+  source: string,
+  language: string,
+  streaming: boolean,
+  box: RefObject<HTMLElement | null>,
+): CodeToken[][] | null {
+  const [colored, setColored] = useState(false)
+  const [, wake] = useReducer((n: number) => n + 1, 0)
+  const tokenizer = useRef<InstanceType<Highlighting['CodeTokenizer']> | null>(null)
+  const h = highlighting
+  const ready = !!h?.isReady(language)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `ready` is when `h` can tokenize `language`
+  const rows = useMemo(() => {
+    if (!h || !ready) {
+      return null
+    }
+    tokenizer.current ??= new h.CodeTokenizer()
+    const own = tokenizer.current
+    if (streaming) {
+      return own.tokenize(source, language)
+    }
+    return (
+      h.cachedHighlight(source, language) ??
+      (colored || own.started ? h.highlight(source, language, own) : null)
+    )
+  }, [h, ready, source, language, streaming, colored])
+  const plain = rows === null
+  useEffect(() => {
+    if (!plain) {
+      return
+    }
+    if (!streaming && !colored) {
+      return waitForColor({ box, source, language, color: () => setColored(true) })
+    }
+    loadHighlighting()
+      .then((module) => module.load(language))
+      .then(wake)
+      .catch(() => {})
+    return undefined
+  }, [plain, streaming, colored, box, source, language])
+  return rows
 }
 
 function isScrollable(el: HTMLElement) {
@@ -148,12 +319,30 @@ export function CodeBlock({
   // A final newline ends the last line rather than starting an empty one.
   const source = code.endsWith('\n') ? code.slice(0, -1) : code
   const lines = useMemo(() => source.split('\n'), [source])
-  const highlighted = useHighlighted(source, language, streaming)
-  const tokens = tokensFor(highlighted, source, language, lines.length)
+  const body = useRef<HTMLDivElement>(null)
+  const highlighted = useHighlighted(source, language, streaming, body)
+  const tokens = highlighted?.length === lines.length ? highlighted : null
   const numbered = lineNumbers ?? lines.length > 1
   const lastLine = startLine + lines.length - 1
 
-  const body = useRef<HTMLDivElement>(null)
+  // While code streams in, the end stays in view unless the reader has scrolled up to read. The
+  // chunk that ends the code usually brings its last lines too, so that one is followed as well.
+  const follow = useRef(streaming)
+  const wasStreaming = useRef(streaming)
+  useLayoutEffect(() => {
+    follow.current = streaming || wasStreaming.current
+    if (!streaming && wasStreaming.current) {
+      // Past the frame that draws the code's end, whose sizes are observed after its first
+      // animation frame callbacks.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          follow.current = false
+        }),
+      )
+    }
+    wasStreaming.current = streaming
+  }, [streaming])
+
   const [scrollable, setScrollable] = useState(false)
   // Only a block that scrolls takes focus, so the keys can scroll it; one
   // that shows all of its code is no stop on the way through the page.
@@ -166,23 +355,23 @@ export function CodeBlock({
     if (typeof ResizeObserver === 'undefined') {
       return
     }
-    const observer = new ResizeObserver(() => setScrollable(isScrollable(el)))
+    // The end is followed when the code's size changes, once the browser has laid it out, so a
+    // chunk that adds no line costs no layout. The reader is at the end if they were at the end
+    // the block had before it changed, and a block that has just been drawn is read from its end.
+    let end = 0
+    const observer = new ResizeObserver(() => {
+      if (follow.current && el.scrollTop >= end - 4) {
+        el.scrollTop = el.scrollHeight
+      }
+      end = el.scrollHeight - el.clientHeight
+      setScrollable(isScrollable(el))
+    })
     observer.observe(el)
     if (el.firstElementChild) {
       observer.observe(el.firstElementChild)
     }
     return () => observer.disconnect()
   }, [])
-
-  // While code streams in, the end stays in view unless the reader has
-  // scrolled up to read.
-  const atEnd = useRef(true)
-  useLayoutEffect(() => {
-    const el = body.current
-    if (streaming && el && atEnd.current && source) {
-      el.scrollTop = el.scrollHeight
-    }
-  }, [source, streaming])
 
   const name = label ?? (typeof title === 'string' ? title : t.codeOf(language))
   const heading = title ?? language
@@ -240,52 +429,24 @@ export function CodeBlock({
           fill && 'min-h-0 flex-1',
         )}
         style={bodyStyle}
-        onScroll={(e) => {
-          const el = e.currentTarget
-          atEnd.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 4
-        }}
         {...(scrollable ? { tabIndex: 0, role: 'region', 'aria-label': name } : {})}
       >
         <pre
           className={cx(
-            'm-0 px-4 pt-0.5 pb-3.5 font-mono text-sm leading-[1.6]',
+            'm-0 pt-0.5 pb-3.5 pl-4 font-mono text-sm leading-[1.6]',
             wrap ? 'w-full' : 'w-max min-w-full',
           )}
         >
           <code className="block" style={codeStyle}>
             {lines.map((line, i) => (
-              <span
+              <Line
                 // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
                 key={i}
-                className={cx(
-                  'flex min-h-[1lh] items-baseline',
-                  numbered &&
-                    'before:mr-4 before:w-(--code-gutter) before:shrink-0 before:text-right before:font-mono before:text-[0.8125rem] before:text-(--theme-muted-text-color)/60 before:content-[counter(line)] before:[counter-increment:line]',
-                )}
-              >
-                <span
-                  className={cx(
-                    'min-w-0',
-                    wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre',
-                  )}
-                >
-                  {tokens[i]
-                    ? tokens[i].map((token, j) => (
-                        <span
-                          // biome-ignore lint/suspicious/noArrayIndexKey: tokens are positional
-                          key={j}
-                          style={
-                            token.color || token.fontStyle
-                              ? { color: token.color, fontStyle: token.fontStyle }
-                              : undefined
-                          }
-                        >
-                          {token.content}
-                        </span>
-                      ))
-                    : line}
-                </span>
-              </span>
+                text={line}
+                tokens={tokens?.[i] ?? null}
+                numbered={numbered}
+                wrap={wrap}
+              />
             ))}
           </code>
         </pre>

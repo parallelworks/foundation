@@ -5,7 +5,7 @@ export const positionerClassName = 'z-(--layer-popover) outline-none data-anchor
 
 // With reduced motion a popup only fades: the scale is the movement.
 const enterExit =
-  'origin-(--transform-origin) transition-[transform,opacity] duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100'
+  'origin-(--transform-origin) transition-[scale,opacity] duration-100 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100'
 
 /** The opaque surface a popover stands on, and its shadow: what is under it never shows
  *  through, such as a chart's marks under its tooltip. */
@@ -33,8 +33,7 @@ export const cardClassName = `overflow-hidden rounded-lg border border-(--theme-
 /** Where a popup opens: under an element, such as the button that opened it, or
  *  at a pointer event's point, which then moves with the element it landed on. */
 export type FloatingAnchor =
-  | Element
-  | { clientX: number; clientY: number; currentTarget?: EventTarget | null }
+  Element | { clientX: number; clientY: number; currentTarget?: EventTarget | null }
 
 /** A popup positioner's anchor: an element, or a point that reads its place each frame. */
 export type PositionerAnchor =

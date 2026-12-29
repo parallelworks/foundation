@@ -98,7 +98,7 @@ Describe the app in `dev.json` at the repository root:
 | `dev status [--json]` | Show the running dev's services, their states and URLs; `--json` adds its ports, pid and version |
 | `dev start`, `stop`, `restart` *service* | Drive one service of the running dev; `restart` rebuilds a server |
 | `dev logs [service...] [-f]` | Print services' output from the latest run (all of them when none is named), and with `-f` keep following it |
-| `dev up [service...]` | Start dev in the background, and return once its services are up (or with why not); `--for 2h` stops it later |
+| `dev up [service...]` | Start dev in the background, and return once its services are up (or with why not); `--for 2h` stops it later, and it stops itself once no client has reached it for `--idle` (12h; `--idle 0` never) |
 | `dev down [checkout]` | Stop the dev running here, or the one running in a checkout `dev ps` lists, from anywhere; `kill <pid>` does the same |
 | `dev use profile[,profile]` | Switch this checkout's profiles, restarting the dev running here |
 | `dev profiles` | List the profiles `dev.json` defines, marking those in use |
@@ -114,6 +114,11 @@ Data and each service's latest log live in `.devstack/` beside `dev.json`, or
 `--dir`. The command finds `dev.json` from the working directory up, which is
 how `go -C tools tool dev` finds it from `tools/`. A Postgres left running by a stack that was
 killed is stopped on the next start.
+
+A log holds up to 10 MB. Past that its output moves to `<service>.log.1`,
+replacing what was there, and the log starts over, so each keeps its latest 10
+to 20 MB however long the service runs. `dev logs`, the view and `dev mcp` read
+both files. The log is emptied in place, so `tail -f` on it goes on following.
 
 ### `dev.json` fields
 
@@ -132,7 +137,7 @@ and `{instance}`; values in `env` may also use `${NAME}` (see
 | `env`, `envFile` | Every command's environment, and a dotenv file over it (default `.env`) ([Environment](#environment)) |
 | `before` | Commands run in order before anything starts |
 | `services` | The services, below |
-| `profiles`, `defaultProfiles` | Setups to choose between per checkout, and those used until one is chosen ([Profiles](#profiles)) |
+| `profiles`, `defaultProfiles` | Setups to choose between per checkout, and those used until one is chosen, here or, for a git worktree, in its main checkout ([Profiles](#profiles)) |
 | `command` | The command a global `dev` runs here instead of itself, for an app with its own ([Your own command](#your-own-command)) |
 
 | Service field | |
@@ -186,7 +191,11 @@ A service with `build` is a server: built, run, and rebuilt and restarted when
 a file with one of its `extensions` (default `.go`) changes under its `watch`
 directories (default its `dir`). A build that fails stops it until the next
 change, so nothing runs stale code, and only one service builds at a time, so
-several servers do not exhaust a laptop's memory. A service without `build`
+several servers do not exhaust a laptop's memory. A Go server keeps running
+when a build writes the same program again, as after a change to a test or to
+a package it does not use; `dev restart` restarts it anyway. That needs `run`
+to start the file the build writes, and `extensions` to be only `.go`: any
+other server restarts after every build. A service without `build`
 runs once; if it exits, it is left stopped so its error is not buried under
 restarts.
 
@@ -230,7 +239,13 @@ terminal: `dev up` starts it in the background and returns once it is up (or
 with the services' errors), `dev status --json` gives its URLs and ports,
 `dev exec -- make test` runs tests against that checkout's stack, `dev logs`
 reads output, and `dev down` stops it. A detached dev also stops itself when
-its checkout is deleted, as a finished worktree is, and after `--for`.
+its checkout is deleted, as a finished worktree is, after `--for`, and once no
+client has reached it for `--idle` (12 hours by default; `--idle 0` never): a
+client is any `dev` command for it, such as `status`, `logs`, `exec` or
+`restart`, or a view attached to it; `dev ps`, which reaches every dev, does not
+count. One a tool starts and never stops would otherwise run until the machine
+does, and a worktree's dev holds its memory and its file watchers the whole
+time.
 
 `dev mcp` offers the same as tools over the Model Context Protocol: `up`,
 `status`, `logs` (with `match` to filter), `start`, `stop`, `restart`, `wait`
@@ -273,14 +288,21 @@ goes below `--go-cache`, oldest first, until the disk has that much free or
 the cache is empty, so a burst of builds between runs cannot fill the disk.
 `--min-free 0` sets no floor, and `--go-cache 0` leaves the cache alone.
 
+That is the cache `go env GOCACHE` names. Tools that build in a sandbox often
+keep one of their own, which grows the same way: `--go-cache-dir <directory>`
+trims it too, to `--go-cache` as well, and can be given more than once.
+
 Removing entries under a running build breaks it ("could not import ...: no
 such file or directory"), so while any `go build`, `test`, `vet`, `fix`,
 `run`, `install`, `list` or `generate`, a compiler or linker, or
-`golangci-lint` is running, the trim keeps everything used since an hour
-before the oldest of them started, with a note naming it. Builds that run
-back to back still let it trim what none of them can be reading. A `go run`
-whose program has started counts as done building, and `gopls` does not
-count.
+`golangci-lint` is running, the trim keeps everything used since the oldest of
+them started, with a note naming it. Each cache is held back only by the builds
+using it, as `GOCACHE` and `go env -w` in their environment say, so a long
+build in a sandbox does not stop the trim of your own cache. A build whose
+environment dev cannot read, such as another user's, holds back every cache.
+Builds that run back to back still let it trim what none of them can be
+reading. A `go run` whose program has started counts as done building, and
+`gopls` does not count.
 
 ### On a schedule
 
@@ -290,12 +312,14 @@ finished worktree changes nothing, and one during builds leaves what they may
 be reading, so running often is cheap and keeps up with bursts of builds.
 Each install adds its repositories (default: the one here) to those already
 scheduled, and the flags it is given replace the schedule's, while the rest
-keep their scheduled values; `--replace` schedules only this call's
+keep their scheduled values (`--go-cache-dir ''` drops the extra caches);
+`--replace` schedules only this call's
 repositories and flags instead. Every change prints the whole schedule:
 
 ```sh
 dev clean --install ~/src/app ~/src/lib
 dev clean --install --go-cache 25GB   # in ~/src/app: lower one limit, keeping the rest
+dev clean --install --go-cache-dir ~/.cache/sandbox/go-build   # trim a second cache too
 dev clean --status                    # show the schedule, changing nothing
 dev clean --uninstall ~/src/lib       # stop cleaning one repository
 dev clean --uninstall                 # stop the schedule
@@ -362,7 +386,9 @@ machine or a shared remote one. Each can set `env`, include other profiles
 
 `dev --profile remote` (or `remote-db,local-cache` to mix) chooses, and the
 checkout keeps the choice until it chooses again; `dev profiles` lists them,
-marking the ones in use. `dev use remote` switches a dev that is running: it
+marking the ones in use. A git worktree that has not chosen uses its main
+checkout's choice, when its own `dev.json` defines those profiles.
+`dev use remote` switches a dev that is running: it
 stops its services and starts again with the new profiles, keeping its ports
 where they are free (with nothing running, it records the choice). In the
 view, `p` picks a profile the same way. Chosen profiles set their env over the base, in the

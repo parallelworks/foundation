@@ -377,10 +377,14 @@ function useActionsFit(
       }
       const folded = rowWidth < FOLD_WIDTH
       const key = (id: string, fold: boolean) => `${fold ? 'folded' : 'full'}:${id}`
-      const items = [...end.querySelectorAll<HTMLElement>('[data-header-action]')].map(
-        (el) => el.dataset['headerAction'] ?? '',
+      const actions = [...end.querySelectorAll<HTMLElement>('[data-header-action]')]
+      const items = actions.map((el) => el.dataset['headerAction'] ?? '')
+      const primary = new Set(
+        actions
+          .filter((el) => el.dataset['headerPrimary'] !== undefined)
+          .map((el) => el.dataset['headerAction'] ?? ''),
       )
-      for (const el of end.querySelectorAll<HTMLElement>('[data-header-action]')) {
+      for (const el of actions) {
         const id = el.dataset['headerAction'] ?? ''
         const control = el.firstElementChild
         if (!fit.isOverflowed(id) && control) {
@@ -409,13 +413,22 @@ function useActionsFit(
       const moved = items.filter((id) => fit.isOverflowed(id))
       fit.setOverflow(
         overflowingActions(
-          items.map((id) => ({ id, width: width(id) })),
+          items.map((id) => ({ id, width: width(id), primary: primary.has(id) })),
           shown,
           moved,
           room,
         ),
       )
-      fit.setSearchCovers(searchCovers(end, items, moved, width, shown, room))
+      fit.setSearchCovers(
+        searchCovers(
+          end,
+          items.filter((id) => !primary.has(id)),
+          moved,
+          width,
+          shown,
+          room,
+        ),
+      )
     }
     measure()
     const resize = new ResizeObserver(measure)
@@ -438,9 +451,9 @@ const SEARCH_FIELD_WIDTH = 288
 
 /**
  * Whether a search in the actions, opened in place, would leave the trail too little room even
- * with every action in the "…" menu, so it takes the whole bar instead. It works from the
- * actions' width as they are now, whether the search shows as its button or its field, so the
- * answer is the same either way.
+ * with every action in `items`, those that can move, in the "…" menu, so it takes the whole bar
+ * instead. It works from the actions' width as they are now, whether the search shows as its
+ * button or its field, so the answer is the same either way.
  */
 function searchCovers(
   end: HTMLElement,

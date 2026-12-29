@@ -12,12 +12,12 @@ import {
   SuccessFilledIcon,
   WarningFilledIcon,
 } from '../icons'
+import { runStatusMark } from '../status'
 import { useStrings } from './Provider'
 import { Tooltip } from './Tooltip'
 import { type Tone, toneIcon } from './tone'
 
 interface Look {
-  tone: Tone
   icon: IconType
   /** Fainter, for what has not begun. */
   faint?: boolean
@@ -28,27 +28,32 @@ interface Look {
 export type RunStatusIconStatus = RunStatus | 'pending' | 'warning'
 
 // A status that has ended is a solid shape with its mark cut out; one still open is a ring,
-// whose arc turns while it runs. Under way reads in info blue, keeping amber for warnings alone.
+// whose arc turns while it runs. Its tone, and whether it is a ring, come from `runStatusMark`.
 const looks: Record<NonNullable<RunStatusIconStatus>, Look> = {
-  pending: { tone: 'muted', icon: PendingRingIcon },
-  started: { tone: 'info', icon: RunningRingIcon },
-  running: { tone: 'info', icon: RunningRingIcon },
-  completed: { tone: 'success', icon: SuccessFilledIcon },
-  warning: { tone: 'warning', icon: WarningFilledIcon },
-  failed: { tone: 'error', icon: FailFilledIcon },
-  error: { tone: 'error', icon: FailFilledIcon },
-  skipped: { tone: 'muted', icon: SkipIcon },
-  'skipped-failed': { tone: 'muted', icon: SkipIcon },
-  canceled: { tone: 'info', icon: CancelFilledIcon },
-  faulted: { tone: 'error', icon: RunningRingIcon },
-  canceling: { tone: 'info', icon: RunningRingIcon },
-  '': { tone: 'muted', icon: NotRunningIcon, faint: true },
+  pending: { icon: PendingRingIcon },
+  started: { icon: RunningRingIcon },
+  running: { icon: RunningRingIcon },
+  completed: { icon: SuccessFilledIcon },
+  warning: { icon: WarningFilledIcon },
+  failed: { icon: FailFilledIcon },
+  error: { icon: FailFilledIcon },
+  skipped: { icon: SkipIcon },
+  'skipped-failed': { icon: SkipIcon },
+  canceled: { icon: CancelFilledIcon },
+  faulted: { icon: RunningRingIcon },
+  canceling: { icon: RunningRingIcon },
+  '': { icon: NotRunningIcon, faint: true },
+}
+
+/** The icon a run status draws. */
+export function runStatusIconOf(status: RunStatusIconStatus): IconType {
+  return looks[status ?? ''].icon
 }
 
 /** The tone a run status reads in, so a host's own mark for it, such as a lamp, matches the
  *  icon: `<StatusLabel variant={runStatusTone(status)}>`. */
 export function runStatusTone(status: RunStatusIconStatus): Tone {
-  return looks[status ?? ''].tone
+  return runStatusMark(status).variant
 }
 
 /** Any other span attribute and the ref reach the icon's element, so it can be a Tooltip's or a
@@ -83,7 +88,7 @@ export function RunStatusIcon({
       {...rest}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       data-status={status || 'not-run'}
-      className={cx('flex h-2 items-center', toneIcon[look.tone], className)}
+      className={cx('flex h-2 items-center', toneIcon[runStatusTone(status)], className)}
     >
       <Icon aria-hidden="true" className={cx(look.faint && 'opacity-55')} />
     </span>

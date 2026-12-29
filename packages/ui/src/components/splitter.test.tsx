@@ -53,20 +53,20 @@ function MeasuredPanel({ onCommit }: { onCommit: (px: number) => void }) {
 }
 
 const handle = () => screen.getByRole('separator', { name: 'Resize panel' })
-const pointer = (type: string, clientX: number) =>
-  fireEvent(handle(), new MouseEvent(type, { bubbles: true, clientX }))
+const pointer = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', clientX: number) =>
+  fireEvent[type](handle(), { clientX, pointerId: 1, pointerType: 'mouse' })
 
 describe('useSplitter', () => {
   it('follows a drag within bounds, and commits once when it ends', () => {
     const onCommit = vi.fn()
     render(<Panel onCommit={onCommit} />)
-    pointer('pointerdown', 100)
-    pointer('pointermove', 180)
+    pointer('pointerDown', 100)
+    pointer('pointerMove', 180)
     expect(screen.getByTestId('panel').style.width).toBe('380px')
-    pointer('pointermove', 900)
+    pointer('pointerMove', 900)
     expect(screen.getByTestId('panel').style.width).toBe('500px')
     expect(onCommit).not.toHaveBeenCalled()
-    pointer('pointerup', 900)
+    pointer('pointerUp', 900)
     expect(onCommit).toHaveBeenCalledOnce()
     expect(onCommit).toHaveBeenCalledWith(500)
   })
@@ -74,9 +74,9 @@ describe('useSplitter', () => {
   it('commits a drag on a panel whose width follows what it renders', () => {
     const onCommit = vi.fn()
     render(<MeasuredPanel onCommit={onCommit} />)
-    pointer('pointerdown', 100)
-    pointer('pointermove', 180)
-    pointer('pointerup', 180)
+    pointer('pointerDown', 100)
+    pointer('pointerMove', 180)
+    pointer('pointerUp', 180)
     expect(onCommit).toHaveBeenCalledWith(380)
     expect(screen.getByTestId('panel').style.width).toBe('380px')
   })

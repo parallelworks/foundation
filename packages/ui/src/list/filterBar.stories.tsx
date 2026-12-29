@@ -19,22 +19,17 @@ import {
   TagIcon,
   UserIcon,
 } from '../icons'
+import { ComboboxDownload } from '../test/lazyCombobox'
 import source from './filterBar.stories.tsx?raw'
-import {
-  type ActiveFilter,
-  decodeFilters,
-  encodeFilters,
-  type FilterField,
-  type FilterOption,
-  toDay,
-} from './filterModel'
+import { type ActiveFilter, type FilterField, type FilterOption, toDay } from './filterModel'
 import { ListFilterBar } from './ListFilterBar'
 import { ListPage } from './ListPage'
 import { listTableProps } from './ListTable'
 import { ListToolbar } from './ListToolbar'
 import { ListFilterMenu } from './ListViewControls'
+import { useListSearch } from './listSearch'
 import { useListView } from './listView'
-import { useListFilters } from './useListFilters'
+import { useListFilters, useUrlFilterStore } from './useListFilters'
 
 const meta: Meta = {
   title: 'UI/List/Filters',
@@ -224,32 +219,32 @@ function Shell({ children, width }: { children: ReactNode; width?: number | unde
   )
 }
 
-/** An issue list whose filters live in search params, as a host router would hold them;
- *  a plain `?label=bug` link still reads. */
+/** An issue list whose filters and search text live in search params, as a host router would
+ *  hold them; a plain `?label=bug` link still reads. */
 function IssuesDemo({
   link,
   width,
   fields = ISSUE_FIELDS,
+  searchableFields,
 }: {
   link: string
   width?: number
   fields?: FilterField<Issue>[]
+  searchableFields?: boolean
 }) {
-  const [search, setSearch] = useState(() => new URLSearchParams(link))
-  const store = useMemo(
-    () => ({
-      value: decodeFilters(search, fields),
-      onChange: (next: ActiveFilter[]) => setSearch(new URLSearchParams(encodeFilters(next))),
-    }),
-    [search, fields],
+  const [params, setParams] = useState<Record<string, unknown>>(() =>
+    Object.fromEntries(new URLSearchParams(link)),
   )
+  const url = useMemo(() => ({ search: params, onChange: setParams }), [params])
   const filters = useListFilters<Issue>({
     storageKey: `story-issues-${link}`,
     fields,
-    store,
+    store: useUrlFilterStore(url, fields),
     remember: false,
   })
-  const rows = filters.apply(ISSUES)
+  const search = useListSearch(true, undefined, url)
+  const query = search.filter.trim().toLowerCase()
+  const rows = filters.apply(ISSUES).filter((issue) => issue.title.toLowerCase().includes(query))
   return (
     <Shell width={width}>
       <div className="flex h-12 shrink-0 items-center border-b border-(--theme-border) px-4 text-[16px] font-semibold">
@@ -258,10 +253,14 @@ function IssuesDemo({
       <ListPage
         total={ISSUES.length}
         matches={rows.length}
-        count={{ noun: 'issue', nounPlural: 'issues', filterActive: filters.count > 0 }}
+        count={{
+          noun: 'issue',
+          nounPlural: 'issues',
+          filterActive: filters.count > 0 || query !== '',
+        }}
         toolbar={
-          <ListToolbar>
-            <ListFilterMenu filters={filters} />
+          <ListToolbar search={search} searchLabel="Search issues">
+            <ListFilterMenu filters={filters} searchableFields={searchableFields} />
           </ListToolbar>
         }
         filterBar={
@@ -332,6 +331,18 @@ export const IssuesFromALink: StoryObj<IssuesArgs> = {
   render: (args) => <IssuesDemo link={args.link} />,
 }
 
+/** A link that also names search text: the list opens searched, with the search field open. */
+export const IssuesFromASearchLink: StoryObj<IssuesArgs> = {
+  ...IssuesFromALink,
+  args: { link: '?status=todo,started,review,backlog&search=invoice' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByRole('textbox', { name: 'Search issues' })).toHaveValue(
+      'invoice',
+    )
+  },
+}
+
 export const IssuesDark: StoryObj<IssuesArgs> = {
   ...IssuesFromALink,
   globals: { mode: 'dark' },
@@ -368,6 +379,36 @@ export const PeoplePickerOnPhone: StoryObj<IssuesArgs> = {
       await expect(await screen.findByRole('listbox')).toBeInTheDocument()
     }
   },
+}
+
+async function openPeoplePicker(canvasElement: HTMLElement) {
+  const chip = canvasElement.querySelector<HTMLElement>('[data-filter-chip=assignee]')
+  if (!chip) throw new Error('The assignee chip is missing')
+  await userEvent.click(within(chip).getByRole('combobox'))
+}
+
+/** A searchable value picker opened before its list's code has downloaded: the chip's value
+ *  says it is busy, and the list opens once the code arrives. */
+export const PeoplePickerLoading: StoryObj<IssuesArgs> = {
+  args: { link: '?assignee=maya,priya' },
+  render: (args) => (
+    <ComboboxDownload state="held">
+      <IssuesDemo link={args.link} />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openPeoplePicker(canvasElement),
+}
+
+/** A searchable value picker whose list failed to download: the chip stays, and a note under it
+ *  offers Retry, which loads it here. */
+export const PeoplePickerFailed: StoryObj<IssuesArgs> = {
+  args: { link: '?assignee=maya,priya' },
+  render: (args) => (
+    <ComboboxDownload state="failing">
+      <IssuesDemo link={args.link} />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openPeoplePicker(canvasElement),
 }
 
 /** A field opens its values alongside, with no chip until a value is chosen. */
@@ -417,7 +458,33 @@ export const SearchValuesInMenu: StoryObj<IssuesArgs> = {
   render: (args) => <IssuesDemo link={args.link} />,
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
-    await userEvent.type(await screen.findByRole('searchbox', { name: 'Search options…' }), 'Priya')
+    await userEvent.type(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+      'Priya',
+    )
+  },
+}
+
+/** A searchable list's search box as it opens: empty, focused, saying what it searches. */
+export const SearchBoxInMenu: StoryObj<IssuesArgs> = {
+  args: { link: '' },
+  render: (args) => <IssuesDemo link={args.link} />,
+  play: async ({ canvasElement }) => {
+    await openFilterField(canvasElement, 'Assignee')
+    await expect(
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
+    ).toHaveFocus()
+  },
+}
+
+/** The field list searched, as a bar with `searchableFields` offers it. */
+export const SearchFieldsInMenu: StoryObj<IssuesArgs> = {
+  args: { link: '' },
+  render: (args) => <IssuesDemo link={args.link} searchableFields />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('button', { name: 'Filter' }))
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Filter by…' }), 'pri')
   },
 }
 
@@ -427,7 +494,7 @@ export const NoMatchingValuesInMenu: StoryObj<IssuesArgs> = {
   play: async ({ canvasElement }) => {
     await openFilterField(canvasElement, 'Assignee')
     await userEvent.type(
-      await screen.findByRole('searchbox', { name: 'Search options…' }),
+      await screen.findByRole('searchbox', { name: 'Filter by assignee…' }),
       'Nobody',
     )
     await expect(await screen.findByText('No options found')).toBeVisible()

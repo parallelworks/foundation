@@ -14,6 +14,7 @@ import { usePersistedState } from '../../components/Provider'
 import { toast } from '../../components/Toast'
 import type { CompletionMessage } from '../adapter/openai/wire'
 import {
+  type AttachmentsAdapter,
   type ChatAdapter,
   ChatAdapterError,
   type ChatToolOption,
@@ -40,8 +41,8 @@ import type {
 } from '../types'
 import { chatReducer, initialState } from './chatReducer'
 import { ChatConfigProvider, type ChatUIConfig, resolveChatConfig } from './config'
+import { defaultModel } from './models'
 import { applyPartDelta, finalizeParts, splitAnswer, toolTurnMessages } from './parts'
-import { providerIssueFor } from './providerIssues'
 import {
   ReportSidebarPresentationContext,
   type SidebarPresentation,
@@ -279,6 +280,12 @@ export function useChat() {
  *  menu offers; false outside a ChatProvider. */
 export function useHasChatTools(): boolean {
   return (useContext(ChatContext)?.tools.length ?? 0) > 0
+}
+
+/** The adapter's attachments; undefined outside a ChatProvider or when the
+ *  adapter has none. */
+export function useChatAttachments(): AttachmentsAdapter | undefined {
+  return useContext(ChatContext)?.adapter.attachments
 }
 
 /** The reply being streamed. A component that reads it re-renders on every
@@ -705,17 +712,12 @@ export function ChatProvider({
       })
       hasLoadedModelsRef.current = true
       const current = selectedProviderRef.current
-      const stored = storedModelRef.current
-      const offers = (id: string | null) => !!id && models.some((m) => m.id === id)
-      // A remembered choice survives even when its provider is broken (the
-      // banner explains); only the fresh default skips broken providers.
-      const firstUsable =
-        models.find((model) => !providerIssueFor(providerIssues, model)) ?? models[0]
-      const resolved = offers(current)
-        ? current
-        : offers(stored)
-          ? stored
-          : (firstUsable?.id ?? null)
+      const resolved = defaultModel({
+        models,
+        providerIssues,
+        current,
+        stored: storedModelRef.current,
+      })
       if (resolved !== current) {
         dispatch({
           type: 'SET_SELECTED_PROVIDER',
@@ -742,7 +744,10 @@ export function ChatProvider({
     loadModels()
   }, [loadProviders, loadModels])
 
-  const resolvedConfig = useMemo(() => resolveChatConfig(config), [config])
+  const resolvedConfig = useMemo(
+    () => ({ ...resolveChatConfig(config), readerId: currentUser.id }),
+    [config, currentUser.id],
+  )
 
   const createConversation = useCallback(
     async (title?: string): Promise<string | null> => {

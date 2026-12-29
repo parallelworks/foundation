@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { HiddenKind } from './agent/toolfmt'
 import { countOf, defaultToolStrings, type ToolStrings } from './agent/toolStrings'
 
 // English defaults for the package's user-facing strings. Hosts localize by
@@ -21,6 +22,8 @@ export interface ChatStrings {
     shareButton: string
     /** Beside the share button in a shared conversation that can use tools. */
     toolResultsShared: string
+    /** In place of the dialog's settings, when its code fails to download. */
+    dialogFailed: string
   }
   blockedGroup: {
     title: (group: string) => string
@@ -95,6 +98,20 @@ export interface ChatStrings {
     waitingNextStep: string
     /** Under a message the host has already handed to the running turn. */
     handedOver: string
+    /** Under the last queued message of a host that can take them back: puts
+     *  every one still waiting back in the composer to edit. */
+    edit: string
+    /** Names that button for assistive technology. */
+    editLabel: string
+    /** The composer's placeholder while messages wait, where ↑ takes them back. */
+    editHint: string
+    /** Under a message waiting for the agent's next step: hands it over at once. */
+    sendNow: string
+    sendingNow?: string
+    /** Names that button for assistive technology. */
+    sendNowLabel: string
+    /** That button's tooltip. */
+    sendNowHint: string
   }
   activity: {
     tokens: (input: string, output: string) => string
@@ -122,6 +139,14 @@ export interface ChatStrings {
     stopGenerating: string
     sendMessage: string
     filesAttached: (count: number) => string
+    /** In the slash menu while the host is still loading its commands. */
+    loadingCommands: string
+    /** Names the list of emoji offered while a `:shortcode` is typed. */
+    emoji: string
+    /** Marks a `!` line, which a composer with `shell` runs as a shell command. */
+    shellMode: string
+    /** Beside `shellMode` under the box: what Enter does with the command. */
+    shellHint: string
   }
   paste: {
     title: string
@@ -146,6 +171,10 @@ export interface ChatStrings {
     viewOnly: string
     /** Names the thread, a live log of the conversation, for assistive technology. */
     label: string
+    /** Names the pinned prompt, which returns to the message it shows. */
+    jumpToPrompt: (text: string) => string
+    /** Names the row above the first message while the messages before it load. */
+    loadingEarlier: string
   }
   /** The bar that finds text in the transcript. */
   find: {
@@ -257,6 +286,27 @@ export interface ChatStrings {
     autoHint: string
     bypassPermissionsHint: string
     planHint: string
+    /** Under plan when the machine's ceiling, `ceiling` its label, is below it. */
+    planAboveCeiling: (ceiling: string) => string
+    /** Under plan when the machine does not accept plan. */
+    planUnsupported: string
+  }
+  effort: {
+    /** Names the picker, its panel and its slider for assistive technology. */
+    choose: string
+    /** Names the chip for assistive technology, since it shows the level alone. */
+    named: (level: string) => string
+    /** The chip and the panel's heading at each stop. */
+    low: string
+    medium: string
+    high: string
+    xhigh: string
+    max: string
+    /** Under the slider's two ends. */
+    faster: string
+    smarter: string
+    /** In place of the slider, when its code fails to download. */
+    sliderFailed: string
   }
   agentTranscript: {
     running: string
@@ -266,13 +316,31 @@ export interface ChatStrings {
     failedWith: (reason: string) => string
     /** Consecutive calls to one tool, folded into one row. */
     callGroup: (tool: string, count: number) => string
+    /** A folded row of file edits, counting the ones that went through. */
+    editGroup: (count: number) => string
+    /** A folded row of file writes, counting the files written. */
+    writeGroup: (files: number) => string
+    /** A folded row whose calls all failed, named by the tool's label. */
+    failedGroup: (tool: string, count: number) => string
     /** Beside a folded row: how many of its calls failed. */
     failedCount: (count: number) => string
     interrupted: string
+    /** In a stopped subagent's outcome, "Failed (interrupted)". */
+    interruptedReason: string
+    /** While a reviewer decides on a subagent's calls, in place of its latest action. */
+    reviewing: (count: number) => string
+    /** A run of subagents started in the background, above their names. */
+    backgroundLaunched: (count: number) => string
+    /** After a call's arguments when a hook changed them before it ran. */
+    argsRewritten: string
     noOutput: string
     diffTruncated: string
     /** Under a long tool result, how many of its lines are folded away. */
     moreLines: (count: number) => string
+    /** Above a command's output, shown as plain lines, when the viewer for it fails to download. */
+    outputViewerFailed: string
+    /** Where an approval's block goes, when the block fails to download. */
+    approvalFailed: string
     allowOnce: string
     allowDirectory: string
     deny: string
@@ -312,6 +380,23 @@ export interface ChatStrings {
     approvalDenied: string
     /** A call nobody answered in time. */
     approvalRequestExpired: string
+    /** In an approval whose text holds characters that show nothing, each marked where it is. */
+    hiddenCharacters: (count: number) => string
+    /** Names a marked character that changes the direction the text around it reads in. */
+    hiddenDirection: (codePoint: string) => string
+    /** Names a marked character that shows nothing. */
+    hiddenInvisible: (codePoint: string) => string
+    /** Names a marked character a terminal or interpreter acts on, such as a lone carriage return. */
+    hiddenControl: (codePoint: string) => string
+    /** Names a mark in text that only keeps where a hidden character was, not which one. */
+    hiddenMark: string
+    /** Names marks in a row in text that only keeps where hidden characters were. */
+    hiddenMarks: (count: number) => string
+    /** Names a look-alike space, one a shell doesn't split arguments on. */
+    hiddenSpace: (codePoint: string) => string
+    /** Names a run of hidden characters side by side: how many, the most telling kind among them, and
+     *  up to four of its distinct code points, the most telling first; `more` when there are others. */
+    hiddenRun: (count: number, kind: HiddenKind, codePoints: string[], more: boolean) => string
     /** A call only the person who asked for it may answer. */
     approvalWaitingOn: (name: string) => string
     /** Names the field for the reason a request is denied. */
@@ -335,9 +420,11 @@ export interface ChatStrings {
     noPreview: string
     /** Names the pane showing an option's preview. */
     previewOf: (label: string) => string
-    /** Names the notes on a question with previews, in their field and under an answer. */
+    /** Names the notes on a single-select question, in their field and under an answer. */
     notesLabel: string
     notesPlaceholder: string
+    /** The button on a picked option that opens its notes, which N also opens. */
+    addNotes: string
     /** An answer that is notes alone, which an answered ask shows over the notes. */
     notesOnly: string
     /** Read out in place of a task's checkbox glyph. */
@@ -414,6 +501,7 @@ export const defaultChatStrings: ChatStrings = {
     ),
     shareButton: 'Share conversation',
     toolResultsShared: "Tool results here are visible to the people it's shared with",
+    dialogFailed: "Couldn't load the sharing settings.",
   },
   blockedGroup: {
     title: (group) => `Billing group \u201c${group}\u201d is over its allocation`,
@@ -425,6 +513,13 @@ export const defaultChatStrings: ChatStrings = {
     waiting: 'Queued \u00b7 sends when this reply finishes',
     waitingNextStep: 'Queued \u00b7 reaches the agent after its current step',
     handedOver: 'Sent to the running turn',
+    edit: 'Edit',
+    editLabel: 'Edit queued messages',
+    editHint: 'Press ↑ to edit queued messages',
+    sendNow: 'Send now',
+    sendingNow: 'Sending…',
+    sendNowLabel: 'Send queued messages now',
+    sendNowHint: 'The agent reads it right away',
   },
   providerIssue: {
     keyRejected: 'API key rejected',
@@ -499,6 +594,10 @@ export const defaultChatStrings: ChatStrings = {
     stopGenerating: 'Stop generating (Escape)',
     sendMessage: 'Send message (Enter)',
     filesAttached: (count) => `${countOf(count, 'file', 'files')} attached`,
+    loadingCommands: 'Loading commands…',
+    emoji: 'Emoji',
+    shellMode: 'shell mode',
+    shellHint: 'Enter runs it, and its output is added to the conversation',
   },
   paste: {
     title: 'Pasted text',
@@ -518,6 +617,8 @@ export const defaultChatStrings: ChatStrings = {
   thread: {
     viewOnly: 'You have view only access',
     label: 'Conversation',
+    jumpToPrompt: (text) => `Go to message: ${text}`,
+    loadingEarlier: 'Loading earlier messages',
   },
   find: {
     label: 'Find in conversation',
@@ -613,6 +714,21 @@ export const defaultChatStrings: ChatStrings = {
     bypassPermissionsHint:
       'Every action is taken without asking, including commands that change the system.',
     planHint: 'The workspace is left unchanged while a plan is drafted.',
+    planAboveCeiling: (ceiling) =>
+      `Unavailable: this machine's settings allow at most ${ceiling} from here.`,
+    planUnsupported: 'Unavailable: this machine does not accept plan mode.',
+  },
+  effort: {
+    choose: 'Effort',
+    named: (level) => `Effort: ${level}`,
+    low: 'low',
+    medium: 'medium',
+    high: 'high',
+    xhigh: 'xhigh',
+    max: 'max',
+    faster: 'Faster',
+    smarter: 'Smarter',
+    sliderFailed: "Couldn't load the slider.",
   },
   agentTranscript: {
     running: 'Running…',
@@ -620,11 +736,24 @@ export const defaultChatStrings: ChatStrings = {
     failed: 'Failed',
     failedWith: (reason) => `Failed: ${reason}`,
     callGroup: (tool, count) => `Ran ${tool} ${countOf(count, 'time', 'times')}`,
+    editGroup: (count) => `Made ${countOf(count, 'edit', 'edits')}`,
+    writeGroup: (files) => `Wrote ${countOf(files, 'file', 'files')}`,
+    failedGroup: (tool, count) => `${tool} failed ${countOf(count, 'time', 'times')}`,
     failedCount: (count) => `${count} failed`,
     interrupted: 'Interrupted',
+    interruptedReason: 'interrupted',
+    reviewing: (count) =>
+      count === 1
+        ? 'Reviewing approval request'
+        : `Reviewing ${countOf(count, 'approval request', 'approval requests')}`,
+    backgroundLaunched: (count) =>
+      `${countOf(count, 'background agent', 'background agents')} launched`,
+    argsRewritten: '(args rewritten by hook)',
     noOutput: '(no output)',
     diffTruncated: 'Diff truncated',
     moreLines: (count) => `+${countOf(count, 'more line', 'more lines')}`,
+    outputViewerFailed: "Couldn't load the output viewer.",
+    approvalFailed: "Couldn't load this approval.",
     allowOnce: 'Yes, allow this command',
     allowDirectory: 'Yes, and allow this directory for the session',
     deny: 'No, deny this command',
@@ -637,18 +766,18 @@ export const defaultChatStrings: ChatStrings = {
     denyWithFeedback: 'No, and provide feedback to the agent',
     feedbackPlaceholder: 'Tell the agent what to do instead…',
     answered: 'Answered',
-    allowedBy: (name) => `Allowed by ${name}`,
-    allowedWithChangesBy: (name) => `Allowed with changes by ${name}`,
-    deniedBy: (name) => `Denied by ${name}`,
-    allowed: 'Allowed',
-    allowedWithChanges: 'Allowed with changes',
+    allowedBy: (name) => `${name} approved`,
+    allowedWithChangesBy: (name) => `${name} approved with changes`,
+    deniedBy: (name) => `${name} denied`,
+    allowed: 'Approved',
+    allowedWithChanges: 'Approved with changes',
     denied: 'Denied',
-    allowedByReviewer: 'Allowed by the auto-reviewer',
-    deniedByReviewer: 'Denied by the auto-reviewer',
+    allowedByReviewer: 'Auto-reviewer approved',
+    deniedByReviewer: 'Auto-reviewer denied',
     approvalExpired: 'Expired without an answer',
     approvalTimedOut: 'Denied: no answer in time',
-    reviewTimedOut: 'Denied: the auto-reviewer timed out',
-    reviewFailed: 'Denied: the auto-reviewer failed',
+    reviewTimedOut: 'Auto-review timed out',
+    reviewFailed: 'Auto-review failed',
     writeOwnAnswer: 'Write my own answer…',
     subagent: 'Task',
     tasks: 'Tasks',
@@ -659,6 +788,26 @@ export const defaultChatStrings: ChatStrings = {
     approvalAllowed: 'Allowed',
     approvalDenied: 'Declined',
     approvalRequestExpired: 'This request expired. Ask again to run it.',
+    hiddenCharacters: (count) =>
+      count === 1
+        ? 'A hidden character is marked. It can make this read as something else.'
+        : `${count} hidden characters are marked. They can make this read as something else.`,
+    hiddenDirection: (codePoint) => `Text direction control ${codePoint}`,
+    hiddenInvisible: (codePoint) => `Invisible character ${codePoint}`,
+    hiddenControl: (codePoint) => `Control character ${codePoint}`,
+    hiddenMark: 'Hidden character',
+    hiddenMarks: (count) => `${count} hidden characters`,
+    hiddenSpace: (codePoint) => `Look-alike space ${codePoint}`,
+    hiddenRun: (count, kind, codePoints, more) => {
+      const listed = `${codePoints.join(', ')}${more ? ', \u2026' : ''}`
+      return kind === 'direction'
+        ? `${count} hidden characters, with a text direction control: ${listed}`
+        : kind === 'control'
+          ? `${count} hidden characters, with a control character: ${listed}`
+          : kind === 'space'
+            ? `${count} hidden characters, with a look-alike space: ${listed}`
+            : `${count} invisible characters: ${listed}`
+    },
     approvalWaitingOn: (name) => `Waiting for ${name} to answer`,
     feedbackLabel: 'Feedback for the agent',
     ownAnswerLabel: 'Your answer',
@@ -672,7 +821,8 @@ export const defaultChatStrings: ChatStrings = {
     noPreview: 'No preview for this option',
     previewOf: (label) => `Preview: ${label}`,
     notesLabel: 'Notes',
-    notesPlaceholder: 'Add notes on this design…',
+    notesPlaceholder: 'Add notes…',
+    addNotes: 'Add notes',
     notesOnly: '(notes only)',
     todoPending: 'To do',
     todoInProgress: 'In progress',

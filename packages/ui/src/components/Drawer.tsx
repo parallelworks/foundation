@@ -5,7 +5,7 @@ import { ArrowLeftIcon, CloseIcon } from '../icons'
 import { closeHandler, dialogFooterClassName } from './dismiss'
 import { IconButton } from './IconButton'
 import { useStrings } from './Provider'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 import { useSplitter } from './splitter'
 
 export interface DrawerProps
@@ -81,7 +81,6 @@ export function Drawer({
   children,
   ...popupProps
 }: DrawerProps) {
-  const portal = usePopupContainer()
   const { common } = useStrings()
   const container = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
@@ -112,10 +111,11 @@ export function Drawer({
       disablePointerDismissal={!dismissible}
     >
       {contained && <div ref={container} className="contents" />}
-      <BaseDrawer.Portal
-        container={contained ? container : portal.container}
+      <PopupPortal
+        as={BaseDrawer.Portal}
+        container={contained ? container : undefined}
+        className={contained ? 'contents' : undefined}
         keepMounted={keepMounted}
-        className={contained ? 'contents' : portal.className}
       >
         {modal !== false && (
           <BaseDrawer.Backdrop
@@ -203,7 +203,7 @@ export function Drawer({
             </BaseDrawer.Content>
           </BaseDrawer.Popup>
         </BaseDrawer.Viewport>
-      </BaseDrawer.Portal>
+      </PopupPortal>
     </BaseDrawer.Root>
   )
 }

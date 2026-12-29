@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { expect, screen, userEvent, within } from 'storybook/test'
 import { CloudIcon, ClusterIcon, NodeIcon } from '../icons'
 import { Autocomplete, Combobox, type ComboboxGroup, type ComboboxItem } from './Combobox'
+import { LazyCombobox, LazyComboboxStandIn } from './LazyCombobox'
 
 interface FieldArgs {
   disabled: boolean
@@ -45,6 +46,74 @@ export const Single: StoryObj<FieldArgs> = {
     await userEvent.click(canvas.getByRole('button', { name: 'Show options' }))
     await userEvent.click(await screen.findByRole('option', { name: /Medium/ }))
     await expect(canvas.getByRole('combobox', { name: 'Instance size' })).toHaveValue('Medium')
+  },
+}
+
+const people: ComboboxItem[] = [
+  { label: 'Avery Chen', value: 'avery', keywords: 'octo-avery' },
+  { label: 'Sam Okafor', value: 'sam', keywords: 'okafordev' },
+  { label: 'Priya Nair', value: 'priya' },
+]
+
+function KeywordsDemo({ disabled, invalid, placeholder }: FieldArgs) {
+  const [value, setValue] = useState<string | null>(null)
+  return (
+    <Combobox
+      aria-label="Reviewer"
+      items={people}
+      value={value}
+      onValueChange={setValue}
+      disabled={disabled}
+      aria-invalid={invalid}
+      placeholder={placeholder}
+    />
+  )
+}
+
+export const Keywords: StoryObj<FieldArgs> = {
+  render: (args) => <KeywordsDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    const field = within(canvasElement).getByRole('combobox', { name: 'Reviewer' })
+    await userEvent.click(field)
+    await userEvent.type(field, 'okafordev')
+    const options = await screen.findAllByRole('option')
+    await expect(options.map((option) => option.textContent)).toEqual(['Sam Okafor'])
+  },
+}
+
+function RefreshingItemsDemo(args: FieldArgs) {
+  const [query, setQuery] = useState('')
+  const [value, setValue] = useState('medium')
+  return (
+    <div className="space-y-3">
+      <Combobox
+        aria-label="Instance size"
+        items={sizes.map((item) => ({ ...item, icon: <CloudIcon /> }))}
+        value={value}
+        onValueChange={(next) => {
+          if (next) setValue(next)
+        }}
+        onQueryChange={setQuery}
+        disabled={args.disabled}
+        aria-invalid={args.invalid}
+        placeholder={args.placeholder}
+      />
+      <p>Search: {query || '(empty)'}</p>
+    </div>
+  )
+}
+
+export const RefreshingItems: StoryObj<FieldArgs> = {
+  render: (args) => <RefreshingItemsDemo {...args} />,
+  play: async ({ canvasElement, args }) => {
+    if (args.disabled) return
+    const input = within(canvasElement).getByRole('combobox', { name: 'Instance size' })
+    await userEvent.click(input)
+    await userEvent.keyboard('{End}{Backspace}{Backspace}')
+    await expect(input).toHaveValue('Medi')
+    await userEvent.clear(input)
+    await userEvent.keyboard('{Backspace}{Backspace}')
+    await expect(input).toHaveValue('')
   },
 }
 
@@ -98,6 +167,30 @@ function ShortGroupsDemo(args: FieldArgs) {
       placeholder={args.placeholder}
     />
   )
+}
+
+const LONG_LABEL = 'Quarterly capacity planning and forecasting, northeast region, archive tier'
+
+/** On a phone, where nothing hovers to show a cut label's tooltip, a long label wraps in full. */
+export const LongLabelsOnPhone: StoryObj<FieldArgs> = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: (args) => (
+    <Combobox
+      aria-label="Queue"
+      items={[
+        { label: LONG_LABEL, value: 'archive', description: 'Runs overnight' },
+        { label: LONG_LABEL.replace('archive', 'standard'), value: 'standard' },
+      ]}
+      placeholder={args.placeholder}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: 'Queue' }))
+    const label = await screen.findByText(LONG_LABEL)
+    if (window.matchMedia('(width < 40rem)').matches) {
+      await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    }
+  },
 }
 
 /** The last row highlighted: it sits in the same gutter at the panel's bottom as at its sides. */
@@ -159,6 +252,20 @@ export const ButtonTrigger: StoryObj<FieldArgs> = {
   },
 }
 
+/** Opened with little room, such as a phone on its side: the search input stays on screen and the list scrolls below it. */
+export const ButtonTriggerLittleRoom: StoryObj<FieldArgs> = {
+  render: (args) => (
+    <div className="fixed bottom-4 left-4">
+      <ButtonTriggerDemo {...args} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: /^Cluster/ }))
+    const search = await screen.findByPlaceholderText('Pick one')
+    await expect(search.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+  },
+}
+
 const sessions: ComboboxGroup[] = [
   {
     label: 'alpha',
@@ -206,6 +313,72 @@ export const GroupHeadings: StoryObj<FieldArgs> = {
     await expect(screen.queryAllByRole('option')).toHaveLength(0)
     await expect(screen.getByText('gamma')).toBeInTheDocument()
   },
+}
+
+const chipTrigger = (label: string) => (
+  <button
+    type="button"
+    className="inline-flex h-7 items-center rounded-md border border-(--theme-border) px-2 text-xs font-medium"
+  >
+    {label}
+  </button>
+)
+
+function OnDemandDemo(args: FieldArgs) {
+  const [value, setValue] = useState<string | null>('alpha/large')
+  return (
+    <LazyCombobox
+      aria-label="Model"
+      items={sessions}
+      value={value}
+      onValueChange={setValue}
+      disabled={args.disabled}
+      placeholder={args.placeholder}
+      trigger={chipTrigger(value ?? 'Model')}
+    />
+  )
+}
+
+/** A button's picker whose list loads apart from the page: the button draws at once, and the
+ *  list's code downloads once the page is idle, as the pointer or focus reaches it, or as it
+ *  opens. */
+export const OnDemand: StoryObj<FieldArgs> = {
+  render: (args) => <OnDemandDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('combobox', { name: /^Model/ }))
+    await expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await expect(screen.getByPlaceholderText('Pick one')).toHaveFocus()
+  },
+}
+
+/** Opened before its list has downloaded: the button says it is busy until the list opens. */
+export const OnDemandLoading: StoryObj<FieldArgs> = {
+  render: (args) => (
+    <LazyComboboxStandIn
+      aria-label="Model"
+      items={sessions}
+      value="alpha/large"
+      placeholder={args.placeholder}
+      trigger={chipTrigger('alpha/large')}
+      waiting
+      failed={false}
+    />
+  ),
+}
+
+/** The list failed to download: the button stays, and a note under it offers Retry. */
+export const OnDemandFailed: StoryObj<FieldArgs> = {
+  render: (args) => (
+    <LazyComboboxStandIn
+      aria-label="Model"
+      items={sessions}
+      value="alpha/large"
+      placeholder={args.placeholder}
+      trigger={chipTrigger('alpha/large')}
+      waiting={false}
+      failed
+    />
+  ),
 }
 
 const cycles: ComboboxGroup[] = [
@@ -296,6 +469,43 @@ function MultipleDemo(args: FieldArgs) {
 
 export const Multiple: StoryObj<FieldArgs> = {
   render: (args) => <MultipleDemo {...args} />,
+}
+
+const longLabel = 'Research and Development Laboratory for Computational Fluid Dynamics, Building 4'
+
+function LongChipDemo(args: FieldArgs) {
+  const [value, setValue] = useState<string[]>(['lab', 'short'])
+  return (
+    <Combobox
+      multiple
+      aria-label="Sites"
+      items={[
+        { label: longLabel, value: 'lab' },
+        { label: 'Annex', value: 'short' },
+      ]}
+      value={value}
+      onValueChange={setValue}
+      disabled={args.disabled}
+      aria-invalid={args.invalid}
+      placeholder={args.placeholder}
+    />
+  )
+}
+
+/** A chosen label longer than the field ends in an ellipsis, its × still in view. */
+export const MultipleLongLabel: StoryObj<FieldArgs> = {
+  decorators: [(Story) => <div className="w-64">{Story()}</div>],
+  render: (args) => <LongChipDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const field = canvas.getByRole('group')
+    const remove = canvas.getByRole('button', { name: `Remove ${longLabel}` })
+    const label = canvas.getByText(longLabel)
+    await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    await expect(remove.getBoundingClientRect().right).toBeLessThanOrEqual(
+      field.getBoundingClientRect().right,
+    )
+  },
 }
 
 /** A report's user filter searches names without offering to save or fill credentials. */

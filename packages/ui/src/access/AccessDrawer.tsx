@@ -14,6 +14,7 @@ import { useOpenMenu } from '../components/ContextMenu'
 import { Drawer } from '../components/Drawer'
 import { dialogFooterClassName } from '../components/dismiss'
 import { EmptyState } from '../components/EmptyState'
+import { Field } from '../components/Field'
 import { IconButton } from '../components/IconButton'
 import { Loader } from '../components/Loader'
 import { SearchInput } from '../components/SearchInput'
@@ -106,8 +107,7 @@ export interface AccessEditorProps {
   peopleCount?: number | undefined
   /** People and groups the reader granted to lately, listed first in the picker. */
   recentPrincipalIds?: readonly string[] | undefined
-  /** How the list starts out: role by role, or person and group one by one. Person by person
-   *  where each holds one role, role by role otherwise. */
+  /** How the list starts out: person and group one by one, the default, or role by role. */
   defaultArrangement?: AccessArrangement | undefined
   /** A switch above the list between open to everyone who can see what the resource is in
    *  and only those listed. It saves as a grant does, with Undo in a toast. */
@@ -199,7 +199,7 @@ function useAccessEditor(
     peopleCount,
     recentPrincipalIds,
     singleRole = false,
-    defaultArrangement = singleRole ? 'principal' : 'role',
+    defaultArrangement = 'principal',
     visibility,
     rules,
     errorMessage,
@@ -333,13 +333,17 @@ function useAccessEditor(
     }
     setVisibilitySaving(true)
     setVisibilityFailure(undefined)
+    let saved: unknown
     try {
-      await save(restricted)
+      saved = await save(restricted)
     } catch (error) {
       setVisibilityFailure({ restricted, message: messageOf(error) })
       return
     } finally {
       setVisibilitySaving(false)
+    }
+    if (saved === false) {
+      return
     }
     toast.success(t.visibilityChanged(choiceLabel(restricted)), {
       action: {
@@ -454,8 +458,8 @@ function useAccessEditor(
     failure: failure?.inGrant ? failureNode : undefined,
     onGrant: grant,
     onCancel: toList,
-    focusLater,
-    boundary: bodyElement,
+    // Inline, the body is only as tall as what it holds, so the list floats over the page instead.
+    boundary: inline ? null : bodyElement,
     singleRole,
     t,
   })
@@ -489,30 +493,19 @@ function useAccessEditor(
   const visibilityRow = visibility && (
     <div className="flex flex-col gap-3 border-b border-(--theme-border) px-4 py-3">
       <div className="flex items-center gap-2">
-        {/* Side by side where both labels fit; a list where they would be cut off. */}
-        <div className="hidden @min-[30rem]/access:block">
-          <SegmentedControl
-            label={t.visibility}
+        <Field label={t.visibility} layout="inline" compact className="min-w-0">
+          <Select<'open' | 'restricted'>
+            items={visibilityOptions}
             value={visibilityValue}
             disabled={!editable || visibilitySaving}
+            width="content"
             onValueChange={(next) => {
-              void saveVisibility(next === 'restricted')
+              if (next !== null && next !== visibilityValue) {
+                void saveVisibility(next === 'restricted')
+              }
             }}
-            options={visibilityOptions}
           />
-        </div>
-        <Select<'open' | 'restricted'>
-          aria-label={t.visibility}
-          items={visibilityOptions}
-          value={visibilityValue}
-          disabled={!editable || visibilitySaving}
-          onValueChange={(next) => {
-            if (next !== null && next !== visibilityValue) {
-              void saveVisibility(next === 'restricted')
-            }
-          }}
-          className="min-w-0 flex-1 @min-[30rem]/access:hidden"
-        />
+        </Field>
         {visibilitySaving && <Loader inline size="1em" label={t.common.loading} />}
       </div>
       {visibilityFailure && (
@@ -589,8 +582,8 @@ function useAccessEditor(
                 value={arrangement}
                 onValueChange={setArrangement}
                 options={[
-                  { value: 'role', label: t.byRole },
                   { value: 'principal', label: t.byPrincipal },
+                  { value: 'role', label: t.byRole },
                 ]}
               />
             </div>
@@ -744,6 +737,8 @@ function useAccessEditor(
       const target = e.target as HTMLElement
       if (
         granting &&
+        // Its events reach here through the React tree, and Escape there only answers no.
+        !grantView.confirming &&
         e.key === 'Escape' &&
         !e.defaultPrevented &&
         target.getAttribute('aria-expanded') !== 'true'
@@ -901,7 +896,7 @@ export function filterAccess(
           ].map((principal) => [principal.id, principal]),
         ).values(),
       ]
-      if (role.grantable === false && holders.length === 0) {
+      if (holders.length === 0) {
         continue
       }
       const rows =

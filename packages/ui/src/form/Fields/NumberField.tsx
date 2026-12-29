@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { useFormContext } from 'react-hook-form'
 import { Field } from '../../components/Field'
 import { NumberInput } from '../../components/NumberInput'
 import { fieldFrame } from '../fieldFrame'
@@ -33,7 +34,13 @@ function toNumber(value: unknown): number | null {
 export default function NumberField(props: FieldComponentProps<INumberField>) {
   const { field, disabled, onChange } = props
   // The form names every field before it renders one.
-  const [value, change] = useFieldValue<unknown>(field.name ?? '')
+  const name = field.name ?? ''
+  const [value, change] = useFieldValue<unknown>(name)
+  const { getValues } = useFormContext()
+  // The form reads an undefined value as the one it started with, so a box left empty, or with
+  // text that is no number, would show that number again while the form holds none.
+  const [emptied, setEmptied] = useState(false)
+  const shown = emptied && getValues(name) === undefined ? null : toNumber(value)
 
   // With prefillDefault, seed the form value with the default (not just the placeholder) when it's
   // unset — e.g. gpuCount needs to actually hold 1, since the cost estimate prices the attached GPU
@@ -52,9 +59,10 @@ export default function NumberField(props: FieldComponentProps<INumberField>) {
         <NumberInput
           {...control}
           name={field.name}
-          value={toNumber(value)}
+          value={shown}
           onValueChange={(next) => {
             const number = next ?? undefined
+            setEmptied(next === null)
             onChange?.(number)
             change(number)
           }}

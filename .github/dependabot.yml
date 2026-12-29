@@ -17,7 +17,7 @@ updates:
     groups:
       js: { patterns: ["*"] }
   - package-ecosystem: github-actions
-    directory: /
+    directories: ["/", "/.github/actions/setup-pnpm"]
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
     commit-message: { prefix: "ci(deps)" }

@@ -52,6 +52,34 @@ describe('AppFrame', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '240')
   })
+  it('runs a bar along the top of the content while the next page loads', () => {
+    vi.useFakeTimers()
+    try {
+      const { container, rerender } = render(<AppFrame {...props} navigating />)
+      act(() => {
+        vi.advanceTimersByTime(200)
+      })
+      const bar = container.querySelector(
+        '.pw-frame-surface > .pw-frame-progress > [data-navigation-progress]',
+      )
+      expect(bar).toHaveAttribute('aria-hidden', 'true')
+      expect(bar).toHaveClass('absolute')
+      rerender(<AppFrame {...props} navigating={false} />)
+      // It runs to the end, then fades: each step sets its timer once the last has drawn.
+      for (const ms of [200, 200]) {
+        act(() => {
+          vi.advanceTimersByTime(ms)
+        })
+      }
+      expect(container.querySelector('[data-navigation-progress]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it('holds no bar for a host that never says it is navigating', () => {
+    const { container } = render(<AppFrame {...props} />)
+    expect(container.querySelector('.pw-frame-progress')).toBeNull()
+  })
   it('resizes with the keyboard, bounds widths, and reopens a collapsed rail', () => {
     render(<AppFrame {...props} defaultWidth={184} minWidth={168} maxWidth={320} />)
     const splitter = screen.getByRole('separator')
@@ -317,6 +345,26 @@ describe('AppFrame', () => {
     fireEvent.click(heading)
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(screen.queryByRole('link', { name: 'Clusters' })).not.toBeInTheDocument()
+  })
+  it('shows how many items a group holds while it is folded, outside its name', () => {
+    render(
+      <AppFrame
+        {...props}
+        navigation={
+          <AppFrameNavGroup label="Compute" count={2} defaultOpen={false}>
+            <AppFrameNavItem label="Clusters" href="#clusters" />
+            <AppFrameNavItem label="Storage" href="#storage" />
+          </AppFrameNavGroup>
+        }
+      />,
+    )
+    const heading = screen.getByRole('button', { name: 'Compute' })
+    expect(heading).toHaveTextContent(/^Compute2$/)
+    fireEvent.click(heading)
+    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    expect(heading).toHaveTextContent(/^Compute$/)
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent(/^Compute2$/)
   })
   it('opens a collapsed group beside the rail with its items labeled', async () => {
     render(

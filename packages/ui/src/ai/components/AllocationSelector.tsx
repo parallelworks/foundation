@@ -1,16 +1,31 @@
 import { useEffect } from 'react'
 import useSWR from 'swr'
-import { Combobox } from '../../components/Combobox'
+import { LazyCombobox } from '../../components/LazyCombobox'
 import { ChevronDownIcon } from '../../icons'
+import type { AllocationsAdapter } from '../adapter/types'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
-import type { BoundSetting } from '../types'
+import { defaultAllocation, isOrgModel } from '../core/models'
+import type { Allocation, BoundSetting } from '../types'
 import { chipClassName } from '../ui/chip'
-import { isOrgModel } from '../utils'
 
 // Allocations are billed in US dollars; the amount reads in the reader's locale.
 const dollars = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
 const money = (amount: number) => dollars.format(amount)
+
+export function useChatAllocations(
+  model: string | null | undefined,
+  adapter: AllocationsAdapter | undefined,
+): Allocation[] | undefined {
+  const enabled = isOrgModel(model) && !!adapter
+  const { data, isLoading } = useSWR(enabled ? ['ai-chat-allocations'] : null, () =>
+    adapter?.list(),
+  )
+  if (!enabled) {
+    return []
+  }
+  return data ?? (isLoading ? undefined : [])
+}
 
 /** Which allocation an organization model bills, with its spend so far. Shows
  *  only for an organization model, and picks the first allocation it can charge. */
@@ -30,38 +45,28 @@ export default function AllocationSelector({
   const selectedProvider = bound ? (model ?? null) : chat.selectedProvider
   const selectedAllocation = bound ? (allocation.value ?? null) : chat.selectedAllocation
 
-  const isOrgProvider = isOrgModel(selectedProvider)
-  const allocationsAdapter = adapter.allocations
+  const allocations = useChatAllocations(selectedProvider, adapter.allocations)
 
-  const { data: allocations } = useSWR(
-    isOrgProvider && allocationsAdapter ? ['ai-chat-allocations'] : null,
-    // The key is null without an adapter, so the fetcher only runs with one.
-    () => allocationsAdapter?.list(),
-  )
-
-  const first = allocations?.find((a) => !a.disabled)
+  const resolved = defaultAllocation({
+    model: selectedProvider,
+    allocations,
+    current: selectedAllocation,
+  })
   // A session keeps the allocation it has; only the chat's own selection follows the model.
   useEffect(() => {
-    if (bound) {
-      return
+    if (!bound && resolved !== selectedAllocation) {
+      chat.setSelectedAllocation(resolved)
     }
-    if (!isOrgProvider) {
-      if (selectedAllocation) {
-        chat.setSelectedAllocation(null)
-      }
-    } else if (first && !selectedAllocation) {
-      chat.setSelectedAllocation(first.name)
-    }
-  }, [bound, isOrgProvider, first, selectedAllocation, chat.setSelectedAllocation])
+  }, [bound, resolved, selectedAllocation, chat.setSelectedAllocation])
 
-  if (!isOrgProvider || !allocations?.length) {
+  if (!allocations?.length) {
     return null
   }
 
   const selected = allocations.find((a) => a.name === selectedAllocation)
   return (
     <div className="flex min-w-0 shrink-[3] items-center gap-2">
-      <Combobox<string>
+      <LazyCombobox<string>
         aria-label={t.choose}
         placeholder={t.search}
         items={allocations.map((a) => ({

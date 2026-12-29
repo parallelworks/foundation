@@ -8,17 +8,21 @@ import '@testing-library/jest-dom/vitest'
 import { composeStories } from '@storybook/react-vite'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as imageViewer from './components/AttachmentImageViewer.stories'
 import * as attachments from './components/AttachmentManager.stories'
 import * as attachmentUpload from './components/AttachmentUpload.stories'
 import * as agentParts from './components/agent/AgentMessageParts.stories'
+import * as effortPicker from './components/agent/EffortPicker.stories'
+import * as shownText from './components/agent/ShownText.stories'
 import * as emptyState from './components/ChatEmptyState.stories'
 import * as composer from './components/ChatInput.stories'
 import * as layout from './components/ChatLayout.stories'
 import * as messageList from './components/ChatMessageList.stories'
 import * as sidebar from './components/ChatSidebar.stories'
 import * as thread from './components/ChatThread.stories'
+import * as composerImages from './components/ComposerImages.stories'
+import * as sessionView from './components/SessionView.stories'
 import * as shareDialog from './components/ShareDialog.stories'
 import { useChatConfig } from './core/config'
 import { StoryChat } from './stories/harness'
@@ -27,21 +31,43 @@ import * as notices from './ui/Notice.stories'
 
 // jsdom lacks these; the thread relies on them for scroll plumbing.
 
+// jsdom lacks this too; the app frame a list can render in asks it whether it is narrow.
+window.matchMedia ??= (media) => ({
+  media,
+  matches: false,
+  onchange: null,
+  addListener() {},
+  removeListener() {},
+  addEventListener() {},
+  removeEventListener() {},
+  dispatchEvent: () => true,
+})
+
 const SUITES = {
   agentParts,
+  effortPicker,
+  shownText,
   attachments,
   attachmentUpload,
   imageViewer,
   thread,
   messageList,
+  sessionView,
   sidebar,
   composer,
+  composerImages,
   emptyState,
   shareDialog,
   notices,
   conversationSidebar,
   layout,
 } as const
+
+beforeEach(() => {
+  // The smoke tests don't load images, so bypass the incompatible jsdom Blob conversion.
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:story-image')
+  return () => createObjectURL.mockRestore()
+})
 
 afterEach(cleanup)
 

@@ -10,12 +10,14 @@ import { positionKeys } from '../components/keys'
 import { useStrings } from '../components/Provider'
 import { LoadingRegion, Skeleton } from '../components/Skeleton'
 import { CellPlacementContext, Table } from '../components/Table'
-import { Tooltip } from '../components/Tooltip'
+import { CLIPPED_TEXT, Tooltip } from '../components/Tooltip'
 import { cx } from '../cx'
 import { ErrorIcon } from '../icons'
 import { safeUrl } from '../safeUrl'
 
-const NAME_TEXT = 'font-medium text-[13px] leading-tight text-(--theme-app) truncate'
+// A narrow or touch screen has no room or no hover for the tooltip, so a long name wraps there.
+const NAME_TEXT =
+  'font-medium text-[13px] leading-tight text-(--theme-app) truncate wrap-anywhere max-sm:whitespace-normal pointer-coarse:whitespace-normal'
 const SUBTITLE_TEXT = 'text-xs leading-tight text-(--theme-muted-text-color) truncate'
 // A longer note under the name, such as why a run failed: it wraps inside the name's column, as
 // the cell otherwise keeps to one line, for two lines at most, and shows whole in a tooltip.
@@ -128,6 +130,8 @@ export function rowPressProps(href: string | null | undefined, clickable = true)
   }
 }
 
+const clippedText = (anchor: HTMLElement) => anchor.querySelector('[data-clipped-text]')
+
 export function NameCell({
   icon,
   iconTile = false,
@@ -148,7 +152,9 @@ export function NameCell({
    *  as short as its text and its name still lines up with tiled rows. */
   iconTile?: boolean | undefined
   /** The name, or the host's own element for it, such as a link that opens the row's item in
-   *  a new tab: it is cut off with an ellipsis where it is wider than its column. */
+   *  a new tab: where it is wider than its column it wraps on a narrow or touch screen, and
+   *  elsewhere is cut off with an ellipsis. A name given as text shows whole in a tooltip, on
+   *  hover or on the link's keyboard focus. */
   name: ReactNode
   /** A second line under the name, cut off with an ellipsis. One that holds links of its own
    *  needs `href={null}`, as a link can't hold another. */
@@ -177,6 +183,7 @@ export function NameCell({
   // The cell is a grid of the icon's column and the name's, so what stacks
   // under the name lines up with it past an icon of any width.
   const columns = hasIcon ? 'col-span-2 grid grid-cols-subgrid items-center' : 'flex items-center'
+  const isText = typeof name === 'string' || typeof name === 'number'
   const inner = (
     <>
       {hasIcon &&
@@ -192,7 +199,7 @@ export function NameCell({
           icon
         ))}
       <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-x-1.5 gap-y-1 max-sm:flex-wrap pointer-coarse:flex-wrap">
           <div
             className={cx(
               NAME_TEXT,
@@ -202,11 +209,13 @@ export function NameCell({
                   ? 'group-hover:text-(--theme-link)'
                   : 'group-hover/namecell:text-(--theme-link)'),
             )}
-            title={title}
+            // The tooltip says it already.
+            title={isText && title === String(name) ? undefined : title}
+            {...CLIPPED_TEXT}
           >
             {name}
           </div>
-          {badge}
+          {badge && <div className="flex shrink-0 items-center gap-1.5">{badge}</div>}
         </div>
         {subtitle && (
           // Marks a two-line name, which a row's selection checkbox centers on (see ListRow).
@@ -217,6 +226,17 @@ export function NameCell({
       </div>
     </>
   )
+  const main = href ? (
+    <AppLink
+      href={href}
+      data-row-link={stretch || undefined}
+      className={cx('group/namecell min-w-0 cursor-pointer', columns, stretch && STRETCHED_LINK)}
+    >
+      {inner}
+    </AppLink>
+  ) : (
+    <div className={cx('min-w-0', columns)}>{inner}</div>
+  )
   const cell = (
     <Table.Item className="py-2.5">
       <div
@@ -225,20 +245,12 @@ export function NameCell({
           hasIcon ? 'grid-cols-[auto_minmax(0,1fr)] gap-x-2.5' : 'grid-cols-[minmax(0,1fr)]',
         )}
       >
-        {href ? (
-          <AppLink
-            href={href}
-            data-row-link={stretch || undefined}
-            className={cx(
-              'group/namecell min-w-0 cursor-pointer',
-              columns,
-              stretch && STRETCHED_LINK,
-            )}
-          >
-            {inner}
-          </AppLink>
+        {isText ? (
+          <Tooltip content={name} overflowOnly positionAgainst={clippedText}>
+            {main}
+          </Tooltip>
         ) : (
-          <div className={cx('min-w-0', columns)}>{inner}</div>
+          main
         )}
         {(!!description || !!children || !!under) && (
           <div className={hasIcon ? 'col-start-2 min-w-0' : 'min-w-0'}>
@@ -412,10 +424,11 @@ export function ListSelectAllHeader({
   const all = total > 0 && selected >= total
   return (
     // On a narrow list, as in a row's selection cell, the box keeps only the name's own 10px from
-    // what follows it, so the sort line under the header starts where the rows' names do.
+    // what follows it, so the sort line under the header starts where the rows' names do. Its
+    // column is the row's 16px inset and the box, which a table of fixed layout takes as given.
     <Table.Header
       caps={false}
-      className="w-10 @max-[36rem]:w-px @max-[36rem]:pr-0 @max-[36rem]:[&+th]:pl-2.5"
+      className="w-10 @max-[36rem]:w-8 @max-[36rem]:pr-0 @max-[36rem]:[&+th]:pl-2.5"
     >
       <Checkbox
         aria-label={t.selectAll}

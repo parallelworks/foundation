@@ -8,12 +8,14 @@ import { useClosingValue } from '../../components/useClosingValue'
 import { cx } from '../../cx'
 import { ChevronLeftIcon, ChevronRightIcon, CloseIcon, DownloadIcon } from '../../icons'
 import { useChatConfig } from '../core/config'
-import type { AttachmentRef } from '../types'
 
-/** An image a message carries, as the viewer shows it. */
+/** An image sent or about to be sent, as the viewer shows it. */
 export interface ViewableImage {
-  attachment: AttachmentRef
+  /** What it is known by while others come and go around it; its place among them, without one. */
+  id?: string | undefined
   name: string
+  /** The name a download saves it under. */
+  filename?: string | undefined
   /** What the thumbnail shows: the preview, or the file itself. */
   src: string
   /** The file itself, loaded in place of the preview once it arrives. */
@@ -63,7 +65,7 @@ function useLoadedImage(
   return { src: status === 'loaded' ? wanted : preview, status }
 }
 
-/** A message's images, one at a time, at their own size or smaller to fit the window. */
+/** A message's or composer's images, one at a time, at their own size or smaller to fit the window. */
 export default function AttachmentImageViewer({
   images,
   index,
@@ -71,7 +73,7 @@ export default function AttachmentImageViewer({
   onClose,
   returnFocusTo,
 }: {
-  images: ViewableImage[]
+  images: readonly ViewableImage[]
   /** The image shown, or null while the viewer is closed. */
   index: number | null
   onIndexChange: (index: number) => void
@@ -89,7 +91,8 @@ export default function AttachmentImageViewer({
   const several = images.length > 1
   // Held against the image it was set for, so stepping starts at fit and closing keeps it
   // while the viewer fades; opening again starts at fit.
-  const [zoomed, setZoomed] = useState<{ index: number; zoom: number } | null>(null)
+  const known = image?.id ?? shown
+  const [zoomed, setZoomed] = useState<{ of: typeof known; zoom: number } | null>(null)
   const [wasOpen, setWasOpen] = useState(index !== null)
   if (wasOpen !== (index !== null)) {
     setWasOpen(index !== null)
@@ -97,10 +100,10 @@ export default function AttachmentImageViewer({
       setZoomed(null)
     }
   }
-  const zoom = zoomed && zoomed.index === shown ? zoomed.zoom : ZOOM_FIT
+  const zoom = zoomed && zoomed.of === known ? zoomed.zoom : ZOOM_FIT
   const setZoom = (next: number) => {
     if (index !== null) {
-      setZoomed({ index, zoom: next })
+      setZoomed({ of: known, zoom: next })
     }
   }
   // From the open index, not the closing one, so a key pressed while it fades out can't reopen it.
@@ -172,7 +175,7 @@ export default function AttachmentImageViewer({
               <IconButton
                 href={image.href}
                 reloadDocument
-                download={image.attachment.filename || true}
+                download={image.filename || true}
                 icon={<DownloadIcon />}
                 label={t.download(image.name)}
               />
@@ -182,7 +185,7 @@ export default function AttachmentImageViewer({
           <div className="relative min-h-0 flex-1">
             {/* Keyed by image, so stepping never shows the last one's picture under the next one's name. */}
             <ImageStage
-              key={shown}
+              key={known}
               src={src}
               alt={image.name}
               zoom={zoom}

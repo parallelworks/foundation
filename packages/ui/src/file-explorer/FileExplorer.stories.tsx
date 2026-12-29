@@ -1,16 +1,24 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { useEffect, useState } from 'react'
+import { type ComponentProps, useEffect, useState } from 'react'
 import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 import { Button } from '../components/Button'
-import { type UILinkComponent, UIProvider, useStrings } from '../components/Provider'
+import { type UILinkComponent, UIProvider } from '../components/Provider'
 import { toast } from '../components/Toast'
 import { BucketIcon, ClusterIcon } from '../icons'
 import { FailureLine, FailureText } from './errorText'
 import FileExplorer from './FileExplorer'
 import { FileExplorerProvider } from './FileExplorerContext'
 import { CorsPropagatingPreview, NoDataAvailablePreview } from './helpers'
+import { StorageResponseError } from './lib/errors'
 import type { IFileExplorerClient, IFileExplorerProvider } from './lib/fileExplorer'
-import type { TStorage, TStorageGroup, TStorageObject, UploadSession } from './lib/types'
+import type {
+  ExplorerObject,
+  TStorage,
+  TStorageGroup,
+  TStorageObject,
+  UploadSession,
+} from './lib/types'
+import { useFileExplorerStrings } from './strings'
 import { UploadSessionToast } from './toasts'
 
 const meta: Meta = {
@@ -209,6 +217,8 @@ function ExplorerDemo({
   width,
   client = createMockClient,
   errorMessage,
+  downloadCommand,
+  filter,
 }: {
   storages?: TStorage[]
   storageGroups?: TStorageGroup[]
@@ -217,6 +227,8 @@ function ExplorerDemo({
   width?: number
   client?: () => IFileExplorerClient
   errorMessage?: ((error: unknown) => string | undefined) | undefined
+  downloadCommand?: { label: string; build: (objects: ExplorerObject[]) => string } | undefined
+  filter?: ComponentProps<typeof FileExplorer>['filter']
 }) {
   const [path, setPath] = useState(initialPath)
   return (
@@ -233,6 +245,8 @@ function ExplorerDemo({
           })}
           selectedPath={path}
           onPathChange={setPath}
+          downloadCommand={downloadCommand}
+          filter={filter}
         />
       </FileExplorerProvider>
     </div>
@@ -241,6 +255,61 @@ function ExplorerDemo({
 
 export const Default: StoryObj = {
   render: () => <ExplorerDemo />,
+}
+
+const DOWNLOAD_COMMAND = {
+  label: 'Or use the CLI',
+  build: (objects: ExplorerObject[]) =>
+    objects
+      .map(
+        ({ key, name, type }) =>
+          `storage cp ${type === 'directory' ? '-r ' : ''}'s3://demo-bucket/${key}' './${name}'`,
+      )
+      .join('\n'),
+}
+
+/** The Download menu on a file: save it through the browser, or copy a command that
+ *  downloads it from a terminal. */
+export const DownloadOptions: StoryObj = {
+  render: () => (
+    <ExplorerDemo
+      downloadCommand={DOWNLOAD_COMMAND}
+      initialPath="storybook/demo-bucket/results/run-001/metrics.json"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const trigger = await within(canvasElement).findByRole(
+      'button',
+      { name: 'Download' },
+      { timeout: 10000 },
+    )
+    await waitFor(() => expect(trigger).toBeEnabled())
+    await userEvent.click(trigger)
+    await expect(await screen.findByRole('menu')).toBeVisible()
+  },
+}
+
+/** The Download menu on a folder: the browser can't save a folder, so only the command
+ *  downloads it. */
+export const DownloadFolder: StoryObj = {
+  render: () => (
+    <ExplorerDemo
+      downloadCommand={DOWNLOAD_COMMAND}
+      initialPath="storybook/demo-bucket/results/run-001"
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const trigger = await within(canvasElement).findByRole(
+      'button',
+      { name: 'Download' },
+      { timeout: 10000 },
+    )
+    await waitFor(() => expect(trigger).toBeEnabled())
+    await userEvent.click(trigger)
+    const browser = await screen.findByRole('menuitem', { name: /Download to this computer/ })
+    await expect(browser).toHaveAttribute('aria-disabled', 'true')
+    await expect(await screen.findByText(/storage cp -r/)).toBeVisible()
+  },
 }
 
 // An API error, as a host's client reports one: a code the host words in the reader's language.
@@ -272,11 +341,8 @@ const FAILURES = {
       ),
       { name: 'RestError', code: 'AuthenticationFailed', statusCode: 403 },
     ),
-  throttled: () =>
-    Object.assign(new Error('Request failed with status code 429'), {
-      isAxiosError: true,
-      response: { status: 429 },
-    }),
+  // A host that calls the service without its SDK reports the status it answered.
+  throttled: () => new StorageResponseError(429, 'Rate limit exceeded for bucket demo-bucket'),
   network: () => new TypeError('Failed to fetch'),
   other: () => new Error('unexpected EOF while reading the listing response (offset 4096)'),
 } satisfies Record<string, () => unknown>
@@ -344,7 +410,7 @@ export const FailureToasts: StoryObj = {
 }
 
 function FailureToastsDemo() {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   return (
     <div className="flex flex-wrap gap-2 p-8">
       <Button
@@ -529,6 +595,94 @@ export const PhoneFolders: StoryObj = {
   },
 }
 
+const keepsName = (text: string) => (node: { name: string }) =>
+  node.name.toLowerCase().includes(text.trim().toLowerCase())
+function markMatches(name: string, text: string) {
+  const at = name.toLowerCase().indexOf(text.trim().toLowerCase())
+  if (!text.trim() || at === -1) {
+    return name
+  }
+  return (
+    <>
+      {name.slice(0, at)}
+      <mark style={{ background: 'var(--theme-accent-subtle)', color: 'inherit', borderRadius: 4 }}>
+        {name.slice(at, at + text.trim().length)}
+      </mark>
+      {name.slice(at + text.trim().length)}
+    </>
+  )
+}
+
+// Said where a child row's name starts; the tree pays that indent.
+function nothingNamed(text: string) {
+  return (
+    <p style={{ margin: 0, color: 'var(--theme-muted-text-color)', fontSize: 13 }}>
+      Nothing here is named “{text}”.
+    </p>
+  )
+}
+
+/** A host's filter over the names, typed into a field of its own: what `keep`
+ *  accepts and each listed folder on the way to a match stay, with `mark` showing
+ *  why a row is here. The pane is not narrowed, nothing is listed again, and the
+ *  folders open stay open. Clearing the field brings every row back. */
+function FilteredDemo({ initial }: { initial: string }) {
+  const [filter, setFilter] = useState(initial)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <input
+        aria-label="Filter"
+        placeholder="Filter"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        style={{
+          alignSelf: 'flex-start',
+          minWidth: 240,
+          padding: '6px 10px',
+          borderRadius: 6,
+          border: '1px solid var(--theme-border)',
+          background: 'var(--theme-input-bg)',
+          color: 'inherit',
+          font: 'inherit',
+        }}
+      />
+      <ExplorerDemo
+        initialPath="storybook/demo-bucket/results/run-002"
+        filter={{
+          keep: keepsName(filter),
+          mark: (name) => markMatches(name, filter),
+          empty: nothingNamed(filter.trim()),
+        }}
+      />
+    </div>
+  )
+}
+
+export const Filtered: StoryObj<{ filter: string }> = {
+  args: { filter: 'run' },
+  argTypes: {
+    filter: {
+      description: 'What the field opens with; a shown row’s name holds it, in any case',
+      control: 'text',
+    },
+  },
+  render: ({ filter }) => <FilteredDemo initial={filter} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      await canvas.findByRole('treeitem', { name: /^run-002/ }, { timeout: 10000 }),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('treeitem', { name: /^scripts/ })).not.toBeInTheDocument()
+  },
+}
+
+/** `empty` is said under the roots once the listed folders hold nothing `keep` accepts. */
+export const FilteredEmpty: StoryObj = {
+  render: () => (
+    <ExplorerDemo filter={{ keep: keepsName('notebook'), empty: nothingNamed('notebook') }} />
+  ),
+}
+
 /** A deep folder in a pane too narrow for its whole trail: the trail folds all
  *  but the parent into the "…" menu, and choosing a folder there opens it. */
 export const FoldedTrail: StoryObj = {
@@ -663,6 +817,40 @@ export const CodeFilePreview: StoryObj<{ file: string }> = {
     },
   },
   render: ({ file }) => <ExplorerDemo key={file} initialPath={`storybook/demo-bucket/${file}`} />,
+}
+
+/** Puts back what a story deleted from the in-memory store, so the other stories keep it. */
+function restoreObjects() {
+  const saved = { ...OBJECTS }
+  return () => {
+    for (const key of Object.keys(OBJECTS)) {
+      delete OBJECTS[key]
+    }
+    Object.assign(OBJECTS, saved)
+  }
+}
+
+/** Deleting a file from its row's menu moves focus to the files grid, where the arrow keys
+ *  move between rows, rather than leaving it on the page. The delete re-lists the folder
+ *  behind a skeleton, which draws the table again, so no row the dialog saw is left. */
+export const DeleteMovesFocus: StoryObj = {
+  name: 'Delete, focus moves on',
+  beforeEach: restoreObjects,
+  render: () => <ExplorerDemo initialPath="storybook/demo-bucket/results/run-002" />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const row = await canvas.findByLabelText('Select metrics.json', {}, { timeout: 10000 })
+    await userEvent.click(
+      within(row.closest('tr') as HTMLElement).getByRole('button', { name: 'More actions' }),
+    )
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Confirm delete' })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(canvas.queryByLabelText('Select metrics.json')).toBeNull(), {
+      timeout: 10000,
+    })
+    await waitFor(() => expect(canvas.getByRole('grid', { name: 'Files' })).toHaveFocus())
+  },
 }
 
 /** Checked rows take the theme's selection tint. */

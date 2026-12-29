@@ -1,16 +1,24 @@
-import { DateTime } from 'luxon'
-import { memo, type ReactNode, useEffect, useId, useMemo, useState } from 'react'
+import {
+  createContext,
+  memo,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { buttonClasses } from '../../../components/buttonClasses'
 import { Disclosure } from '../../../components/Disclosure'
-import { fieldBox } from '../../../components/fieldBox'
-import { focusOnMount } from '../../../components/focus'
 import { Loader } from '../../../components/Loader'
+import { LoadBoundary, onDemand } from '../../../components/onDemand'
 import { useStrings } from '../../../components/Provider'
-import { RelativeTime } from '../../../components/relativeTime'
+import { RelativeTime, useElapsed } from '../../../components/relativeTime'
 import { toneSurface } from '../../../components/tone'
+import { useNearViewport } from '../../../components/useNearViewport'
 import { cx } from '../../../cx'
 import { formatDuration } from '../../../format'
-import { CheckIcon } from '../../../icons'
-import { LogViewer } from '../../../logviewer/index'
 import {
   computeEditDiff,
   computeWriteRows,
@@ -22,20 +30,31 @@ import {
 import { type DiffToken, languageForPath, tokenizeDiffLines } from '../../agent/diffHighlight'
 import {
   agentColorHex,
-  bashExitCode,
   fullToolArgs,
   isGroupableTool,
+  isUnattendedToolUse,
+  isUserInterruptedTool,
+  parseRejection,
+  resultNotRun,
   rollupClauses,
   runClauses,
+  runningCallLabel,
+  shownResult,
   summarizeToolArgs,
   toolHeaderFor,
   toolSummary,
 } from '../../agent/toolfmt'
 import { thinkingHeading } from '../../agent/transcript'
+import { useChatAttachments } from '../../core/ChatProvider'
 import { type PartRendererProps, useChatConfig } from '../../core/config'
+import { UNFINISHED_CALL_RESULT } from '../../core/parts'
+import { replyOf } from '../../core/replySlices'
+import { ExpandAllContext, useRemembered } from '../../core/rowMemory'
 import type { ChatStrings } from '../../strings'
 import type {
   ApprovalPart,
+  AttachmentRef,
+  ChatMessage as Message,
   MessagePart,
   NoticePart,
   ReasoningPart,
@@ -44,13 +63,94 @@ import type {
   TodoSnapshotPart,
   ToolCallPart,
   ToolDecision,
+  ToolPresentation,
 } from '../../types'
 import Markdown from '../../ui/Markdown'
 import { chatProseClasses } from '../../ui/prose'
+import MessageAttachments from '../MessageAttachments'
 import { Reasoning, ReasoningBody } from '../Reasoning'
-import { AskAnswered, AskApproval } from './AskApproval'
+import { CommandOutput, preloadCommandOutput } from './CommandOutput'
+import { holdsMarks, MarkedText, runOrder, ShownText } from './ShownText'
 
 const COLLAPSED_RESULT_LINES = 12
+
+// An approval's block carries its own tabs, fields and markdown, and shows only while a call or a
+// question waits on the reader, so it loads when one does.
+const approvalBlock = onDemand(() => import('./ApprovalBlock'))
+
+/** Starts loading the block an approval draws in, for a host that knows one is coming. Resolves
+ *  once it has arrived or failed; a failure shows when a part draws, which loads it again. */
+export async function preloadApprovalBlock() {
+  await approvalBlock.load().catch(() => {})
+}
+
+export type ApprovalBlockModule = typeof import('./ApprovalBlock')
+
+// A story holds or fails the download through this, to show what a reader sees meanwhile.
+const ApprovalLoader = createContext(approvalBlock)
+export const ApprovalBlockLoader = ApprovalLoader.Provider
+
+/** In place of an approval whose block failed to download, so what waits on the reader is not
+ *  silently missing. Retry loads it again, and the block takes focus when it arrives. */
+function ApprovalUnloaded({ onRetry }: { onRetry: () => void }) {
+  const { common } = useStrings()
+  const t = useChatConfig().strings.agentTranscript
+  return (
+    <div
+      role="alert"
+      className="my-1.5 flex items-center gap-2 text-[11px] text-(--theme-error-text)"
+    >
+      {t.approvalFailed}
+      <button
+        type="button"
+        onClick={onRetry}
+        className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+      >
+        {common.retry}
+      </button>
+    </div>
+  )
+}
+
+function ApprovalOnDemand({
+  part,
+  onApprovalAnswer,
+}: {
+  part: ApprovalPart
+  onApprovalAnswer: PartRendererProps['onApprovalAnswer']
+}) {
+  const { Part, attempt, retry } = useContext(ApprovalLoader).usePart('ApprovalBlock')
+  return (
+    <LoadBoundary key={attempt} failed={<ApprovalUnloaded onRetry={retry} />}>
+      <Suspense fallback={null}>
+        <Part part={part} onApprovalAnswer={onApprovalAnswer} />
+      </Suspense>
+    </LoadBoundary>
+  )
+}
+
+/** Opens, or closes, every block of the transcripts under it at once; each
+ *  still opens and closes on its own afterwards, and a block that appears
+ *  later starts the same way. */
+export const ExpandAllProvider = ExpandAllContext.Provider
+
+/** A block's open state: as the reader left it when its row was drawn before,
+ *  otherwise as expand-all has it, and following expand-all as it changes. */
+function useExpandable(
+  owner?: object | string | readonly (object | string)[],
+  slot = 'open',
+): [boolean, (open: boolean) => void] {
+  const all = useContext(ExpandAllContext)
+  const [open, setOpen] = useRemembered(owner, slot, all ?? false)
+  const seen = useRef(all)
+  useEffect(() => {
+    if (all !== undefined && all !== seen.current) {
+      setOpen(all)
+    }
+    seen.current = all
+  }, [all, setOpen])
+  return [open, setOpen]
+}
 
 // Splits one line's syntax tokens (or the plain text) at the emphasis
 // boundaries so changed words get the brighter band without breaking colors.
@@ -105,19 +205,33 @@ function LineSpans({
   return <>{out}</>
 }
 
-function DiffRows({ rows, lang }: { rows: DiffRow[]; lang: string | null }) {
+function DiffRows({
+  rows,
+  lang,
+  dimmed = false,
+}: {
+  rows: DiffRow[]
+  lang: string | null
+  /** Drawn without color, for a change that was never written. */
+  dimmed?: boolean
+}) {
   const [tokens, setTokens] = useState<DiffToken[][] | null>(null)
   const lineKey = useMemo(
     () => rows.map((r) => (r.kind === 'gap' ? '' : r.text)).join('\n'),
     [rows],
   )
+  // A long turn edits hundreds of files, and coloring every diff as the transcript is drawn holds
+  // the page up for ones that are never scrolled to.
+  const box = useRef<HTMLDivElement>(null)
+  const near = useNearViewport(box)
+  const highlight = dimmed || !near ? null : lang
   useEffect(() => {
-    if (!lang) {
+    if (!highlight) {
       setTokens(null)
       return
     }
     let live = true
-    tokenizeDiffLines(lineKey.split('\n'), lang).then((t) => {
+    tokenizeDiffLines(lineKey.split('\n'), highlight).then((t) => {
       if (live) {
         setTokens(t)
       }
@@ -125,18 +239,25 @@ function DiffRows({ rows, lang }: { rows: DiffRow[]; lang: string | null }) {
     return () => {
       live = false
     }
-  }, [lang, lineKey])
+  }, [highlight, lineKey])
   const numbered = rows.some((r) => r.oldNo !== undefined || r.newNo !== undefined)
   return (
-    <div className="overflow-x-auto rounded-md border theme-border font-mono text-xs leading-5">
+    <div
+      ref={box}
+      className={cx(
+        'overflow-x-auto rounded-md border theme-border font-mono text-xs leading-5',
+        dimmed && 'theme-muted-text',
+      )}
+      data-dimmed={dimmed || undefined}
+    >
       {rows.map((row, i) => (
         <div
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
           key={i}
           className={cx(
             'flex whitespace-pre',
-            row.kind === 'add' && 'bg-(--theme-success)/15',
-            row.kind === 'del' && 'bg-(--theme-error)/15',
+            !dimmed && row.kind === 'add' && 'bg-(--theme-success)/15',
+            !dimmed && row.kind === 'del' && 'bg-(--theme-error)/15',
             row.kind === 'gap' && 'theme-muted-text',
           )}
         >
@@ -155,7 +276,7 @@ function DiffRows({ rows, lang }: { rows: DiffRow[]; lang: string | null }) {
               <LineSpans
                 text={row.text}
                 tokens={tokens?.[i]}
-                emphasis={row.kind === 'add' ? row.emphasis : undefined}
+                emphasis={!dimmed && row.kind === 'add' ? row.emphasis : undefined}
               />
             )}
           </span>
@@ -165,7 +286,7 @@ function DiffRows({ rows, lang }: { rows: DiffRow[]; lang: string | null }) {
   )
 }
 
-function EditDiffBlock({ part }: { part: ToolCallPart }) {
+function EditDiffBlock({ part, showDiff = true }: { part: ToolCallPart; showDiff?: boolean }) {
   const { strings } = useChatConfig()
   const t = strings.agentTranscript
   // A streaming transcript re-renders this block on every token; the diff is
@@ -189,12 +310,35 @@ function EditDiffBlock({ part }: { part: ToolCallPart }) {
   if (!diff) {
     return null
   }
-  const { a, model, outcome } = diff
+  const { a, model } = diff
+  const result = part.result ?? ''
+  const done = part.status === 'ok' || part.status === 'error'
+  const notRun = done && resultNotRun(result)
+  // The outcome waits for the result, and a failure, or a change that was never written, reads in its place.
+  const outcome = !done
+    ? ''
+    : notRun || part.status === 'error'
+      ? toolSummary(part.name, part.args, result, part.status === 'error', {
+          strings: strings.tools,
+        })
+      : diff.outcome
   return (
     <div className="mt-1.5 space-y-1">
-      {outcome && <div className="text-xs theme-muted-text">{outcome}</div>}
-      <DiffRows rows={model.rows} lang={languageForPath(a.path)} />
-      {model.truncated && <div className="text-xs theme-muted-text">{t.diffTruncated}</div>}
+      {outcome && (
+        <div
+          className={cx(
+            'text-xs',
+            part.status === 'error' ? 'text-(--theme-error-text)' : 'theme-muted-text',
+          )}
+          data-testid="edit-outcome"
+        >
+          {outcome}
+        </div>
+      )}
+      {showDiff && <DiffRows rows={model.rows} lang={languageForPath(a.path)} dimmed={notRun} />}
+      {showDiff && model.truncated && (
+        <div className="text-xs theme-muted-text">{t.diffTruncated}</div>
+      )}
     </div>
   )
 }
@@ -203,25 +347,15 @@ function ResultBody({ part }: { part: ToolCallPart }) {
   const { strings } = useChatConfig()
   const { common } = useStrings()
   const t = strings.agentTranscript
-  const [showAll, setShowAll] = useState(false)
-  const result = part.result ?? ''
+  const [showAll, setShowAll] = useRemembered(part.id, 'all', false)
+  const raw = part.result ?? ''
+  const result = shownResult(part.name, part.args, raw, strings.tools)
   if (result.trim() === '') {
     return <div className="text-xs theme-muted-text">{t.noOutput}</div>
   }
-  if (part.name === 'Bash') {
-    const [out] = bashExitCode(result.replace(/\n+$/, ''))
-    return (
-      <div className="rounded-md overflow-hidden border theme-border">
-        <LogViewer
-          log={out || result}
-          width="100%"
-          height="unset"
-          inline
-          lineNumbers={false}
-          hideExpand
-        />
-      </div>
-    )
+  // The exit code line stays: it is how a command that printed something says it failed.
+  if (part.name === 'Bash' && result === raw) {
+    return <CommandOutput log={result.replace(/\n+$/, '')} />
   }
   const lines = result.replace(/\n+$/, '').split('\n')
   const shown = showAll ? lines : lines.slice(0, COLLAPSED_RESULT_LINES)
@@ -282,6 +416,15 @@ function ToolStatusDot({ part }: { part: ToolCallPart }) {
       </StatusMark>
     )
   }
+  // A call a person declined or stopped, that nobody could approve, or whose turn ended under it
+  // didn't fail, and didn't succeed either, whichever status it ended with.
+  const result = part.result ?? ''
+  if (isUserInterruptedTool(result) || result === UNFINISHED_CALL_RESULT) {
+    return <NeutralDot status={t.interrupted} />
+  }
+  if (parseRejection(result) || isUnattendedToolUse(result)) {
+    return <NeutralDot status={t.approvalDenied} />
+  }
   if (part.status === 'error') {
     return (
       <StatusMark status={t.failed}>
@@ -293,6 +436,48 @@ function ToolStatusDot({ part }: { part: ToolCallPart }) {
     <StatusMark status={t.done}>
       <span className="leading-none text-(--theme-success)">●</span>
     </StatusMark>
+  )
+}
+
+function NeutralDot({ status }: { status: string }) {
+  return (
+    <StatusMark status={status}>
+      <span className="leading-none theme-muted-text">●</span>
+    </StatusMark>
+  )
+}
+
+/** A failed call's output under its row, as much as a folded block shows. */
+function FailedOutput({ part }: { part: ToolCallPart }) {
+  const { strings } = useChatConfig()
+  const text = shownResult(part.name, part.args, part.result ?? '', strings.tools).replace(
+    /\n+$/,
+    '',
+  )
+  if (text.trim() === '') {
+    return (
+      <div className="ml-5 mt-0.5 text-[13px] text-(--theme-error-text)">
+        {strings.agentTranscript.failedWith(strings.agentTranscript.noOutput)}
+      </div>
+    )
+  }
+  // Color can't be the only sign of a failure, so the first line says it in words; a verdict already does.
+  const [first = '', ...rest] = text.split('\n')
+  const hidden = rest.length + 1 - COLLAPSED_RESULT_LINES
+  return (
+    <div className="ml-5 mt-0.5 min-w-0 text-(--theme-error-text)" data-testid="failed-output">
+      <div className="text-[13px] break-words">
+        {endedUnrun(part.result ?? '') ? first : strings.agentTranscript.failedWith(first)}
+      </div>
+      {rest.length > 0 && (
+        <pre className="overflow-x-auto font-mono text-xs leading-5 whitespace-pre-wrap break-words">
+          {rest.slice(0, COLLAPSED_RESULT_LINES - 1).join('\n')}
+        </pre>
+      )}
+      {hidden > 0 && (
+        <div className="text-xs theme-muted-text">{strings.agentTranscript.moreLines(hidden)}</div>
+      )}
+    </div>
   )
 }
 
@@ -318,16 +503,60 @@ function ToolCallBlock({
   message: PartRendererProps['message']
   children?: ReactNode
 }) {
-  const { strings, slots } = useChatConfig()
-  const t = strings.agentTranscript
-  const [expanded, setExpanded] = useState(false)
+  const { slots } = useChatConfig()
   const presentation = slots.toolPresentation?.(part, message)
+  const Footer = slots.toolFooters?.[part.name]
+  // A command's output opens in the log viewer, which starts loading as a mouse or focus reaches the
+  // call, so opening it rarely waits. A finger that lands on a row while scrolling doesn't mean to
+  // open it, so touch loads it only on opening.
+  const preload = part.name === 'Bash' ? preloadCommandOutput : undefined
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the handlers only start a download; the call's toggle inside stays what a reader acts on
+    <div
+      className="py-1.5 text-sm"
+      data-testid="tool-call-part"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') {
+          preload?.()
+        }
+      }}
+      onFocus={preload}
+    >
+      <ToolCallBody part={part} presentation={presentation}>
+        {children}
+      </ToolCallBody>
+      {Footer && (
+        <div className="ml-5 min-w-0">
+          <Footer part={part} message={message} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** All of a call but a host's footer. Memoized on the call, which keeps its
+ *  identity until a delta changes it: a reply streaming after it re-renders its
+ *  message for every token, and a long turn holds hundreds of calls. One a host
+ *  words or draws is handed new words or a new drawing each time, and draws
+ *  again. */
+const ToolCallBody = memo(function ToolCallBody({
+  part,
+  presentation,
+  children,
+}: {
+  part: ToolCallPart
+  presentation: ToolPresentation | undefined
+  children?: ReactNode
+}) {
+  const { strings } = useChatConfig()
+  const t = strings.agentTranscript
+  const [expanded, setExpanded] = useExpandable(part.id)
   // A named call keeps its drawing behind the row unless the host keeps it
   // open; a call waiting on an answer always shows what it asks.
   const drawingInPanel =
     !!children && !!presentation && !presentation.open && part.status !== 'waiting'
   const header = toolHeaderFor(part.name)
-  const argSummary = summarizeToolArgs(header.arg, part.args)
+  const argSummary = summarizeToolArgs(header.arg, part.args, header.argOnly)
   const isDiff = isEditDiffTool(part.name)
   // An edit's summary diffs its strings, so it is worked out once per change to
   // the part rather than on every render of a streaming transcript.
@@ -342,11 +571,12 @@ function ToolCallBlock({
     [part.status, part.name, part.args, part.result, t.running, strings.tools],
   )
   return (
-    <div className="py-1.5 text-sm" data-testid="tool-call-part">
+    <>
       <Disclosure
         open={expanded}
         onOpenChange={setExpanded}
-        disabled={isDiff}
+        // An edit shows its whole diff, so only one whose diff is folded has anything to open.
+        disabled={isDiff && !part.foldDiff}
         summaryClassName={rowSummaryClasses}
         summary={
           <>
@@ -356,28 +586,44 @@ function ToolCallBlock({
                 {presentation.label}
               </span>
             ) : (
-              <span className="font-mono text-[13px] leading-5 min-w-0 truncate">
-                <span className="font-semibold">{header.label}</span>
-                {argSummary && <span className="theme-muted-text">({argSummary})</span>}
+              <span className={cx('font-mono text-[13px] leading-5 min-w-0 truncate', holdsMarks)}>
+                <span className="font-semibold">
+                  <MarkedText text={header.label} />
+                </span>
+                {argSummary && (
+                  <span className="theme-muted-text">
+                    (<MarkedText text={argSummary} />)
+                  </span>
+                )}
+                {part.argsRewritten && <span className="theme-muted-text"> {t.argsRewritten}</span>}
               </span>
             )}
           </>
         }
         panelClassName="ml-5 mt-1 space-y-1.5"
       >
-        {fullToolArgs(header.arg, part.args) && (
-          <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-            {presentation && <span className="font-semibold">{header.label} </span>}
-            {fullToolArgs(header.arg, part.args)}
+        {!isDiff && fullToolArgs(header.arg, part.args) && (
+          <pre
+            className={cx(
+              'overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap',
+              holdsMarks,
+            )}
+          >
+            {presentation && (
+              <span className="font-semibold">
+                <MarkedText text={header.label} />{' '}
+              </span>
+            )}
+            <MarkedText text={fullToolArgs(header.arg, part.args)} />
           </pre>
         )}
-        {drawingInPanel ? <div className="min-w-0">{children}</div> : <ResultBody part={part} />}
+        {isDiff ? null : drawingInPanel ? (
+          <div className="min-w-0">{children}</div>
+        ) : (
+          <ResultBody part={part} />
+        )}
       </Disclosure>
-      {part.status === 'error' && !expanded && (
-        <div className="ml-5 mt-0.5 truncate text-[13px] text-(--theme-error-text)">
-          {t.failedWith(summary)}
-        </div>
-      )}
+      {part.status === 'error' && !expanded && !isDiff && <FailedOutput part={part} />}
       {children && !drawingInPanel && <div className="mt-1.5 min-w-0 sm:ml-5">{children}</div>}
       {!isDiff &&
         !expanded &&
@@ -395,13 +641,13 @@ function ToolCallBlock({
         )}
       {isDiff && (
         <div className="ml-5">
-          <EditDiffBlock part={part} />
+          <EditDiffBlock part={part} showDiff={!part.foldDiff || expanded} />
         </div>
       )}
       {part.decision && <DecisionLine decision={part.decision} />}
-    </div>
+    </>
   )
-}
+})
 
 function decisionLabel(d: ToolDecision, t: ChatStrings['agentTranscript']): string {
   switch (d.status) {
@@ -429,24 +675,51 @@ function decisionLabel(d: ToolDecision, t: ChatStrings['agentTranscript']): stri
 
 function DecisionLine({ decision }: { decision: ToolDecision }) {
   const { strings } = useChatConfig()
+  const approved = decision.status === 'approved'
+  // The reviewer's plain yes hangs off its call, as the terminal draws it, rather than reading as a verdict.
+  const hung = reviewerApproval(decision)
+  // An approval needs no reason to read; a reviewer's no, or its failure to answer, does.
+  const showReason = !!decision.reason && decision.by === 'auto-reviewer' && !approved
   return (
     <div className="ml-5 mt-0.5 text-xs theme-muted-text" data-testid="tool-decision">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+        <span
+          aria-hidden="true"
+          className={cx('leading-none', approved && !hung && 'text-(--theme-success)')}
+        >
+          {hung ? '⎿' : approved ? '✓' : '✗'}
+        </span>
         <span>{decisionLabel(decision, strings.agentTranscript)}</span>
+        {decision.note && (
+          <span className={cx('min-w-0 max-w-full truncate', holdsMarks)}>
+            (<ShownText text={decision.note} strict />)
+          </span>
+        )}
         {decision.at && (
           <>
             <span aria-hidden="true">·</span>
             <RelativeTime value={decision.at} className="shrink-0" />
           </>
         )}
-        {decision.note && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span className="min-w-0 max-w-full truncate">{decision.note}</span>
-          </>
-        )}
       </div>
-      {decision.reason && <p className="mt-0.5 line-clamp-2">{decision.reason}</p>}
+      {decision.action && (
+        <div className="flex min-w-0 gap-1.5 pl-3">
+          {/* biome-ignore lint/style/noJsxLiterals: a gutter glyph, not words */}
+          <span aria-hidden="true">⎿</span>
+          <span
+            dir="ltr"
+            className={cx('min-w-0 truncate font-mono', runOrder, holdsMarks)}
+            data-testid="decision-action"
+          >
+            <ShownText text={decision.action} strict runOrder />
+          </span>
+        </div>
+      )}
+      {showReason && decision.reason && (
+        <p className="mt-0.5 whitespace-pre-wrap pl-5">
+          <ShownText text={decision.reason} multiline strict />
+        </p>
+      )}
     </div>
   )
 }
@@ -457,16 +730,20 @@ function DecisionLine({ decision }: { decision: ToolDecision }) {
 function SubagentCard({ part }: { part: SubagentPart }) {
   const { strings } = useChatConfig()
   const t = strings.agentTranscript
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useExpandable(part.id)
   const color = agentColorHex(part.color)
   const label = part.agentType && part.agentType !== 'default' ? part.agentType : t.subagent
   const actions = part.actions ?? []
   const latest = actions[actions.length - 1]
   const canExpand = actions.length > 0 || !!part.report
+  const reviewing = part.status === 'running' && (part.reviewing ?? 0) > 0
+  const detail = part.interrupted ? t.interruptedReason : part.summary
   const outcome =
     part.status === 'running'
-      ? latest || t.running
-      : `${part.status === 'done' ? t.done : t.failed}${part.summary ? ` (${part.summary})` : ''}`
+      ? reviewing
+        ? t.reviewing(part.reviewing ?? 0)
+        : latest || t.running
+      : `${part.status === 'done' ? t.done : t.failed}${detail ? ` (${detail})` : ''}`
   return (
     <div className="py-1.5 text-sm" data-testid="subagent-part">
       <Disclosure
@@ -508,18 +785,20 @@ function SubagentCard({ part }: { part: SubagentPart }) {
           part.status === 'failed' ? 'text-(--theme-error-text)' : 'theme-muted-text',
         )}
       >
-        {actions.length > 0 && (
+        {(actions.length > 0 || part.status !== 'running' || reviewing) && (
           <ul className="space-y-0.5">
             {actions.map((a, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: feed is append-only
               <li key={i}>{a}</li>
             ))}
-            {part.status !== 'running' && <li>{outcome}</li>}
+            {(part.status !== 'running' || reviewing) && (
+              <li data-testid="subagent-outcome">{outcome}</li>
+            )}
           </ul>
         )}
         {part.report && (
           <div className="border-l-2 theme-border pl-3 text-sm theme-muted-text">
-            <Markdown>{part.report}</Markdown>
+            <Markdown compact>{part.report}</Markdown>
           </div>
         )}
       </Disclosure>
@@ -534,202 +813,6 @@ function SubagentCard({ part }: { part: SubagentPart }) {
         </div>
       )}
     </div>
-  )
-}
-
-/** Whether the ISO time has passed, turning true when it does. */
-function useExpired(expiresAt: string | undefined): boolean {
-  const [expired, setExpired] = useState(
-    () => !!expiresAt && DateTime.fromISO(expiresAt) <= DateTime.now(),
-  )
-  useEffect(() => {
-    if (!expiresAt || expired) {
-      return
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const arm = () => {
-      const left = DateTime.fromISO(expiresAt).diffNow().toMillis()
-      if (left <= 0) {
-        setExpired(true)
-        return
-      }
-      // A timer past about 24 days fires at once, so check back daily.
-      timer = setTimeout(arm, Math.min(left, 86_400_000))
-    }
-    arm()
-    return () => clearTimeout(timer)
-  }, [expiresAt, expired])
-  return expired
-}
-
-function ConfirmApproval({
-  part,
-  onAnswer,
-}: {
-  part: ApprovalPart
-  onAnswer?: PartRendererProps['onApprovalAnswer']
-}) {
-  const { strings } = useChatConfig()
-  const { common } = useStrings()
-  const t = strings.agentTranscript
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const expired = useExpired(part.expiresAt)
-  const answer = (a: Parameters<NonNullable<typeof onAnswer>>[1]) => onAnswer?.(part.id, a)
-  const [allowLabel, denyLabel] = {
-    command: [t.allowOnce, t.deny],
-    code: [t.allowCode, t.denyCode],
-    path: [t.allowPath, t.denyPath],
-    call: [t.allowCall, t.denyCall],
-  }[part.subject ?? 'command']
-  return (
-    <>
-      {part.command && (
-        <pre className="overflow-x-auto rounded-md bg-(--theme-muted-panel-bg) p-2 font-mono text-xs whitespace-pre-wrap">
-          {part.command}
-        </pre>
-      )}
-      {part.reason && <div className="text-xs theme-muted-text">{part.reason}</div>}
-      {expired ? (
-        <div className="text-xs theme-muted-text">{t.approvalRequestExpired}</div>
-      ) : !onAnswer ? (
-        <div className="text-xs theme-muted-text">
-          {part.waitingOn ? t.approvalWaitingOn(part.waitingOn) : t.approvalPending}
-        </div>
-      ) : feedback === null ? (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => answer({ kind: 'confirm', allowed: true })}
-            className="px-3 py-1 text-xs font-medium rounded-full bg-(--theme-accent) text-(--theme-accent-text)"
-          >
-            {allowLabel}
-          </button>
-          {part.canAllowDirectory !== false && (
-            <button
-              type="button"
-              onClick={() => answer({ kind: 'confirm', allowed: true, allowDir: true })}
-              className="px-3 py-1 text-xs font-medium rounded-full border theme-border hover:theme-hover"
-            >
-              {t.allowDirectory}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => answer({ kind: 'confirm', allowed: false })}
-            className="px-3 py-1 text-xs font-medium rounded-full border theme-border hover:theme-hover text-(--theme-error-text)"
-          >
-            {denyLabel}
-          </button>
-          <button
-            type="button"
-            onClick={() => setFeedback('')}
-            className="px-3 py-1 text-xs font-medium rounded-full border theme-border hover:theme-hover"
-          >
-            {t.denyWithFeedback}
-          </button>
-        </div>
-      ) : (
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (feedback.trim()) {
-              answer({ kind: 'confirm', allowed: false, denyMessage: feedback.trim() })
-            }
-          }}
-        >
-          <input
-            ref={focusOnMount}
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            aria-label={t.feedbackLabel}
-            placeholder={t.feedbackPlaceholder}
-            className={cx(fieldBox({ size: 'sm' }), 'flex-1')}
-          />
-          <button
-            type="submit"
-            disabled={!feedback.trim()}
-            className="px-3 py-1 text-xs font-medium rounded-full bg-(--theme-accent) text-(--theme-accent-text) disabled:opacity-50"
-          >
-            {common.send}
-          </button>
-        </form>
-      )}
-    </>
-  )
-}
-
-export function ApprovalBlock({
-  part,
-  onApprovalAnswer,
-}: {
-  part: ApprovalPart
-  onApprovalAnswer?: PartRendererProps['onApprovalAnswer']
-}) {
-  const { strings } = useChatConfig()
-  const t = strings.agentTranscript
-  const headingId = useId()
-  // A lone question is named by its header; several are named by their tabs.
-  const lone = part.questions?.length === 1 ? part.questions[0] : undefined
-  const heading = part.header ?? (part.approvalKind === 'ask' ? lone?.header : part.toolName)
-  if (part.resolved) {
-    return (
-      <div
-        className="my-1.5 rounded-lg border theme-border p-2.5 text-xs theme-muted-text space-y-1"
-        data-testid="approval-part"
-      >
-        {part.approvalKind === 'ask' ? (
-          <AskAnswered part={part} />
-        ) : (
-          <div className="flex items-center gap-2">
-            <CheckIcon className="w-3.5 h-3.5" />
-            <span>
-              {t.answered}
-              {part.answer ? `: ${part.answer}` : ''}
-            </span>
-          </div>
-        )}
-      </div>
-    )
-  }
-  return (
-    // A question the turn waits on: one named group, so a screen reader hears
-    // what is being asked before the answers.
-    <fieldset
-      aria-labelledby={heading ? headingId : undefined}
-      aria-label={heading ? undefined : t.approvalLabel}
-      className="my-1.5 min-w-0 rounded-lg border border-(--theme-accent) p-3 space-y-2"
-      data-testid="approval-part"
-    >
-      {heading && (
-        <div id={headingId} className="text-xs font-semibold">
-          {heading}
-        </div>
-      )}
-      {part.approvalKind === 'confirm' ? (
-        <ConfirmApproval part={part} onAnswer={onApprovalAnswer} />
-      ) : part.approvalKind === 'plan' ? (
-        <PlanApproval part={part} />
-      ) : (
-        <AskApproval part={part} onAnswer={onApprovalAnswer} />
-      )}
-    </fieldset>
-  )
-}
-
-// A plan awaiting approval is read-only here; answering stays with the session's terminal.
-function PlanApproval({ part }: { part: ApprovalPart }) {
-  const { strings } = useChatConfig()
-  const t = strings.agentTranscript
-  return (
-    <>
-      <div className="text-xs theme-muted-text">{t.planPending}</div>
-      {part.plan && (
-        <div className="prose prose-sm max-w-none rounded-md bg-(--theme-muted-panel-bg) p-2 text-(--theme-app)">
-          <Markdown isStreaming={false}>{part.plan}</Markdown>
-        </div>
-      )}
-    </>
   )
 }
 
@@ -760,7 +843,11 @@ function TodoSnapshotBlock({ part }: { part: TodoSnapshotPart }) {
                   : t.todoPending}
             </span>
             <span>
-              {todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content}
+              <ShownText
+                text={
+                  todo.status === 'in_progress' && todo.activeForm ? todo.activeForm : todo.content
+                }
+              />
             </span>
           </li>
         ))}
@@ -770,25 +857,44 @@ function TodoSnapshotBlock({ part }: { part: TodoSnapshotPart }) {
 }
 
 function NoticeBlock({ part }: { part: NoticePart }) {
+  const [open, setOpen] = useExpandable(part)
   if (part.kind === 'notice') {
+    if (part.detail && part.open) {
+      return (
+        <div className="my-1.5" data-testid="notice-part">
+          <div className="whitespace-pre-wrap text-[13px] theme-muted-text">
+            <ShownText text={part.text} multiline marked />
+          </div>
+          <div className="ml-4 mt-1 text-sm theme-muted-text wrap-break-word">
+            <Markdown compact>{part.detail}</Markdown>
+          </div>
+        </div>
+      )
+    }
     if (!part.detail) {
       return (
         <div
           className="my-1.5 whitespace-pre-wrap text-[13px] theme-muted-text"
           data-testid="notice-part"
         >
-          {part.text}
+          <ShownText text={part.text} multiline marked />
         </div>
       )
     }
     return (
       <div className="my-1.5" data-testid="notice-part">
         <Disclosure
-          summary={<span className="min-w-0 flex-1 whitespace-pre-wrap">{part.text}</span>}
+          open={open}
+          onOpenChange={setOpen}
+          summary={
+            <span className="min-w-0 flex-1 whitespace-pre-wrap">
+              <ShownText text={part.text} multiline marked />
+            </span>
+          }
           summaryClassName="w-full text-[13px] theme-muted-text hover:theme-text"
-          panelClassName="ml-4 mt-1 border-l-2 theme-border pl-3 text-sm theme-muted-text"
+          panelClassName="ml-4 mt-1 border-l-2 theme-border pl-3 text-sm theme-muted-text wrap-break-word"
         >
-          <Markdown>{part.detail}</Markdown>
+          <Markdown compact>{part.detail}</Markdown>
         </Disclosure>
       </div>
     )
@@ -801,53 +907,53 @@ function NoticeBlock({ part }: { part: NoticePart }) {
       )}
       data-testid={`${part.kind}-part`}
     >
-      {part.text}
+      <ShownText text={part.text} multiline marked />
     </div>
   )
 }
 
-/** The TUI's thought, drawn like a chat reply's: while it streams its label
- *  shimmers over the latest lines, then it folds to the label and opens in
- *  place on request. */
+/** The TUI's thought: while it streams only its latest lines show, as the
+ *  activity line already says the agent is working; then it folds to a label
+ *  and opens in place on request. A thought with no text draws nothing. */
 const ReasoningBlock = memo(function ReasoningBlock({
   part,
   isStreaming,
+  whole = false,
 }: {
   part: ReasoningPart
   isStreaming?: boolean
+  /** Shows all of a thought while it streams, not only its latest lines. */
+  whole?: boolean
 }) {
   const { strings } = useChatConfig()
   const t = strings.thinking
-  const [expanded, setExpanded] = useState(false)
-  const label =
-    thinkingHeading(part.text) ||
-    (part.durationMs ? t.thoughtFor(formatDuration(part.durationMs)) : t.label)
-  const hasBody = part.text.trim() !== ''
+  const [expanded, setExpanded] = useExpandable(part)
+  if (part.text.trim() === '') {
+    return null
+  }
   const markdown = <Markdown isStreaming={isStreaming ?? false}>{part.text}</Markdown>
   if (isStreaming) {
     return (
       <div className="py-1.5" data-testid="reasoning-part">
-        <div className="animate-shimmer text-shimmer text-sm">{label}</div>
-        {hasBody && (
-          <ReasoningBody className="chat-reasoning-tail">
-            <div
-              className="flex max-h-20 flex-col justify-end overflow-hidden"
-              data-testid="reasoning-body"
-            >
-              {markdown}
-            </div>
-          </ReasoningBody>
-        )}
+        <ReasoningBody className={cx(!whole && 'chat-reasoning-tail')}>
+          <div
+            className={cx(!whole && 'flex max-h-20 flex-col justify-end overflow-hidden')}
+            data-testid="reasoning-body"
+          >
+            {markdown}
+          </div>
+        </ReasoningBody>
       </div>
     )
   }
-  if (!hasBody) {
-    return (
-      <div className="py-1.5 text-sm theme-muted-text" data-testid="reasoning-part">
-        {label}
-      </div>
-    )
-  }
+  const heading = thinkingHeading(part.text)
+  const label = heading ? (
+    <MarkedText text={heading} />
+  ) : part.durationMs ? (
+    t.thoughtFor(formatDuration(part.durationMs))
+  ) : (
+    t.thoughtProcess
+  )
   return (
     <div className="py-1.5" data-testid="reasoning-part">
       <Reasoning label={label} open={expanded} onOpenChange={setExpanded}>
@@ -921,30 +1027,179 @@ const BuiltinPart = memo(function BuiltinPart({
     case 'subagent':
       return <SubagentCard part={part} />
     case 'approval':
-      return <ApprovalBlock part={part} onApprovalAnswer={onApprovalAnswer} />
+      return <ApprovalOnDemand part={part} onApprovalAnswer={onApprovalAnswer} />
     case 'notice':
     case 'warning':
     case 'error':
       return <NoticeBlock part={part} />
     case 'todo_snapshot':
       return <TodoSnapshotBlock part={part} />
+    case 'image':
+      return <CallImages images={part.images} />
     default:
       return null
   }
 })
 
-type RunMember = { part: ToolCallPart | ReasoningPart; index: number }
+/** The pictures a call returned. Each opens at full size through the
+ *  adapter, as a message's own attachments do, not as its inline preview. */
+function CallImages({ images }: { images: AttachmentRef[] }) {
+  const attachments = useChatAttachments()
+  const downloadUrl = useMemo(
+    () => (attachments ? (id: string) => attachments.downloadUrl(id) : undefined),
+    [attachments],
+  )
+  return (
+    <MessageAttachments attachments={images} downloadUrl={downloadUrl} className="mt-1.5 sm:ml-5" />
+  )
+}
+
+// `from` is the message a part came from when it is not the one drawn: the start of a run that
+// ends in the message after it.
+type RunMember = { part: ToolCallPart | ReasoningPart; index: number; from?: Message | undefined }
+
+type CallMember = { part: ToolCallPart; index: number; from?: Message | undefined }
 
 type RenderItem =
   | { kind: 'single'; part: MessagePart; index: number }
+  // Subagents started in the background one after another, drawn as one launch with their names.
+  | { kind: 'launch'; parts: SubagentPart[]; index: number; last: number }
   // Adjacent thoughts drawn as one line, labeled by the first.
-  | { kind: 'reasoning'; parts: ReasoningPart[]; index: number }
+  | { kind: 'reasoning'; parts: ReasoningPart[]; index: number; last: number }
   | { kind: 'rollup'; members: RunMember[] }
   // Consecutive calls to one tool that the rollup leaves out, such as failed
   // ones or ones a host draws.
-  | { kind: 'calls'; members: { part: ToolCallPart; index: number }[] }
+  | { kind: 'calls'; members: CallMember[] }
 
-function isReasoning(m: RunMember): m is { part: ReasoningPart; index: number } {
+/** The indexes of the first and last parts an item draws. */
+function span(item: RenderItem): [number, number] {
+  switch (item.kind) {
+    case 'single':
+      return [item.index, item.index]
+    case 'launch':
+    case 'reasoning':
+      return [item.index, item.last]
+    default:
+      return [item.members[0]?.index ?? 0, item.members.at(-1)?.index ?? 0]
+  }
+}
+
+/** The item with its parts' indexes moved by `by`, its members marked with the message each of
+ *  those now before the first came from. */
+function moved(item: RenderItem, by: number, from: (index: number) => Message): RenderItem {
+  const member = <M extends { index: number }>(m: M): M & { from?: Message } =>
+    m.index + by < 0
+      ? { ...m, index: m.index + by, from: from(m.index) }
+      : { ...m, index: m.index + by }
+  switch (item.kind) {
+    case 'single':
+      return { ...item, index: item.index + by }
+    case 'launch':
+    case 'reasoning':
+      return { ...item, index: item.index + by, last: item.last + by }
+    case 'rollup':
+      return { ...item, members: item.members.map(member) }
+    default:
+      return { ...item, members: item.members.map(member) }
+  }
+}
+
+/** How a message draws its share of a reply that continues across messages:
+ *  each group of parts is drawn in the row of the message it ends in, so a run
+ *  of calls across a split folds once, where the reader reads on from it. */
+export interface PartsSeam {
+  /** Parts of the messages before, each with its message, that start a group ending in this one. */
+  lead: { part: MessagePart; message: Message }[]
+  /** How many of the message's own last parts start a group that the next message's row draws. */
+  cut: number
+}
+
+/** Each message's share of a reply split across `messages`, which continue one another. */
+export function splitReply(
+  messages: Message[],
+  hostDrawn: (toolName: string) => boolean,
+  joinsRollup: (part: ToolCallPart, message: Message) => boolean,
+  foldEveryRun: boolean,
+): PartsSeam[] {
+  const all = messages.flatMap((message) =>
+    (message.parts ?? []).map((part) => ({ part, message })),
+  )
+  const messageOf = new Map<MessagePart, Message>(all.map(({ part, message }) => [part, message]))
+  const items = buildRenderItems(
+    all.map(({ part }) => part),
+    hostDrawn,
+    (part) => {
+      const message = messageOf.get(part)
+      return !!message && joinsRollup(part, message)
+    },
+    foldEveryRun,
+  ).map(span)
+  const offsets: number[] = []
+  let at = 0
+  for (const message of messages) {
+    offsets.push(at)
+    at += message.parts?.length ?? 0
+  }
+  // Where each message's row starts drawing: at the start of a group its first part continues.
+  const begins = offsets.map((offset, row) => {
+    const across =
+      row > 0 ? items.find(([first, last]) => first < offset && last >= offset) : undefined
+    return across ? across[0] : offset
+  })
+  return messages.map((message, row) => {
+    const offset = offsets[row] ?? 0
+    const begin = begins[row] ?? offset
+    const next = begins[row + 1] ?? all.length
+    const own = message.parts?.length ?? 0
+    return {
+      lead: all.slice(begin, Math.max(begin, Math.min(offset, next))),
+      cut: own - Math.max(0, Math.min(next - offset, own)),
+    }
+  })
+}
+
+/** The owners of a group's open state: its first part, and the first of each message it crosses
+ *  into, so it opens as the reader left it once the messages around it arrive. */
+function groupOwners(
+  members: { part: ToolCallPart | ReasoningPart; from?: Message | undefined }[],
+) {
+  return members.flatMap((m, i) =>
+    i === 0 || m.from !== members[i - 1]?.from
+      ? [m.part.kind === 'tool_call' ? m.part.id : m.part]
+      : [],
+  )
+}
+
+// A run is the same while it holds the same calls from the same messages; its key is its first
+// call's place, and nothing it draws reads the others'.
+function sameMembers(a: RunMember[], b: RunMember[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((m, i) => {
+      const other = b[i]
+      return other?.part === m.part && other.from === m.from
+    })
+  )
+}
+
+/** The items, each run keeping the members it was drawn with while it holds the same parts. */
+function keepRuns(before: RenderItem[], items: RenderItem[]): RenderItem[] {
+  const runs = new Map<number, RunMember[]>()
+  for (const item of before) {
+    if (item.kind === 'rollup') {
+      runs.set(item.members[0]?.index ?? 0, item.members)
+    }
+  }
+  return items.map((item) => {
+    if (item.kind !== 'rollup') {
+      return item
+    }
+    const kept = runs.get(item.members[0]?.index ?? 0)
+    return kept && sameMembers(kept, item.members) ? { ...item, members: kept } : item
+  })
+}
+
+function isReasoning(m: RunMember): m is RunMember & { part: ReasoningPart } {
   return m.part.kind === 'reasoning'
 }
 
@@ -964,14 +1219,14 @@ function mergeReasoning(parts: ReasoningPart[]): ReasoningPart {
 }
 
 // Folds runs of two or more consecutive, finished, groupable tool calls into
-// one rollup row; failed, still-running and answered members never fold, and standalone
+// one rollup row; failed and still-running members never fold, a plain approval
+// folds while any other decision stays in view and ends the run, and standalone
 // kinds (edits, todos, subagents) break the run. A thought between two calls
 // folds into the run with the work it preceded; the thoughts before and after
 // a run keep their own line — mirrors the TUI.
 //
-// With foldEveryRun a run folds from its first call: failed and running calls
-// join it, and so does a plain approval, while any other decision stays in view
-// and ends the run. Calls to one tool are not grouped, so edits keep their diffs.
+// With foldEveryRun a run folds from its first call, and failed and running
+// calls join it. Calls to one tool are not grouped, so edits keep their diffs.
 export function buildRenderItems(
   parts: MessagePart[],
   hostDrawn: (toolName: string) => boolean = () => false,
@@ -987,6 +1242,7 @@ export function buildRenderItems(
         kind: 'reasoning',
         parts: members.map((m) => m.part as ReasoningPart),
         index: members[0]?.index ?? 0,
+        last: members.at(-1)?.index ?? 0,
       })
     }
   }
@@ -1028,9 +1284,8 @@ export function buildRenderItems(
     ),
   )
   const joinsRun = (part: ToolCallPart) =>
-    foldEveryRun
-      ? part.status !== 'waiting' && (!part.decision || plainApproval(part.decision))
-      : part.status === 'ok' && !part.decision
+    (foldEveryRun ? part.status !== 'waiting' : part.status === 'ok') &&
+    (!part.decision || plainApproval(part.decision))
   parts.forEach((part, index) => {
     // An answered approval for a call that records its decision says nothing the call's own line doesn't.
     if (part.kind === 'approval' && part.resolved && decided.has(part.toolCallId ?? part.id)) {
@@ -1050,15 +1305,64 @@ export function buildRenderItems(
       return
     }
     flush()
+    const last = items[items.length - 1]
+    if (part.kind === 'subagent' && part.background) {
+      if (last?.kind === 'launch') {
+        last.parts.push(part)
+        last.last = index
+      } else {
+        items.push({ kind: 'launch', parts: [part], index, last: index })
+      }
+      return
+    }
     items.push({ kind: 'single', part, index })
   })
   flush()
   return foldEveryRun ? items : groupRepeatedCalls(items)
 }
 
+/** Background subagents as they were launched: their names, with no state, as each reports back on its own line. */
+function LaunchGroup({ parts }: { parts: SubagentPart[] }) {
+  const t = useChatConfig().strings.agentTranscript
+  return (
+    <div className="py-1.5 text-sm" data-testid="subagent-launch">
+      <div className="flex min-h-6 items-start gap-2">
+        <span aria-hidden="true" className="leading-5 theme-muted-text">
+          ●
+        </span>
+        <span className="text-[13px] leading-5 font-semibold">
+          {t.backgroundLaunched(parts.length)}
+        </span>
+      </div>
+      <ul className="ml-5 font-mono text-[13px] leading-5">
+        {parts.map((p, i) => {
+          const color = agentColorHex(p.color)
+          return (
+            <li key={p.id} className="flex min-w-0 gap-1.5">
+              <span aria-hidden="true" className="theme-muted-text">
+                {i === parts.length - 1 ? '└' : '├'}
+              </span>
+              <span
+                className="min-w-0 truncate font-semibold"
+                style={color ? { color } : undefined}
+              >
+                {p.description || p.id}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 /** An allowed call with nothing more to say, which reads fine once its run is opened. */
 function plainApproval(d: ToolDecision): boolean {
   return d.status === 'approved' && !d.note
+}
+
+function reviewerApproval(d: ToolDecision): boolean {
+  return d.by === 'auto-reviewer' && plainApproval(d)
 }
 
 /** A call that can share a row with the same tool's calls beside it: never one
@@ -1099,8 +1403,14 @@ function groupRepeatedCalls(items: RenderItem[]): RenderItem[] {
   return out
 }
 
-// A new call in a folded run keeps to the run's line this long, so a quick one never flashes a block.
+// A new call in a folded run keeps to the run's line this long, so a quick one never flashes under it.
 const HOLD_RUNNING_CALL_MS = 1000
+
+// A call runs this long before its run's line shows its time, so a quick one never flashes a clock.
+const SHOW_RUNNING_TIME_MS = 2000
+
+// A folded run's running call shows this much of a long command; the rest opens with the run.
+const RUNNING_CALL_LINES = 10
 
 function HeldCall({ show, children }: { show: boolean; children: ReactNode }) {
   const [waited, setWaited] = useState(false)
@@ -1111,9 +1421,96 @@ function HeldCall({ show, children }: { show: boolean; children: ReactNode }) {
   return show || waited ? children : null
 }
 
-function isRunningCall(m: RunMember): boolean {
+function isRunningCall(m: RunMember): m is CallMember {
   return m.part.kind === 'tool_call' && m.part.status === 'running'
 }
+
+/** A call that went wrong on its own: not one a person declined or stopped, nobody could
+ *  approve, or whose end never came. */
+function failedCall(m: RunMember): boolean {
+  return (
+    m.part.kind === 'tool_call' && m.part.status === 'error' && !endedUnrun(m.part.result ?? '')
+  )
+}
+
+/** A call that never ran to an end of its own, which reads as neither failed nor done. */
+function endedUnrun(result: string): boolean {
+  return resultNotRun(result) || result === UNFINISHED_CALL_RESULT
+}
+
+function RunningTime({ startedAt }: { startedAt: string }) {
+  const elapsed = useElapsed(startedAt)
+  return elapsed !== null && elapsed >= SHOW_RUNNING_TIME_MS ? (
+    <span className="theme-muted-text">
+      {' · '}
+      {formatDuration(elapsed)}
+    </span>
+  ) : null
+}
+
+/** A call still running in a folded run, hung under the run's line: dim until the pointer is on
+ *  it, and a click opens the run, whose line is the keyboard's way in. */
+function RunningCallRow({
+  part,
+  message,
+  onOpen,
+}: {
+  part: ToolCallPart
+  message: PartRendererProps['message']
+  onOpen: () => void
+}) {
+  const { strings, slots } = useChatConfig()
+  const t = strings.agentTranscript
+  const presentation = slots.toolPresentation?.(part, message)
+  const Footer = slots.toolFooters?.[part.name]
+  const lines = (presentation?.label ?? runningCallLabel(part.name, part.args)).split('\n')
+  const more = lines.length - RUNNING_CALL_LINES
+  return (
+    <div
+      className="ml-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-1.5 text-[13px] leading-5"
+      data-testid="running-call"
+    >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer's way to open the run; its line is the keyboard's and the screen reader's */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the run's line opens it from the keyboard */}
+      <div
+        className="col-span-2 grid cursor-pointer grid-cols-subgrid theme-muted-text hover:theme-text"
+        onClick={onOpen}
+      >
+        {/* biome-ignore lint/style/noJsxLiterals: a gutter glyph, not words */}
+        <span aria-hidden="true">⎿</span>
+        {/* Clamped to RUNNING_CALL_LINES rows as well as cut to that many lines, so one long line that wraps can't outgrow the cut. */}
+        <span
+          className={cx(
+            'min-w-0 line-clamp-10 whitespace-pre-wrap break-words',
+            holdsMarks,
+            !presentation && 'font-mono',
+          )}
+        >
+          <MarkedText text={lines.slice(0, RUNNING_CALL_LINES).join('\n')} />
+        </span>
+        {more > 0 && <div className="col-start-2 text-xs">{t.moreLines(more)}</div>}
+      </div>
+      {part.argsRewritten && (
+        <div className="col-start-2 text-xs theme-muted-text">{t.argsRewritten}</div>
+      )}
+      {part.decision && reviewerApproval(part.decision) && (
+        <div className="col-span-2 grid grid-cols-subgrid text-xs theme-muted-text">
+          {/* biome-ignore lint/style/noJsxLiterals: a gutter glyph, not words */}
+          <span aria-hidden="true">⎿</span>
+          <span>{t.allowedByReviewer}</span>
+        </div>
+      )}
+      {Footer && (
+        <div className="col-start-2 min-w-0">
+          <Footer part={part} message={message} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Runs whose calls have been drawn, by their members.
+const drawnRuns = new WeakSet<RunMember[]>()
 
 function RollupGroup({
   members,
@@ -1125,81 +1522,174 @@ function RollupGroup({
   foldEveryRun: boolean
 }) {
   const { strings, slots } = useChatConfig()
-  const [open, setOpen] = useState(false)
+  const owners = useMemo(() => groupOwners(members), [members])
+  const [open, setOpen] = useExpandable(owners, 'rollup')
+  // A long turn folds thousands of calls that are never looked at, so a run's members are
+  // drawn when it is first opened.
+  const [opened, setOpened] = useState(open)
+  if (open && !opened) {
+    setOpened(true)
+  }
+  useEffect(() => {
+    if (opened) {
+      drawnRuns.add(members)
+    }
+  }, [opened, members])
   const live = members.filter(isRunningCall)
   const settled = members.filter((m) => !isRunningCall(m))
   const running = live.length > 0
-  const { sentence, allNamed } = useMemo(() => {
-    const builtin: string[] = []
-    const named = new Map<string, { count: number; rollup: (count: number) => string }>()
-    for (const m of members) {
-      if (m.part.kind !== 'tool_call') {
-        continue
-      }
-      const rollup = slots.toolPresentation?.(m.part, message)?.rollup
-      if (!rollup) {
-        builtin.push(m.part.name)
-        continue
-      }
-      const entry = named.get(m.part.name) ?? { count: 0, rollup }
-      named.set(m.part.name, { ...entry, count: entry.count + 1 })
+  // The time is the newest call's, not the run's: a call that just started shows none yet.
+  const newest = live.at(-1)?.part
+  const failed = running ? 0 : members.filter(failedCall).length
+  const builtin: string[] = []
+  const named = new Map<string, { count: number; rollup: (count: number) => string }>()
+  for (const m of members) {
+    if (m.part.kind !== 'tool_call') {
+      continue
     }
+    const rollup = slots.toolPresentation?.(m.part, m.from ?? message)?.rollup
+    if (!rollup) {
+      builtin.push(m.part.name)
+      continue
+    }
+    const entry = named.get(m.part.name) ?? { count: 0, rollup }
+    named.set(m.part.name, { ...entry, count: entry.count + 1 })
+  }
+  const namedClauses = [...named.values()].map((n) => n.rollup(n.count))
+  const allNamed = named.size > 0 && builtin.length === 0
+  // The message is new for every token of a reply streaming after a run that takes it, while what
+  // the sentence says only moves with the run's calls: wording it counts each kind in the
+  // reader's language, for every run of a long turn.
+  const said = JSON.stringify([namedClauses, builtin])
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `said` is the clauses and the tools, by value
+  const sentence = useMemo(() => {
     const clauses = [
-      ...[...named.values()].map((n) => n.rollup(n.count)),
+      ...namedClauses,
       ...(foldEveryRun
         ? runClauses(builtin, running, strings.tools)
         : rollupClauses(builtin, strings.tools)),
     ]
-    return {
-      sentence: clauses.length
-        ? `${strings.tools.rollup.sentence(clauses)}${running ? '…' : ''}`
-        : '',
-      allNamed: named.size > 0 && builtin.length === 0,
-    }
-  }, [members, message, slots.toolPresentation, strings.tools, foldEveryRun, running])
+    return clauses.length ? `${strings.tools.rollup.sentence(clauses)}${running ? '…' : ''}` : ''
+  }, [said, strings.tools, foldEveryRun, running])
   return (
     <div className="py-1.5 text-sm" data-testid="tool-rollup">
       <Disclosure
         open={open}
         onOpenChange={setOpen}
-        disabled={settled.length === 0}
-        // Members stay mounted so their own expand state survives refolding.
-        keepMounted
+        // Once drawn, members stay mounted so their own expand state survives refolding.
+        keepMounted={opened}
         summaryClassName={rowSummaryClasses}
         summary={
           <>
-            {/* Kept for alignment: a run that may hold a failure must not read as a success. */}
-            <span
-              className={cx('leading-none', foldEveryRun ? 'invisible' : 'text-(--theme-success)')}
-              aria-hidden="true"
-            >
-              ●
-            </span>
+            {running && !open ? (
+              // Folded, the line stands for the calls in flight, whose own blocks would spin.
+              <Loader inline decorative size={14} color="var(--theme-muted-text-color)" />
+            ) : (
+              // Kept for alignment: a run that may hold a failure must not read as a success.
+              <span
+                className={cx(
+                  'leading-none',
+                  foldEveryRun ? 'invisible' : 'text-(--theme-success)',
+                )}
+                aria-hidden="true"
+              >
+                ●
+              </span>
+            )}
             <span
               className={cx(
                 'text-[13px] min-w-0',
                 // The row is all a folded run shows, so it wraps rather than losing its end.
                 !foldEveryRun && 'truncate',
-                allNamed ? 'theme-text' : 'font-mono theme-muted-text',
+                !allNamed && 'font-mono',
+                // Working, the line reads plain; once done, it steps back.
+                allNamed || running ? 'theme-text' : 'theme-muted-text',
               )}
             >
               {sentence}
+              {newest?.startedAt && <RunningTime startedAt={newest.startedAt} />}
+              {failed > 0 && (
+                <span className="text-(--theme-error-text)">
+                  {' · '}
+                  {strings.agentTranscript.failedCount(failed)}
+                </span>
+              )}
             </span>
           </>
         }
         panelClassName="ml-1.5 mt-0.5 rounded-md bg-(--theme-muted-panel-bg)/40 px-2"
       >
         {settled.map((m) => (
-          <PartDispatch key={m.index} part={m.part} message={message} />
+          <PartDispatch key={m.index} part={m.part} message={m.from ?? message} />
         ))}
       </Disclosure>
       {live.map((m) => (
         <HeldCall key={m.index} show={open}>
-          <PartDispatch part={m.part} message={message} />
+          {open ? (
+            <PartDispatch part={m.part} message={m.from ?? message} />
+          ) : (
+            <RunningCallRow
+              part={m.part}
+              message={m.from ?? message}
+              onOpen={() => setOpen(true)}
+            />
+          )}
         </HeldCall>
       ))}
     </div>
   )
+}
+
+/** A run of calls folded into one line. A reply streaming after it hands it a new message for
+ *  every token, which a folded run of finished calls doesn't draw: it shows only its line, which
+ *  words its calls. One whose calls are drawn, or still running, takes each message. */
+const FoldedRun = memo(
+  RollupGroup,
+  (before, after) =>
+    before.members === after.members &&
+    before.foldEveryRun === after.foldEveryRun &&
+    (before.message === after.message ||
+      (!drawnRuns.has(after.members) && !after.members.some(isRunningCall))),
+)
+
+/** Files a run of file calls named; a call that names none counts as its own. */
+function filesNamed(parts: ToolCallPart[]): number {
+  const paths = new Set<string>()
+  let unnamed = 0
+  for (const part of parts) {
+    const path = parseEditArgs(part.args)?.path
+    if (typeof path === 'string' && path !== '') {
+      paths.add(path)
+    } else {
+      unnamed++
+    }
+  }
+  return paths.size + unnamed
+}
+
+/** A folded row's words for a built-in tool. File tools count what went
+ *  through, since their words claim it was done; the rest count every call. */
+function callGroupLabel(
+  name: string,
+  parts: ToolCallPart[],
+  t: ChatStrings['agentTranscript'],
+  tools: ChatStrings['tools'],
+): string {
+  const done = parts.filter((p) => p.status !== 'error')
+  const tool = toolHeaderFor(name).label
+  if (done.length === 0) {
+    return t.failedGroup(tool, parts.length)
+  }
+  switch (name) {
+    case 'EditFile':
+      return t.editGroup(done.length)
+    case 'WriteFile':
+      return t.writeGroup(filesNamed(done))
+    case 'ReadFile':
+      return tools.rollup.sentence([tools.rollup.read(filesNamed(done))])
+    default:
+      return t.callGroup(tool, parts.length)
+  }
 }
 
 /** Calls to one tool in a row, folded into one line that counts them and their
@@ -1209,26 +1699,41 @@ function CallGroup({
   members,
   message,
 }: {
-  members: { part: ToolCallPart; index: number }[]
+  members: CallMember[]
   message: PartRendererProps['message']
 }) {
   const { strings, slots } = useChatConfig()
   const t = strings.agentTranscript
-  const [open, setOpen] = useState(false)
+  const owners = useMemo(() => groupOwners(members), [members])
+  const [open, setOpen] = useExpandable(owners, 'group')
   const name = members[0]?.part.name ?? ''
   const Tool = slots.toolRenderers?.[name]
   const header = toolHeaderFor(name)
-  const first = members[0]?.part
-  const presentation = first ? slots.toolPresentation?.(first, message) : undefined
+  const first = members[0]
+  const presentation = first
+    ? slots.toolPresentation?.(first.part, first.from ?? message)
+    : undefined
   // Named calls fold to their labels and summaries; their drawings open with the row.
   const drawnFolded = Tool
-    ? members.filter(({ part }) => {
-        const p = slots.toolPresentation?.(part, message)
+    ? members.filter(({ part, from }) => {
+        const p = slots.toolPresentation?.(part, from ?? message)
         return !p || p.open
       })
     : []
   const failed = members.filter((m) => m.part.status === 'error').length
-  const status = failed === members.length ? 'error' : 'ok'
+  const allFailed = failed === members.length
+  const status = allFailed ? 'error' : 'ok'
+  const named = presentation?.group?.(members.length)
+  const label =
+    named ??
+    callGroupLabel(
+      name,
+      members.map((m) => m.part),
+      t,
+      strings.tools,
+    )
+  // A built-in row whose calls all failed says so in its label already.
+  const showFailed = failed > 0 && (!allFailed || named !== undefined)
   return (
     <div className="py-1.5 text-sm" data-testid="tool-call-group">
       <Disclosure
@@ -1245,8 +1750,8 @@ function CallGroup({
                 presentation?.group ? 'theme-text' : 'font-mono',
               )}
             >
-              {presentation?.group?.(members.length) ?? t.callGroup(header.label, members.length)}
-              {failed > 0 && (
+              {label}
+              {showFailed && (
                 <span className="text-(--theme-error-text)">
                   {' · '}
                   {t.failedCount(failed)}
@@ -1258,19 +1763,19 @@ function CallGroup({
         panelClassName="ml-1.5 mt-0.5 rounded-md bg-(--theme-muted-panel-bg)/40 px-2"
       >
         {members.map((m) => (
-          <PartDispatch key={m.index} part={m.part} message={message} />
+          <PartDispatch key={m.index} part={m.part} message={m.from ?? message} />
         ))}
       </Disclosure>
       {!open &&
         Tool &&
-        drawnFolded.map(({ part, index }) => {
-          const args = summarizeToolArgs(header.arg, part.args)
+        drawnFolded.map(({ part, index, from }) => {
+          const args = summarizeToolArgs(header.arg, part.args, header.argOnly)
           return (
             // Hidden whole when the host drew nothing for this call.
             <div key={index} className="mt-1.5 min-w-0 sm:ml-5 has-[>[data-drawing]:empty]:hidden">
               {args && <div className="truncate font-mono text-xs theme-muted-text">{args}</div>}
               <div data-drawing className="mt-1">
-                <Tool part={part} message={message} />
+                <Tool part={part} message={from ?? message} />
               </div>
             </div>
           )
@@ -1284,55 +1789,83 @@ export default function AgentMessageParts({
   isStreaming,
   onApprovalAnswer,
   foldEveryRun = false,
+  seam,
 }: {
   message: PartRendererProps['message']
   isStreaming?: boolean
   onApprovalAnswer?: PartRendererProps['onApprovalAnswer']
-  /** Folds tool calls as a terminal transcript does: every run from its first
-   *  call, failures and running calls included. */
+  /** Draws the transcript as a terminal does: every run of tool calls folds
+   *  from its first call, failures and running calls included, and a thought
+   *  shows whole while it streams. */
   foldEveryRun?: boolean | undefined
+  /** The message's share of a reply that continues across messages. */
+  seam?: PartsSeam | undefined
 }) {
-  const parts = message.parts ?? []
+  const own = message.parts ?? []
+  // A slice of a long reply draws its own parts, but a host is handed the reply it gave.
+  const reply = replyOf(message)
   const { slots } = useChatConfig()
   const toolRenderers = slots.toolRenderers
   const toolPresentation = slots.toolPresentation
-  const items = useMemo(
-    () =>
-      buildRenderItems(
-        parts,
-        (name) => !!toolRenderers?.[name],
-        (part) => {
-          const p = toolPresentation?.(part, message)
-          return !!p?.rollup && !p.open
-        },
-        foldEveryRun,
-      ),
-    [parts, message, toolRenderers, toolPresentation, foldEveryRun],
+  const lead = seam?.lead.length ?? 0
+  const drawnBefore = useRef<RenderItem[]>([])
+  const parts = useMemo(
+    () => (seam ? [...seam.lead.map((l) => l.part), ...own.slice(0, own.length - seam.cut)] : own),
+    [own, seam],
   )
-  const lastIndex = parts.length - 1
+  const items = useMemo(() => {
+    const from = (index: number) => replyOf(seam?.lead[index]?.message ?? message)
+    const leadOf = lead > 0 ? new Map(seam?.lead.map((l) => [l.part, l.message])) : undefined
+    const built = buildRenderItems(
+      parts,
+      (name) => !!toolRenderers?.[name],
+      (part) => {
+        const p = toolPresentation?.(part, replyOf(leadOf?.get(part) ?? message))
+        return !!p?.rollup && !p.open
+      },
+      foldEveryRun,
+    )
+    // Indexes count from the message's own first part, so its rows keep their keys as the
+    // parts before them arrive.
+    const placed = lead > 0 ? built.map((item) => moved(item, -lead, from)) : built
+    return keepRuns(drawnBefore.current, placed)
+  }, [parts, message, seam, lead, toolRenderers, toolPresentation, foldEveryRun])
+  useEffect(() => {
+    drawnBefore.current = items
+  }, [items])
+  const lastIndex = parts.length - lead - 1
+  // A group that starts in the message before keeps the key it had before that message arrived.
+  const key = (index: number) => Math.max(index, 0)
   return (
     <div className="w-full" data-testid="agent-parts">
       {items.map((item) =>
         item.kind === 'rollup' ? (
-          <RollupGroup
-            key={item.members[0]?.index ?? 0}
+          <FoldedRun
+            key={key(item.members[0]?.index ?? 0)}
             members={item.members}
-            message={message}
+            message={reply}
             foldEveryRun={foldEveryRun}
           />
         ) : item.kind === 'calls' ? (
-          <CallGroup key={item.members[0]?.index ?? 0} members={item.members} message={message} />
+          <CallGroup
+            key={key(item.members[0]?.index ?? 0)}
+            members={item.members}
+            message={reply}
+          />
+        ) : item.kind === 'launch' ? (
+          <LaunchGroup key={key(item.index)} parts={item.parts} />
         ) : item.kind === 'reasoning' ? (
           <ReasoningBlock
-            key={item.index}
+            key={key(item.index)}
             part={mergeReasoning(item.parts)}
             isStreaming={(isStreaming ?? false) && item.index + item.parts.length - 1 === lastIndex}
+            whole={foldEveryRun}
           />
         ) : (
           <PartDispatch
             key={item.index}
             part={item.part}
-            message={message}
+            message={reply}
             isStreaming={(isStreaming ?? false) && item.index === lastIndex}
             {...(onApprovalAnswer ? { onApprovalAnswer } : {})}
           />

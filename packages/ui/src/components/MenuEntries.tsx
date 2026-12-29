@@ -351,8 +351,17 @@ export function ariaKeyShortcut(shortcut: string | undefined): string | undefine
     parts.push(names[rest[0] ?? ''] ?? '')
     rest = rest.slice(1)
   }
+  const keys: Record<string, string> = {
+    '↵': 'Enter',
+    '⌫': 'Backspace',
+    '⌦': 'Delete',
+    '↑': 'ArrowUp',
+    '↓': 'ArrowDown',
+    '←': 'ArrowLeft',
+    '→': 'ArrowRight',
+  }
   for (const part of rest.split('+').filter(Boolean)) {
-    parts.push(part.length === 1 ? part.toUpperCase() : part)
+    parts.push(keys[part] ?? (part.length === 1 ? part.toUpperCase() : part))
   }
   return parts.join('+')
 }
@@ -572,7 +581,7 @@ export function ActionRow({ action }: { action: MenuAction }) {
           description={action.description}
           end={end(
             action.current ? (
-              <RowEnd className="ps-2">
+              <RowEnd className="self-center ps-2">
                 <CheckIcon className="size-3.5 opacity-80" />
               </RowEnd>
             ) : newTab ? (

@@ -2,6 +2,8 @@ package dev
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -172,6 +174,7 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 	go w.run(ctx, changed)
 
 	var server *proc
+	var running string // the builtProgram of server
 	var retry backoff
 	var serverStarted time.Time
 	defer func() {
@@ -186,20 +189,29 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 		if ctx.Err() != nil {
 			return
 		}
-		if server != nil {
+		var program string
+		if built {
+			program = builtProgram(svc, start)
+		}
+		same := program != "" && program == running && server != nil && !server.exited()
+		if server != nil && !same {
 			server.stop()
 			server = nil
 		}
-		if built {
+		switch {
+		case same:
+			logger.InfoContext(ctx, "built the same program; left it running", "in", time.Since(start).Round(time.Millisecond))
+			set(stateRunning, "")
+		case built:
 			logger.InfoContext(ctx, "built", "in", time.Since(start).Round(time.Millisecond))
-			serverStarted = time.Now()
+			serverStarted, running = time.Now(), program
 			if server, err = startProc(svc.Run, svc.Dir, env, out); err != nil {
 				logger.ErrorContext(ctx, "start", "error", err)
 				set(stateExited, err.Error())
 			} else {
 				set(stateRunning, "")
 			}
-		} else {
+		default:
 			logger.ErrorContext(ctx, "build failed; waiting for a change")
 			set(stateFailed, "build failed")
 		}
@@ -239,6 +251,35 @@ func runServer(ctx context.Context, cfg Config, svc Service, env []string, build
 	}
 }
 
+// builtProgram identifies, by its contents, the program a build that began at
+// start wrote for svc to run. It is "" when a change could matter without
+// changing that program: when the build wrote no such file, as for a script
+// that starts the real server, or when sources other than Go files, which the
+// server may read as it runs, rebuild it too.
+func builtProgram(svc Service, start time.Time) string {
+	if !strings.Contains(svc.Run[0], "/") || slices.ContainsFunc(svc.Extensions, func(e string) bool { return e != ".go" }) {
+		return ""
+	}
+	name := svc.Run[0]
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(svc.Dir, name)
+	}
+	f, err := os.Open(name) //nolint:gosec // the developer's own program
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	// go build sets the time of a program that is already up to date too.
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() || fi.ModTime().Before(start) {
+		return ""
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func build(ctx context.Context, svc Service, env []string, builds chan struct{}, out io.Writer) bool {
 	select {
 	case builds <- struct{}{}:
@@ -266,13 +307,13 @@ type outputs struct {
 	mu     sync.Mutex
 	out    io.Writer
 	logs   string
-	files  []*os.File
+	files  []*cappedLog
 	width  int
 	color  bool
 	next   int
 	rings  map[string]*ring
-	all    *ring    // every source's lines, prefixed
-	allLog *os.File // the same, for a view attached from elsewhere
+	all    *ring      // every source's lines, prefixed
+	allLog *cappedLog // the same, for a view attached from elsewhere
 }
 
 func newOutputs(out io.Writer, cfg Config, services []Service) (*outputs, error) {
@@ -281,7 +322,7 @@ func newOutputs(out io.Writer, cfg Config, services []Service) (*outputs, error)
 		return nil, err
 	}
 	o := &outputs{out: out, logs: logs, width: len("before"), color: colorEnabled(out), rings: map[string]*ring{}, all: newRing(allLines)}
-	if f, err := os.Create(LogPath(logs, "all")); err == nil {
+	if f, err := createLog(LogPath(logs, "all")); err == nil {
 		o.allLog = f
 		o.files = append(o.files, f)
 	}
@@ -307,12 +348,12 @@ func (o *outputs) writer(name string) *lineWriter {
 		r.add(line)
 		o.all.add(plain + line)
 		if o.allLog != nil {
-			_, _ = o.allLog.WriteString(plain + line + "\n")
+			_, _ = io.WriteString(o.allLog, plain+line+"\n")
 		}
 	}}
 	// Each run starts its logs afresh; a log that cannot be opened only
 	// costs the copy, never the terminal output.
-	if f, err := os.Create(LogPath(o.logs, name)); err == nil {
+	if f, err := createLog(LogPath(o.logs, name)); err == nil {
 		o.files = append(o.files, f)
 		w.log = f
 	}
@@ -370,7 +411,8 @@ func (o *outputs) close() {
 }
 
 // LogPath is where a service's output from the latest run is kept, given the
-// directory of a stack's logs.
+// directory of a stack's logs. Past logLimit, older output moves to the .1
+// file beside it.
 func LogPath(logs, service string) string {
 	return filepath.Join(logs, service+".log")
 }

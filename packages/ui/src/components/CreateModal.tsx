@@ -1,16 +1,17 @@
 import { Toggle } from '@base-ui/react/toggle'
 import type { ReactNode } from 'react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { cx } from '../cx'
 import { ChevronDownIcon, FavoriteIcon, FavoriteOutlineIcon } from '../icons'
 import { ActionMenu } from './ActionMenu'
 import { Button } from './Button'
 import { buttonClasses } from './buttonClasses'
-import { Combobox } from './Combobox'
 import { type ComboboxItems, comboboxLeaves } from './comboboxItems'
 import { Disclosure } from './Disclosure'
 import { ErrorText } from './Field'
 import { useAutosize } from './Input'
+import { LazyCombobox } from './LazyCombobox'
+import { Loader } from './Loader'
 import type { MenuEntry, MenuSearch } from './MenuEntries'
 import { Modal, type ModalSize } from './Modal'
 import { useStrings } from './Provider'
@@ -50,6 +51,7 @@ interface CreateModalProps {
   hideSubmit?: boolean
   nameOptional?: boolean
   onNameChange?: (name: string) => void
+  onNameEnter?: (() => void) | undefined
   /** Additional unsaved input in `children`/`properties` that should block an
    * accidental dismiss (name/description/favorite are already tracked). */
   dirty?: boolean
@@ -71,11 +73,12 @@ interface CreateModalProps {
     name: string,
     description: string,
     favorite: boolean,
-    how: { modifier: boolean },
+    how: { modifier: boolean; alt: boolean },
   ) => Promise<boolean>
 }
 
-/** Submits on Enter in the name field or ⌘/Ctrl+Enter from anywhere in the panel. */
+/** Submits on Enter in the name field, unless `onNameEnter` takes it, or ⌘/Ctrl+Enter from
+ *  anywhere in the panel. */
 export function CreateModal({
   open,
   onClose,
@@ -101,6 +104,7 @@ export function CreateModal({
   hideSubmit = false,
   nameOptional = false,
   onNameChange,
+  onNameEnter,
   dirty = false,
   showFavorite = false,
   footerHint,
@@ -133,12 +137,12 @@ export function CreateModal({
   const [shownSession, setShownSession] = useState(session)
   if (session !== shownSession) {
     setShownSession(session)
+    setNameTouched(false)
     if (session !== null) {
       setName(session)
       setDescription('')
       setSubmitting(false)
       setFavorite(false)
-      setNameTouched(false)
       setInteracted(false)
     }
   }
@@ -155,27 +159,8 @@ export function CreateModal({
     !submitting &&
     (interacted || name !== (initialName ?? '') || description !== '' || favorite || dirty)
 
-  // Red-ring the required name once the user has tried to submit without it, or has left the
-  // dialog with it empty. Moving to the dialog's own controls, such as its type menu or a
-  // field below, is still filling it in.
+  // Red-ring the required name only once the user has tried to submit without it.
   const nameMissing = !hideName && !nameOptional && (!name.trim() || !!nameError) && nameTouched
-
-  // Whether focus has landed back in the dialog since the name lost it. React carries focus
-  // events up through portals, so a menu the dialog opens counts as inside it.
-  const focusInside = useRef(false)
-  const leaveCheck = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(leaveCheck.current), [])
-  const checkLeft = () => {
-    focusInside.current = false
-    clearTimeout(leaveCheck.current)
-    // The next element's focus follows the blur in the same task.
-    leaveCheck.current = setTimeout(() => {
-      // Switching to another window isn't leaving the dialog.
-      if (!focusInside.current && document.hasFocus() && !nameRef.current?.value.trim()) {
-        setNameTouched(true)
-      }
-    })
-  }
 
   const flashName = () => {
     setNameTouched(true)
@@ -184,7 +169,7 @@ export function CreateModal({
     requestAnimationFrame(() => setNameFlash(true))
   }
 
-  const handleSubmit = async (modifier = false) => {
+  const handleSubmit = async (how = { modifier: false, alt: false }) => {
     if (!canSubmit) {
       if (!hideName && !submitting && (!name.trim() || nameError)) {
         flashName()
@@ -197,7 +182,7 @@ export function CreateModal({
     // their own errors, and letting it escape would leave the button stuck on
     // its submitting label with no way back.
     try {
-      close = await onSubmit(name.trim(), description.trim(), favorite, { modifier })
+      close = await onSubmit(name.trim(), description.trim(), favorite, how)
     } catch (error) {
       console.error(error)
     } finally {
@@ -220,12 +205,9 @@ export function CreateModal({
       dismissible={!isDirty}
       // The name, ahead of the type chip; a form without one starts at its first control.
       initialFocus={() => nameRef.current ?? true}
-      onFocus={() => {
-        focusInside.current = true
-      }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-          handleSubmit(true)
+          handleSubmit({ modifier: true, alt: e.altKey })
         }
       }}
       onMouseDown={(e) => {
@@ -289,7 +271,7 @@ export function CreateModal({
             <Button
               variant="primary"
               size="sm"
-              onClick={() => handleSubmit(false)}
+              onClick={() => handleSubmit()}
               aria-disabled={!canSubmit}
               loading={submitting}
             >
@@ -333,7 +315,7 @@ export function CreateModal({
           ) : (
             <>
               {/* A textarea so a long name wraps and stays readable from its start, still one
-                  value: Enter submits rather than adding a line. */}
+                  value: Enter submits, or goes to `onNameEnter`, rather than adding a line. */}
               <textarea
                 ref={(element) => {
                   nameRef.current = element
@@ -351,18 +333,17 @@ export function CreateModal({
                   onNameChange?.(next)
                   resizeName?.()
                 }}
-                onBlur={(e) => {
-                  if (!e.target.value.trim()) {
-                    checkLeft()
-                  }
-                }}
                 onKeyDown={(e) => {
                   // isComposing guards IME commits (CJK): Enter that confirms a
                   // composition candidate must not submit the dialog.
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.metaKey && !e.ctrlKey) {
                     e.preventDefault()
                     e.stopPropagation()
-                    handleSubmit(false)
+                    if (onNameEnter) {
+                      onNameEnter()
+                    } else {
+                      handleSubmit()
+                    }
                   }
                 }}
                 placeholder={namePlaceholder}
@@ -413,7 +394,9 @@ export function CreateModal({
           {children && <div className="mb-3 flex flex-col gap-3">{children}</div>}
         </div>
         {properties && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 pb-3">{properties}</div>
+          <div className="sticky -bottom-4 z-[1] flex flex-wrap items-center gap-1.5 bg-(--theme-panel-bg) pt-1 pb-3">
+            {properties}
+          </div>
         )}
         {advanced && (
           <div className="pb-3">
@@ -469,6 +452,7 @@ export function CreateModalSelect({
   disabled = false,
   disabledReason,
   tooltip,
+  loading = false,
 }: {
   label: string
   icon?: ReactNode
@@ -481,6 +465,7 @@ export function CreateModalSelect({
   disabledReason?: string | undefined
   /** Help text surfaced on hover (explains what the pill selects). */
   tooltip?: string
+  loading?: boolean | undefined
 }) {
   const { common } = useStrings()
   const selected = comboboxLeaves(items)
@@ -501,20 +486,31 @@ export function CreateModalSelect({
       ) : (
         label
       )}
-      <ChevronDownIcon className="w-3 h-3 opacity-60" />
+      {loading ? (
+        <Loader inline decorative size="1em" />
+      ) : (
+        <ChevronDownIcon className="w-3 h-3 opacity-60" />
+      )}
     </>
   )
-  if (disabled) {
+  if (disabled || loading) {
     return (
-      <Tooltip content={disabledReason ?? tooltip}>
-        <Button disabled focusableWhenDisabled aria-label={label} variant="outline" size="sm">
+      <Tooltip content={loading ? tooltip : (disabledReason ?? tooltip)}>
+        <Button
+          disabled
+          focusableWhenDisabled
+          aria-busy={loading || undefined}
+          aria-label={label}
+          variant="outline"
+          size="sm"
+        >
           {pillContent}
         </Button>
       </Tooltip>
     )
   }
   return (
-    <Combobox
+    <LazyCombobox
       items={items}
       value={value ?? null}
       onValueChange={(next) => {

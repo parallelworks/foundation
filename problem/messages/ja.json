@@ -22,5 +22,6 @@
   "invalid_choice": "次のいずれかを指定してください: {allowed}",
   "invalid_type": "値の型が正しくありません。",
   "unexpected_field": "この項目は受け付けられません。",
-  "duplicate_items": "各項目は一意である必要があります。"
+  "duplicate_items": "各項目は一意である必要があります。",
+  "content_too_large": "大きすぎます。最大 {size} までです。"
 }

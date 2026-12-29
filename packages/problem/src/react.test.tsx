@@ -87,6 +87,10 @@ describe('useErrorMessage', () => {
     expect(render(two)).toBe(sharedMessages.en.apiErrors.validation)
   })
 
+  it('writes the English messages with typographic apostrophes', () => {
+    expect(Object.values(sharedMessages.en.apiErrors).filter((m) => m.includes("'"))).toEqual([])
+  })
+
   it('shows unknown for a code with no message, and network for a failed fetch', () => {
     expect(render(new ApiError({ status: 409, code: 'from_a_newer_server' }))).toBe(
       sharedMessages.en.apiErrors.unknown,

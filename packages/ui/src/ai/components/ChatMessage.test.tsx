@@ -21,7 +21,11 @@ vi.mock('./agent/AgentMessageParts', () => ({
 // Mock the Markdown component
 vi.mock('../ui/Markdown', () => ({
   __esModule: true,
-  default: ({ children }: { children: string }) => <div data-testid="markdown">{children}</div>,
+  default: ({ children, compact }: { children: string; compact?: boolean }) => (
+    <div data-testid="markdown" data-compact={compact}>
+      {children}
+    </div>
+  ),
 }))
 
 // Mock BranchNavigator
@@ -32,7 +36,11 @@ vi.mock('./BranchNavigator', () => ({
 
 // Mock Avatar
 vi.mock('../../components/Avatar', () => ({
-  Avatar: ({ name }: { name?: string }) => <div data-testid="avatar">{name}</div>,
+  Avatar: ({ name, tooltip }: { name?: string; tooltip?: boolean }) => (
+    <div data-testid="avatar" data-tooltip={String(!!tooltip)}>
+      {name}
+    </div>
+  ),
 }))
 
 // ==========================================
@@ -67,6 +75,26 @@ describe('ChatMessage', () => {
       render(<ChatMessage {...defaultProps} message={message} />)
 
       expect(screen.getByText('Hello, world!')).toBeInTheDocument()
+    })
+
+    it('links the URLs in a user message, around and between its pastes', () => {
+      const paste = { id: 1, placeholder: '[Pasted text #1]', lines: 40, bytes: 4000 }
+      const message = createMockMessage({
+        role: 'user',
+        content: `Match https://example.com/a.\n\n${paste.placeholder}\n\nand (http://example.org/b)`,
+        pastes: [paste],
+      })
+
+      render(<ChatMessage {...defaultProps} message={message} />)
+
+      const links = screen.getAllByRole('link')
+      expect(links.map((a) => a.getAttribute('href'))).toEqual([
+        'https://example.com/a',
+        'http://example.org/b',
+      ])
+      expect(links[0]).toHaveAttribute('target', '_blank')
+      expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(screen.getByTestId('paste-file-card')).toBeInTheDocument()
     })
 
     it('renders assistant message with Markdown', () => {
@@ -120,6 +148,72 @@ describe('ChatMessage', () => {
       const { container } = render(<ChatMessage {...defaultProps} message={message} />)
 
       expect(container.firstChild).toBeNull()
+    })
+  })
+
+  describe('command answers', () => {
+    it('hangs what a command answered under the person’s message, not as a reply', () => {
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={createMockMessage({
+            content: '/goal the retry suite passes',
+            commandAnswer: { text: 'Goal set: the retry suite passes' },
+          })}
+        />,
+      )
+      // The hook it hangs from is drawn, not a character a reader would hear or copy.
+      expect(screen.getByTestId('command-answer')).toHaveTextContent(
+        /^Goal set: the retry suite passes$/,
+      )
+      expect(screen.getByTestId('command-answer-hook')).toHaveAttribute('aria-hidden', 'true')
+      expect(screen.queryByTestId('command-document')).toBeNull()
+    })
+
+    it('boxes a document the command showed, such as a plan', () => {
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={createMockMessage({
+            content: '/plan',
+            commandAnswer: { text: 'plans/retry.md', document: '## Plan\n\n1. Ship it' },
+          })}
+        />,
+      )
+      expect(screen.getByTestId('command-answer')).toHaveTextContent('plans/retry.md')
+      // A long path wraps after a separator, never mid-name.
+      expect(screen.getByTestId('command-answer').querySelectorAll('wbr')).toHaveLength(1)
+      expect(screen.getByTestId('command-document')).toHaveTextContent('1. Ship it')
+      expect(screen.getByTestId('markdown')).not.toHaveAttribute('data-compact')
+    })
+
+    it('keeps a command the answer names whole, never breaking after its slash', () => {
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={createMockMessage({
+            content: '/review',
+            commandAnswer: { text: 'Its tools stay off until you run /skills trust review' },
+          })}
+        />,
+      )
+      expect(screen.getByTestId('command-answer').querySelectorAll('wbr')).toHaveLength(0)
+    })
+
+    it('opens to more behind the line on request, at the line’s size', () => {
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={createMockMessage({
+            content: '/compact',
+            commandAnswer: { text: 'Compacted', detail: 'Summary of the conversation.' },
+          })}
+        />,
+      )
+      expect(screen.queryByText('Summary of the conversation.')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /Compacted/ }))
+      expect(screen.getByTestId('markdown')).toHaveTextContent('Summary of the conversation.')
+      expect(screen.getByTestId('markdown')).toHaveAttribute('data-compact')
     })
   })
 
@@ -389,6 +483,27 @@ describe('ChatMessage', () => {
       })
     })
 
+    it('opens the actions below a status line rather than over it', () => {
+      render(<ChatMessage {...defaultProps} status={<button type="button">Remove</button>} />)
+      const status = screen.getByRole('button', { name: 'Remove' })
+      const copy = screen.getByRole('button', { name: 'Copy message' })
+      // The actions hang from the bottom of the column the status sits in.
+      expect(copy.closest('.chat-actions')?.parentElement).toContainElement(status)
+      expect(status.compareDocumentPosition(copy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('offers no actions of its own when it has none, as in a queue that offers Edit', () => {
+      render(
+        <ChatMessage
+          {...defaultProps}
+          actions={false}
+          status={<button type="button">Edit</button>}
+        />,
+      )
+      expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Copy message' })).not.toBeInTheDocument()
+    })
+
     it('offers no copy for a failed reply with nothing to copy', () => {
       const message = createMockMessage({ role: 'assistant', content: '', error: 'Rate limited' })
       render(<ChatMessage {...defaultProps} message={message} />)
@@ -405,6 +520,38 @@ describe('ChatMessage', () => {
       render(<ChatMessage {...defaultProps} message={message} onRegenerate={onRegenerate} />)
 
       expect(screen.getByRole('button', { name: 'Regenerate response' })).toBeInTheDocument()
+    })
+
+    it("offers the host's actions on the reader's own message, after Edit", () => {
+      const action = { label: 'Branch and edit', icon: <span />, onClick: vi.fn() }
+      render(<ChatMessage {...defaultProps} onEdit={vi.fn()} messageActions={() => [action]} />)
+
+      const edit = screen.getByRole('button', { name: 'Edit message' })
+      const branch = screen.getByRole('button', { name: 'Branch and edit' })
+      expect(edit.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it("leaves the host to decide on another person's prompt, which offers no Edit", () => {
+      const theirs = createMockMessage({
+        author: { id: 'user-1', username: 'jdoe', name: 'Jane Doe' },
+      })
+      const messageActions = vi.fn(() => [
+        { label: 'Branch and edit', icon: <span />, onClick: vi.fn() },
+      ])
+      render(
+        <ChatMessage
+          {...defaultProps}
+          message={theirs}
+          showAuthor
+          currentUsername="me"
+          onEdit={vi.fn()}
+          messageActions={messageActions}
+        />,
+      )
+
+      expect(screen.queryByRole('button', { name: 'Edit message' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Branch and edit' })).toBeInTheDocument()
+      expect(messageActions).toHaveBeenCalledWith(theirs)
     })
   })
 
@@ -487,6 +634,30 @@ describe('ChatMessage', () => {
 
       const authorLabels = screen.getAllByText('jdoe')
       expect(authorLabels.length).toBeGreaterThanOrEqual(1)
+    })
+
+    it("names a person's avatar on hover, and shows an agent author's name without one", () => {
+      const person = createMockMessage({
+        role: 'user',
+        author: { id: 'user-1', username: 'jdoe', name: 'Jane Doe' },
+      })
+      const agent = createMockMessage({
+        role: 'user',
+        author: { id: 'main', username: 'main', name: 'Main conversation', kind: 'agent' },
+      })
+
+      render(
+        <>
+          <ChatMessage {...defaultProps} message={person} showAuthor currentUsername="me" />
+          <ChatMessage {...defaultProps} message={agent} showAuthor currentUsername="me" />
+        </>,
+      )
+
+      const avatars = screen.getAllByTestId('avatar')
+      expect(avatars).toHaveLength(1)
+      expect(avatars[0]).toHaveTextContent('Jane Doe')
+      expect(avatars[0]).toHaveAttribute('data-tooltip', 'true')
+      expect(screen.getByText('Main conversation')).toBeInTheDocument()
     })
 
     it('does not render author for current user messages', () => {
@@ -775,6 +946,7 @@ describe('a turn someone else started', () => {
 })
 
 describe("an agent's reply", () => {
+  const continuing = { continues: false, continued: false, parts: undefined, said: undefined }
   const reply = createMockMessage({
     id: 'turn-1',
     role: 'assistant',
@@ -802,5 +974,51 @@ describe("an agent's reply", () => {
   it('shows no actions while it streams', () => {
     render(<ChatMessage {...defaultProps} message={reply} isStreaming />)
     expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument()
+  })
+
+  it("offers the host's actions after its own, for the reply the host gave", () => {
+    const onClick = vi.fn()
+    const messageActions = vi.fn(() => [{ label: 'Branch from here', icon: <span />, onClick }])
+    render(<ChatMessage {...defaultProps} message={reply} messageActions={messageActions} />)
+
+    const copy = screen.getByRole('button', { name: /copy/i })
+    const action = screen.getByRole('button', { name: 'Branch from here' })
+    expect(copy.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(action)
+    expect(messageActions).toHaveBeenCalledWith(reply)
+    expect(onClick).toHaveBeenCalledOnce()
+  })
+
+  it("offers the host's actions under a reply that only ran tools, with nothing to copy", () => {
+    const ran = createMockMessage({
+      role: 'assistant',
+      content: null,
+      parts: [{ kind: 'tool_call', id: 'c1', name: 'Bash', args: '{}', status: 'ok' }],
+    })
+    const action = { label: 'Branch from here', icon: <span />, onClick: vi.fn() }
+    render(<ChatMessage {...defaultProps} message={ran} messageActions={() => [action]} />)
+
+    expect(screen.queryByRole('button', { name: /copy/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Branch from here' })).toBeInTheDocument()
+  })
+
+  it("holds a host's action the host has marked unavailable", () => {
+    const action = { label: 'Branch from here', icon: <span />, onClick: vi.fn(), disabled: true }
+    render(<ChatMessage {...defaultProps} message={reply} messageActions={() => [action]} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Branch from here' }))
+    expect(screen.getByRole('button', { name: 'Branch from here' })).toBeDisabled()
+    expect(action.onClick).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['while it streams', { isStreaming: true }],
+    ['while the next message continues it', { seam: { ...continuing, continued: true } }],
+  ])('asks the host nothing %s, as it shows no actions', (_, props) => {
+    const messageActions = vi.fn(() => [])
+    render(
+      <ChatMessage {...defaultProps} message={reply} messageActions={messageActions} {...props} />,
+    )
+    expect(messageActions).not.toHaveBeenCalled()
   })
 })

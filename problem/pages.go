@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -57,6 +58,7 @@ type indexData struct {
 	Status     []statusRow
 	Validation entry
 	Rules      []entry
+	Others     []entry
 	Registries []registryData
 }
 
@@ -161,6 +163,9 @@ func (h *pages) index(lang string) indexData {
 	for _, t := range Rules {
 		d.Rules = append(d.Rules, h.entry(lang, t))
 	}
+	for _, t := range Others {
+		d.Others = append(d.Others, h.entry(lang, t))
+	}
 	for _, reg := range h.opts.Registries {
 		rd := registryData{Name: reg.Name()}
 		for _, t := range reg.Types() {
@@ -196,6 +201,9 @@ func (h *pages) indexJSON(lang string) indexJSON {
 	}
 	out.Types = append(out.Types, h.entry(lang, Validation))
 	for _, t := range Rules {
+		out.Types = append(out.Types, h.entry(lang, t))
+	}
+	for _, t := range Others {
 		out.Types = append(out.Types, h.entry(lang, t))
 	}
 	for _, reg := range h.opts.Registries {
@@ -263,7 +271,7 @@ func (h *pages) lookup(rest string) *Type {
 		if Code(name) == Validation.Code {
 			return Validation
 		}
-		for _, t := range Rules {
+		for _, t := range append(slices.Clip(Rules), Others...) {
 			if t.Code == Code(name) {
 				return t
 			}
@@ -381,6 +389,11 @@ var indexPage = template.Must(template.New("index").Parse(head + `<title>{{.T.re
 <p>{{.T.rulesDoc}}</p>
 <ul class="rows">
 {{range .Rules}}<li><a href="{{.URI}}"><code>{{.Code}}</code><span class="title">{{.Title}}</span><span class="status"></span></a></li>
+{{end}}</ul>
+
+<h2>{{.T.others}}</h2>
+<ul class="rows">
+{{range .Others}}<li><a href="{{.URI}}"><code>{{.Code}}</code><span class="title">{{.Title}}</span><span class="status">{{.Status}}</span></a></li>
 {{end}}</ul>
 {{range .Registries}}
 <h2>{{.Name}}</h2>

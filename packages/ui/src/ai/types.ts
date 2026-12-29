@@ -14,6 +14,9 @@ export interface ChatUser {
   username: string
   name?: string
   avatarUrl?: string
+  /** An agent, such as the session that wrote a subagent's prompt, shows its name without an
+   *  avatar, whose initials would read as a person's. Defaults to a person. */
+  kind?: 'person' | 'agent' | undefined
 }
 
 export interface AttachmentRef {
@@ -25,6 +28,10 @@ export interface AttachmentRef {
   /** A small picture an image's thumbnail shows instead of loading the file, such as a
    *  `data:image/...` URL. Only ever an image's source, never a link. */
   previewUrl?: string
+  /** The preview's size in pixels. With both, an image's thumbnail holds its place at the size
+   *  it will draw, before a preview that loads from a URL has arrived. */
+  previewWidth?: number
+  previewHeight?: number
   conversationId?: string
   messageId?: string
 }
@@ -99,6 +106,8 @@ export interface ToolDecision {
   reason?: string
   /** The reader changed the call's arguments before allowing it. */
   edited?: boolean
+  /** What was decided on, such as the command, in the decider's words. */
+  action?: string
 }
 
 /** How a host names one of its own tool calls in a transcript, in place of
@@ -127,6 +136,12 @@ export interface ToolCallPart {
   // First line of an EditFile diff, when the producer resolved it.
   startLine?: number
   decision?: ToolDecision
+  /** An edit whose diff repeats what the transcript shows elsewhere, such as a plan; it stays behind the row. */
+  foldDiff?: boolean
+  /** A hook changed the arguments the model sent before the call ran. */
+  argsRewritten?: boolean
+  /** ISO time a running call last started, which its run's line counts from. A host leaves it out while a person's answer holds the call. */
+  startedAt?: string
 }
 
 export type SubagentStatus = 'running' | 'done' | 'failed'
@@ -143,6 +158,12 @@ export interface SubagentPart {
   summary?: string
   // The report the child delivered, in full; summary is its first line.
   report?: string
+  /** A stop cut it off rather than it failing on its own. */
+  interrupted?: boolean
+  /** Moved to the background after it started, so it outlives the turn that started it. */
+  detached?: boolean
+  /** How many of its calls a reviewer is deciding on. */
+  reviewing?: number
 }
 
 export interface ApprovalOption {
@@ -161,7 +182,7 @@ export interface ApprovalQuestion {
   options?: ApprovalOption[]
 }
 
-/** `picked` is in option order; `notes` come only on a question with previews. */
+/** `picked` is in option order; `notes` come only on a single-select question. */
 export interface ApprovalQuestionAnswer {
   picked?: string[]
   text?: string
@@ -213,6 +234,8 @@ export interface ApprovalPart {
   plan?: string
   // Set false by producers whose backend refuses standing directory grants.
   canAllowDirectory?: boolean
+  // The directory option's own wording, such as one naming the directory it opens, in place of the shared string.
+  allowDirectoryLabel?: string
   // When an unanswered confirm stops being answerable, as an ISO time.
   expiresAt?: string
   // Who has to answer, when it is someone other than the reader.
@@ -231,6 +254,14 @@ export interface NoticePart {
   text: string
   // A longer body behind the line, shown on request.
   detail?: string
+  /** Shows the detail under the line rather than behind it, as for a command's output. */
+  open?: boolean
+}
+
+/** Pictures a tool call returned, such as a screenshot it read. */
+export interface ImagePart {
+  kind: 'image'
+  images: AttachmentRef[]
 }
 
 export type TodoStatus = 'pending' | 'in_progress' | 'completed'
@@ -254,6 +285,7 @@ export type MessagePart =
   | ApprovalPart
   | NoticePart
   | TodoSnapshotPart
+  | ImagePart
 
 export type MessagePartKind = MessagePart['kind']
 
@@ -276,6 +308,9 @@ export interface MessagePaste {
 
 export interface ChatMessage {
   id: string
+  /** What its row is known by, where that is not its id: a message drawn before the server names
+   *  it keeps its row, with its place and pictures, once it takes that name. */
+  rowId?: string | undefined
   role: string
   content?: string | null | undefined
   parentId?: string | null | undefined
@@ -303,6 +338,29 @@ export interface ChatMessage {
   pseudo?: PseudoUserKind | null | undefined
   // Placeholders in content that stand for saved pastes.
   pastes?: MessagePaste[] | null | undefined
+  /** What a command the person ran answered, drawn under their message rather than as a reply. */
+  commandAnswer?: CommandAnswer | undefined
+  /** Continues the message before it: one reply a host split, such as where a page of
+   *  history starts. The two are drawn as one reply, and a run of calls across them folds once. */
+  continues?: boolean | undefined
+}
+
+/** The reply being written, held outside React by a host that streams it: `getSnapshot` returns
+ *  the same message until the next frame, and `subscribe` calls back after each change. Only the
+ *  row that draws the reply re-renders for a frame; the rest of the view re-renders as the reply
+ *  starts or ends. */
+export interface StreamingStore {
+  subscribe: (onChange: () => void) => () => void
+  getSnapshot: () => ChatMessage | null
+}
+
+/** A command's answer: a line, more behind it, and a document it showed. */
+export interface CommandAnswer {
+  text: string
+  /** More behind the line, such as a compaction's summary, opened on request. */
+  detail?: string
+  /** A document the command showed, such as a plan, drawn in a box under the line. */
+  document?: string
 }
 
 export interface Conversation {

@@ -36,4 +36,9 @@
   ::file-selector-button {
     border-color: var(--theme-border, currentColor);
   }
+
+  /* Tailwind v4's preflight leaves buttons on the arrow cursor. */
+  :where(button, [role="button"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }

@@ -1,11 +1,13 @@
 import { useMemo } from 'react'
-import { Combobox, type ComboboxGroup } from '../../components/Combobox'
+import type { ComboboxGroup } from '../../components/comboboxItems'
+import { LazyCombobox } from '../../components/LazyCombobox'
 import { useStrings } from '../../components/Provider'
 import { cx } from '../../cx'
 import { ChevronDownIcon, CloudIcon, RetryIcon, WarningIcon } from '../../icons'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
-import { issueDetail, issueLabel, providerIssueFor } from '../core/providerIssues'
+import { providerIssueFor } from '../core/models'
+import { issueDetail, issueLabel } from '../core/providerIssues'
 import type { BoundSetting, ChatModel, CspKind, ProviderInfo } from '../types'
 import { chipClassName } from '../ui/chip'
 
@@ -204,7 +206,7 @@ export default function ModelSelector({
   const selected = models.find((m) => m.id === selectedProvider)
   const issue = providerIssueFor(providerIssues, selected)
   return (
-    <Combobox<string>
+    <LazyCombobox<string>
       aria-label={t.choose}
       placeholder={t.search}
       items={groups}

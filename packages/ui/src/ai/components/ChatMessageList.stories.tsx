@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useMemo, useState } from 'react'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import {
   makeAttachments,
   makeImageAttachments,
@@ -7,11 +8,14 @@ import {
   makePaste,
   makePasteText,
   makeStaticAdapter,
+  makeToolCallPart,
   StoryChat,
   StoryViewport,
   useStreamedText,
 } from '../stories/harness'
 import type { ChatMessage } from '../types'
+import { NoticeCard } from '../ui/Notice'
+import ChatInput from './ChatInput'
 import ChatMessageList from './ChatMessageList'
 
 const meta: Meta = {
@@ -71,33 +75,98 @@ export const Pastes: StoryObj = {
 // Messages queued behind a running turn. The host has already handed the
 // oldest handedOver of them to the running turn, so those say so and cannot be
 // removed. delivery says when the rest reach the model: after the reply (the
-// chat provider) or between the agent's steps (a steering host).
+// chat provider) or between the agent's steps (a steering host). edit is a host
+// that takes them back into the composer: each run says its status once, and
+// Edit on the last line replaces Remove on each. sendNow is a steering host that
+// can hand what waits for the next step to the turn at once.
 export const QueuedMessages: StoryObj<{
   queued: number
   handedOver: number
   delivery: 'afterReply' | 'nextStep'
+  edit: boolean
+  sendNow: boolean
+  sendingQueuedNow: boolean
+  awaitingReceipt: boolean
+  sendNowShortcut: string
 }> = {
-  args: { queued: 2, handedOver: 1, delivery: 'nextStep' },
+  args: {
+    queued: 2,
+    handedOver: 1,
+    delivery: 'nextStep',
+    edit: false,
+    sendNow: false,
+    sendingQueuedNow: false,
+    awaitingReceipt: false,
+    sendNowShortcut: 'Mod+Enter',
+  },
   argTypes: {
     queued: { control: { type: 'range', min: 0, max: QUEUED.length } },
-    handedOver: { control: { type: 'range', min: 0, max: QUEUED.length } },
+    handedOver: {
+      control: { type: 'range', min: 0, max: QUEUED.length },
+      description: 'Messages in handedOverMessages',
+    },
+    awaitingReceipt: {
+      control: 'boolean',
+      description: 'The first waiting message cannot be taken back yet',
+    },
     delivery: { control: 'inline-radio', options: ['afterReply', 'nextStep'] },
+    edit: { control: 'boolean', description: 'The host sets onEditQueued' },
+    sendNow: { control: 'boolean', description: 'The host sets onSendQueuedNow' },
+    sendingQueuedNow: {
+      control: 'boolean',
+      description: 'Send only the first waiting message now',
+    },
+    sendNowShortcut: {
+      control: 'text',
+      description: 'sendQueuedNowShortcut, shown as keycaps in the tooltip',
+    },
   },
-  render: ({ queued, handedOver, delivery }) => {
+  render: ({
+    queued,
+    handedOver,
+    delivery,
+    edit,
+    sendNow,
+    sendingQueuedNow,
+    awaitingReceipt,
+    sendNowShortcut,
+  }) => {
     const messages = QUEUED.slice(0, queued).map((content, i) =>
       makeMessage({ id: `queued-${i + 1}`, role: 'user', content }),
     )
-    const taken = new Set(messages.slice(0, handedOver).map((m) => m.id))
+    const taken = messages.slice(0, handedOver)
+    const sending =
+      sendingQueuedNow && new Set(messages.slice(handedOver, handedOver + 1).map((m) => m.id))
     return (
       <MessageList
         isStreaming
         queuedMessages={messages}
         onRemoveQueued={(id) => console.info('[remove queued]', id)}
-        canRemoveQueued={(id) => !taken.has(id)}
+        handedOverMessages={taken}
+        canRemoveQueued={(id) => !awaitingReceipt || messages[handedOver]?.id !== id}
         queueDelivery={delivery}
+        onEditQueued={edit ? () => console.info('[edit queued]') : undefined}
+        onSendQueuedNow={sendNow ? () => console.info('[send queued now]') : undefined}
+        sendingQueuedNow={sending}
+        sendQueuedNowShortcut={sendNowShortcut || undefined}
       />
     )
   },
+}
+
+export const SendingQueuedNow: typeof QueuedMessages = {
+  ...QueuedMessages,
+  args: { ...QueuedMessages.args, sendNow: true, sendingQueuedNow: true },
+}
+
+export const SendingBeforeReceipt: typeof QueuedMessages = {
+  ...SendingQueuedNow,
+  args: { ...SendingQueuedNow.args, awaitingReceipt: true, edit: true },
+}
+
+export const QueuedWhileSending: typeof QueuedMessages = {
+  ...SendingQueuedNow,
+  args: { ...SendingQueuedNow.args, queued: 3, edit: true },
 }
 
 const REPLY = Array.from(
@@ -142,6 +211,56 @@ export const SendWhileReplying: StoryObj = {
   render: () => <SendWhileReplyingList />,
 }
 
+type FailedFirstSendStoryArgs = { answerMs: number }
+
+function FailedFirstSendList({ answerMs }: FailedFirstSendStoryArgs) {
+  const [shown, setShown] = useState<ChatMessage[]>([])
+  const [failed, setFailed] = useState(false)
+  const send = async (content: string) => {
+    setFailed(false)
+    setShown([makeMessage({ id: 'first', role: 'user', content })])
+    await new Promise((resolve) => setTimeout(resolve, answerMs))
+    setShown([])
+    setFailed(true)
+    return false
+  }
+  return (
+    <MessageList
+      messages={shown}
+      allMessages={shown}
+      inputElement={
+        <ChatInput
+          onSend={send}
+          conversationId="conv-failed-first-send"
+          notices={
+            failed ? <NoticeCard tone="danger">The message could not be sent.</NoticeCard> : null
+          }
+        />
+      }
+    />
+  )
+}
+
+// The first message of a conversation shows as it is sent, and goes when the
+// host answers false, leaving the list empty again. Its text returns to the
+// box under the error, as it does for a later message. The play sends one.
+export const FailedFirstSend: StoryObj<FailedFirstSendStoryArgs> = {
+  args: { answerMs: 600 },
+  argTypes: {
+    answerMs: {
+      control: { type: 'range', min: 0, max: 3_000, step: 100 },
+      description: 'How long the host takes to answer false',
+    },
+  },
+  render: (args) => <FailedFirstSendList {...args} />,
+  play: async ({ canvasElement }) => {
+    const box = within(canvasElement).getByPlaceholderText('Ask anything')
+    await userEvent.clear(box)
+    await userEvent.type(box, 'Start the build on compute only{Enter}')
+    await waitFor(() => expect(box).toHaveValue('Start the build on compute only'))
+  },
+}
+
 const LINK =
   'https://example.com/organization/repository/tree/main/examples/structured_mesh_solver_parameter_sweep'
 
@@ -156,10 +275,20 @@ const longUrls: ChatMessage[] = [
   }),
 ]
 
-// A URL has nowhere to wrap, so it breaks inside the bubble rather than
+// A URL is a link in the reader's bubble as in the reply, opening in a new
+// tab. It has nowhere to wrap, so it breaks inside the bubble rather than
 // running past its edge.
 export const LongUrls: StoryObj = {
   render: () => <MessageList messages={longUrls} allMessages={longUrls} />,
+  play: async ({ canvasElement }) => {
+    await waitFor(() =>
+      expect(
+        within(canvasElement)
+          .getAllByRole('link')
+          .map((a) => a.getAttribute('href')),
+      ).toEqual([LINK, LINK]),
+    )
+  },
 }
 
 const LONG_REPLY = Array.from(
@@ -179,6 +308,33 @@ const longReplies: ChatMessage[] = [
 // thread, scrolled to its end, ends on the answer's last line.
 export const LongReplies: StoryObj = {
   render: () => <MessageList messages={longReplies} allMessages={longReplies} />,
+}
+
+const agentSession: ChatMessage[] = Array.from({ length: 40 }, (_, n) => [
+  makeMessage({
+    id: `ask-${n}`,
+    role: 'user',
+    content: `Run shard ${n + 1} and tell me what failed.`,
+  }),
+  makeMessage({
+    id: `work-${n}`,
+    role: 'assistant',
+    content: null,
+    parts: [
+      ...Array.from({ length: 60 }, () => makeToolCallPart({ resultLines: 2 })),
+      { kind: 'text', text: `Shard ${n + 1} passed once the flaky wait was retried.` },
+    ],
+  }),
+]).flat()
+
+// Forty turns of sixty tool calls each: the list draws the last few turns,
+// then the turns near the view as you scroll, and lets go of those a few
+// screens behind. Whole draws every turn at once.
+export const LongAgentSession: StoryObj<{ whole: boolean }> = {
+  args: { whole: false },
+  render: ({ whole }) => (
+    <MessageList messages={agentSession} allMessages={agentSession} foldEveryRun whole={whole} />
+  ),
 }
 
 const reasoned: ChatMessage[] = [
@@ -203,6 +359,58 @@ export const ReasoningOpened: StoryObj<{ open: boolean }> = {
       canvasElement.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
     }
   },
+}
+
+const commands: ChatMessage[] = [
+  makeMessage({
+    role: 'user',
+    content: '/goal the retry suite passes',
+    commandAnswer: { text: 'Goal set: the retry suite passes' },
+  }),
+  makeMessage({
+    role: 'assistant',
+    content: 'The second retry fires before its backoff. Fixing the delay now.',
+  }),
+  makeMessage({
+    role: 'user',
+    content: '/plan',
+    commandAnswer: {
+      text: '/Users/demo/development/core/plans/retry.md',
+      document: '## Plan\n\n1. Apply the backoff once per attempt.\n2. Rerun the retry suite.',
+    },
+  }),
+  makeMessage({
+    role: 'user',
+    content: '/compact',
+    commandAnswer: {
+      text: 'Compacted',
+      detail:
+        '# Conversation summary\n\n## Purpose\nFix the flaky retry test.\n\n## Findings\n- The backoff is applied twice on the second attempt.\n\n## Next\n- Apply the backoff once per attempt, then rerun the retry suite.',
+    },
+  }),
+  makeMessage({
+    role: 'user',
+    content: '/review high src/retry',
+    commandAnswer: {
+      text: 'Activated project skill · its shell commands and allowed tools stay off until you run /skills trust review',
+    },
+  }),
+  makeMessage({
+    role: 'user',
+    content: '/goal the retry suite passes on every runner',
+    author: { id: 'u-2', username: 'priya', name: 'Priya Raman' },
+    commandAnswer: { text: 'Goal set: the retry suite passes on every runner' },
+  }),
+]
+
+// A command the person ran keeps its answer under their message, as a
+// terminal draws it, instead of a reply; a plan it showed sits in a box. The
+// answer hangs from the message's end for the reader's own, and from its
+// start, past the avatar, for someone else's.
+export const CommandAnswers: StoryObj = {
+  render: () => (
+    <MessageList messages={commands} allMessages={commands} showAuthor currentUsername="demo" />
+  ),
 }
 
 const failed: ChatMessage[] = [
@@ -296,13 +504,17 @@ export const Attachments: StoryObj<AttachmentsStoryArgs> = {
   render: ({ preview }) => <AttachmentsExample preview={preview} key={String(preview)} />,
 }
 
-function ImagesExample() {
+function ImagesExample({ previewSize }: { previewSize: boolean }) {
   const adapter = useMemo(() => makeStaticAdapter({ attachments: true }), [])
   const messages = [
     makeMessage({
       role: 'user',
       content: 'These are from this morning. Why is the queue so deep?',
-      attachments: makeImageAttachments(),
+      attachments: makeImageAttachments().map(({ previewWidth, previewHeight, ...attachment }) =>
+        previewSize && previewWidth && previewHeight
+          ? { ...attachment, previewWidth, previewHeight }
+          : attachment,
+      ),
     }),
   ]
   return (
@@ -318,7 +530,18 @@ function ImagesExample() {
 
 // Pictures sent with a message, the first with an inline preview its thumbnail
 // shows. A plain click opens one larger in the page, where the arrow keys step
-// through the rest; a modified click still opens the link.
-export const Images: StoryObj = {
-  render: () => <ImagesExample />,
+// through the rest; a modified click still opens the link. With `previewSize`
+// the host says how large the preview is, and its thumbnail holds that room
+// before the preview has loaded.
+export const Images: StoryObj<{ previewSize: boolean }> = {
+  args: { previewSize: true },
+  argTypes: {
+    previewSize: {
+      control: 'boolean',
+      description: "The host gives the preview's size (previewWidth, previewHeight)",
+    },
+  },
+  render: ({ previewSize }) => (
+    <ImagesExample previewSize={previewSize} key={String(previewSize)} />
+  ),
 }

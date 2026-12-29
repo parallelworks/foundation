@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Tooltip } from '../../components/Tooltip'
 import { cx } from '../../cx'
 
 /** Where a new conversation starts: the heading and the composer together, a
@@ -16,7 +17,7 @@ export default function ChatStage({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size] [scrollbar-gutter:stable_both-edges]">
+    <div className="chat-stage flex min-h-0 flex-1 flex-col overflow-y-auto [container-type:size] [scrollbar-gutter:stable_both-edges]">
       <div className="w-full pt-[max(2rem,24cqh)] pb-[12vh]">
         {heading && (
           <div className="mx-auto mb-6 max-w-[var(--chat-column,50rem)] px-8 text-center">
@@ -75,7 +76,9 @@ export function StageListRowContent({
   return (
     <>
       {leading && <span className="flex shrink-0">{leading}</span>}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <Tooltip content={label} overflowOnly>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+      </Tooltip>
       {meta && (
         <span className="flex shrink-0 items-center gap-2 text-xs tabular-nums">{meta}</span>
       )}

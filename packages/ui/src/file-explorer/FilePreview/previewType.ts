@@ -10,6 +10,7 @@ export type PreviewKind =
   | 'pdf'
   | 'code'
   | 'csv'
+  | 'workbook'
   | 'notebook'
   | 'archive'
   | 'unsupported'
@@ -48,6 +49,11 @@ export function previewLimitsFor(storage: TStorage | null | undefined): PreviewL
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif', 'svg'])
 const VIDEO_EXT = new Set(['mp4', 'mov', 'webm', 'm4v', 'ogv'])
 const AUDIO_EXT = new Set(['mp3', 'wav', 'ogg', 'oga', 'flac', 'm4a', 'aac'])
+const WORKBOOK_EXT = new Set(['xlsx', 'xlsm'])
+const WORKBOOK_TYPES = new Set([
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+])
 const ARCHIVE_EXT = new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar'])
 
 // Extension → Monaco language id; membership also marks a file as previewable
@@ -56,8 +62,12 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   py: 'python',
   ipy: 'python',
   js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
   jsx: 'javascript',
   ts: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
   tsx: 'typescript',
   go: 'go',
   rs: 'rust',
@@ -66,12 +76,15 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   h: 'c',
   cpp: 'cpp',
   cc: 'cpp',
+  cxx: 'cpp',
   hpp: 'cpp',
+  hxx: 'cpp',
   cs: 'csharp',
   rb: 'ruby',
   php: 'php',
   swift: 'swift',
   kt: 'kotlin',
+  kts: 'kotlin',
   scala: 'scala',
   r: 'r',
   jl: 'julia',
@@ -83,6 +96,7 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   sql: 'sql',
   json: 'json',
   jsonl: 'json',
+  jsonc: 'json',
   yaml: 'yaml',
   yml: 'yaml',
   toml: 'ini',
@@ -102,6 +116,8 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
   log: 'plaintext',
   out: 'plaintext',
   err: 'plaintext',
+  diff: 'plaintext',
+  patch: 'plaintext',
   gitignore: 'plaintext',
 }
 
@@ -109,6 +125,10 @@ const LANGUAGE_BY_EXT: Record<string, string> = {
 const LANGUAGE_BY_FILENAME: Record<string, string> = {
   dockerfile: 'dockerfile',
   makefile: 'plaintext',
+  readme: 'plaintext',
+  license: 'plaintext',
+  copying: 'plaintext',
+  changelog: 'plaintext',
 }
 
 export function getMonacoLanguage(node: TreeNode): string {
@@ -134,6 +154,9 @@ function kindFromContentType(ct: string): PreviewKind | null {
   if (ct === 'text/csv') {
     return 'csv'
   }
+  if (WORKBOOK_TYPES.has(ct)) {
+    return 'workbook'
+  }
   if (ct.startsWith('image/')) {
     return 'image'
   }
@@ -158,6 +181,9 @@ function kindFromExtension(ext: string): PreviewKind | null {
   }
   if (ext === 'csv' || ext === 'tsv') {
     return 'csv'
+  }
+  if (WORKBOOK_EXT.has(ext)) {
+    return 'workbook'
   }
   if (IMAGE_EXT.has(ext)) {
     return 'image'

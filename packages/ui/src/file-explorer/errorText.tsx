@@ -1,7 +1,7 @@
 import { createContext, use, useCallback } from 'react'
 import { CopyButton } from '../components/CopyButton'
-import { useStrings } from '../components/Provider'
 import { cx } from '../cx'
+import { useFileExplorerStrings } from './strings'
 
 /** A failure the explorer describes itself, so its message is already in the reader's words. */
 export class ShownError extends Error {
@@ -90,8 +90,8 @@ function byStatus(value: unknown): CloudErrorKind | undefined {
 /**
  * Why a storage service refused, from its SDK error's code or HTTP status, never from its
  * message: S3's `name` and `$metadata.httpStatusCode`, Azure's `RestError` `code` and
- * `statusCode`, an axios error's `response.status`, and a fetch that never got a response.
- * Undefined for anything else, such as an API error, which the host words.
+ * `statusCode`, a `StorageResponseError`'s or an axios error's status, and a fetch that never got
+ * a response. Undefined for anything else, such as an API error, which the host words.
  */
 export function cloudErrorKind(error: unknown): CloudErrorKind | undefined {
   if (error instanceof TypeError) {
@@ -107,6 +107,10 @@ export function cloudErrorKind(error: unknown): CloudErrorKind | undefined {
   }
   if (field(error, 'name') === 'RestError') {
     return byName(field(error, 'code')) ?? byStatus(field(error, 'statusCode'))
+  }
+  // By name, as Azure's is, so one from another copy of this package is named too.
+  if (field(error, 'name') === 'StorageResponseError') {
+    return byName(field(error, 'code')) ?? byStatus(field(error, 'status'))
   }
   if (field(error, 'isAxiosError') === true) {
     const response = field(error, 'response')
@@ -129,7 +133,7 @@ function ownText(error: unknown): string | undefined {
  */
 export function useErrorText(): (error: unknown) => Failure {
   const errorMessage = use(ErrorMessageContext)
-  const t = useStrings().fileExplorer.messages.cloudErrors
+  const t = useFileExplorerStrings().messages.cloudErrors
   return useCallback(
     (error: unknown): Failure => {
       if (error instanceof ShownError) {
@@ -178,7 +182,7 @@ export function FailureLine({
   failure: Failure
   sentence: (reason: string) => string
 }) {
-  const t = useStrings().fileExplorer.messages
+  const t = useFileExplorerStrings().messages
   return (
     <FailureText
       summary={sentence(failure.reason ?? t.cloudErrors.other)}
@@ -189,7 +193,7 @@ export function FailureLine({
 
 /** The error's own text: muted, monospace and wrapped, with a button that copies it. */
 export function FailureDetail({ detail }: { detail: string }) {
-  const t = useStrings().fileExplorer.messages
+  const t = useFileExplorerStrings().messages
   return (
     <span className="flex min-w-0 items-start gap-1 text-left">
       <span className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed theme-muted-text">

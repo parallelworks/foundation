@@ -57,7 +57,7 @@ const meta: Meta<StoryArgs> = {
     readOnly: false,
     readOnlyReason: 'Only people with the Admin role can change it.',
     loading: false,
-    defaultArrangement: 'role',
+    defaultArrangement: 'principal',
     groupCount: 240,
     peopleCount: PEOPLE.length,
     width: 560,
@@ -225,6 +225,7 @@ async function pickPrincipals(...names: string[]) {
 
 /** Who has access, role by role: overlap shows as a hint beside the group it applies to. */
 export const ByRole: Story = {
+  args: { defaultArrangement: 'role' },
   render,
   play: async () => {
     await expand(/^Admin/)
@@ -234,18 +235,18 @@ export const ByRole: Story = {
 }
 
 /** One by one: the owner first, then everyone, then people and groups. A redundant role says
- *  what already covers it, and roles from everyone show beside a group's own. Each person and
- *  group takes its name's color, the same wherever it shows; everyone keeps its own tone. */
+ *  what already covers it, and roles from everyone show beside a group's own. Groups and
+ *  everyone share one plain icon box; only a person's face takes its name's color. */
 export const ByPrincipal: Story = {
-  args: { defaultArrangement: 'principal' },
   render,
   play: async () => {
     const dialog = await drawer()
-    await waitFor(() =>
-      expect(dialog.querySelectorAll('[class*="--theme-category-"]').length).toBeGreaterThan(3),
-    )
-    await expect(dialog.querySelector('[class*="--theme-info-muted"]')).not.toBeNull()
     await expand(/^bio-admins/)
+    await expect(
+      dialog.querySelector(
+        '.rounded-md:is([class*="--theme-category-"], [class*="--theme-info-muted"])',
+      ),
+    ).toBeNull()
     const redundant = await screen.findByText('Redundant, included in Sudo')
     await waitFor(() => expect(redundant).toBeVisible())
   },
@@ -316,15 +317,18 @@ export const AsyncSearch: Story = {
 
 /** The owner has every permission and can't be removed. */
 export const Owner: Story = {
+  args: { defaultArrangement: 'role' },
   render,
   play: async () => {
     await expand(/^Owner/)
-    await expect(await screen.findByText('maya.lopez@example.com')).toBeVisible()
+    const email = await screen.findByText('maya.lopez@example.com')
+    await waitFor(() => expect(email).toBeVisible())
   },
 }
 
 /** A role granted to the organization shows here, locked, and isn't offered to grant. */
 export const Inherited: Story = {
+  args: { defaultArrangement: 'role' },
   render,
   play: async () => {
     await expand(/^Organization admin/)
@@ -349,7 +353,6 @@ export const GrantToPerson: Story = {
 
 /** Taking a role from a person says what they keep through their groups. */
 export const RemoveFromPerson: Story = {
-  args: { defaultArrangement: 'principal' },
   render,
   play: async () => {
     await expand(/^Tom Becker/)
@@ -361,14 +364,28 @@ export const RemoveFromPerson: Story = {
   },
 }
 
-/** Every one picked has every role picked already, so there is nothing to grant. */
-export const NothingToGrant: Story = {
+/** The roles list leaves out what the group picked holds already. */
+export const RolesNotHeld: Story = {
   render,
   play: async () => {
     await openGrant()
     await pickPrincipals('contractors')
     await closeList(principalsField())
+    await userEvent.click(screen.getByRole('combobox', { name: 'Roles' }))
+    const sudo = await screen.findByRole('option', { name: /^Sudo/ })
+    await waitFor(() => expect(sudo).toBeVisible())
+    await expect(screen.queryByRole('option', { name: /^Login/ })).toBeNull()
+  },
+}
+
+/** A role picked first, then only a group that holds it already: there is nothing to grant. */
+export const NothingToGrant: Story = {
+  render,
+  play: async () => {
+    await openGrant()
     await pickRoles('Login')
+    await pickPrincipals('contractors')
+    await closeList(principalsField())
     await expect(screen.getByRole('button', { name: 'Grant Login', hidden: true })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -389,20 +406,20 @@ export const GrantToEveryone: Story = {
   },
 }
 
-/** The confirmation that follows, in the footer. */
+/** The confirmation that follows, in a dialog over the drawer. */
 export const GrantToEveryoneConfirm: Story = {
   render,
   play: async (context) => {
     await GrantToEveryone.play?.(context)
     await userEvent.click(screen.getByRole('button', { name: 'Grant to everyone', hidden: true }))
-    await expect(
-      await screen.findByRole('group', { name: 'Grant Login to all 214 people?' }),
-    ).toBeVisible()
+    const ask = await screen.findByRole('dialog', { name: 'Grant Login to all 214 people?' })
+    await waitFor(() => expect(ask).toBeVisible())
   },
 }
 
 /** Taking a role away first says what the group loses, and what it keeps. */
 export const Remove: Story = {
+  args: { defaultArrangement: 'role' },
   render,
   play: async () => {
     await expand(/^Admin/)
@@ -416,7 +433,7 @@ export const Remove: Story = {
 
 /** A save that fails says nothing changed, and offers to try again. */
 export const FailedSave: Story = {
-  args: { failSaves: true, saveDelay: 300 },
+  args: { failSaves: true, saveDelay: 300, defaultArrangement: 'role' },
   render,
   play: async () => {
     await expand(/^Sudo/)
@@ -453,7 +470,7 @@ export const Phone: Story = {
   render,
   globals: { viewport: { value: 'mobile2', isRotated: false } },
   play: async () => {
-    await expand(/^Admin/)
+    await expand(/^bio-admins/)
   },
 }
 

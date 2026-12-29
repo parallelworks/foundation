@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.7.1](https://github.com/parallelworks/foundation/compare/problem-v0.7.0...problem-v0.7.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ui:** names and options read whole on a phone, focus stays put, and number fields and pickers keep what was entered ([#1038](https://github.com/parallelworks/foundation/issues/1038)) ([f4c4098](https://github.com/parallelworks/foundation/commit/f4c4098352d46c6a7f0829d2eb450bcb460bf7db))
+
+## [0.7.0](https://github.com/parallelworks/foundation/compare/problem-v0.6.2...problem-v0.7.0) (2026-12-07)
+
+
+### Features
+
+* **problem:** a request body over an operation's limit is content_too_large, naming the limit ([#856](https://github.com/parallelworks/foundation/issues/856)) ([3262b26](https://github.com/parallelworks/foundation/commit/3262b26cf28003e86f49f9d5157482ca1d452ccc))
+
+
+### Bug Fixes
+
+* **deps:** ui accepts monaco-editor 0.58, with the npm packages at their latest ([#832](https://github.com/parallelworks/foundation/issues/832)) ([ad6a64b](https://github.com/parallelworks/foundation/commit/ad6a64b417c8ca95f828925230d0192f428a8b38))
+
+## [0.6.2](https://github.com/parallelworks/foundation/compare/problem-v0.6.1...problem-v0.6.2) (2026-11-12)
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 for the net/http server crash advisory, with the open Go and npm updates ([#705](https://github.com/parallelworks/foundation/issues/705)) ([a3a7067](https://github.com/parallelworks/foundation/commit/a3a7067014eadfb9596ff47d9b2a67cbcbddae89))
+
 ## [0.6.1](https://github.com/parallelworks/foundation/compare/problem-v0.6.0...problem-v0.6.1) (2026-11-03)
 
 

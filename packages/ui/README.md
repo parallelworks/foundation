@@ -6,6 +6,7 @@ so an application ships only what it imports:
 | Subpath                                                                                                      | Contents                                                                                                                                                              |
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.`                                                                                                          | theme contract, primitives (buttons, inputs, tables, tooltips, modals, dropdowns, settings layouts, page header), `UIProvider`                                        |
+| `./headless`                                                                                                 | the formatters, `useStrings`, `UIStringsProvider`, `useLocale` and `useClock` with nothing to draw them: no component, stylesheet or DOM-only package comes with it   |
 | `./theme`                                                                                                    | theme seeds and presets, `generateTheme`, `applyTheme`, `fitSeed`                                                                                                     |
 | `./icons`                                                                                                    | the icon barrel                                                                                                                                                       |
 | `./app-frame`                                                                                                | inset application frame, resizable navigation, icon rail, and mobile drawer                                                                                           |
@@ -14,10 +15,16 @@ so an application ships only what it imports:
 | `./graph`                                                                                                    | job dependency graph and tree view, and the visual workflow editor: the graph, the run form as an inputs editor, and their dialogs                                    |
 | `./editor`                                                                                                   | Monaco editor (`monaco-editor` is an optional peer), loaded on first mount with the languages it needs; YAML validation, completion and hover run in a bundled worker |
 | `./logviewer`                                                                                                | log viewer with ANSI color and search                                                                                                                                 |
-| `./file-explorer`                                                                                            | object storage explorer over a host-supplied provider                                                                                                                 |
+| `./file-explorer`                                                                                            | object storage explorer over a host-supplied provider; `FilePreviewDialog`, its preview for one file a host names                                                     |
 | `./access`                                                                                                   | `AccessDrawer`: who has access to a resource, and granting roles to people and groups                                                                                 |
 | `./ai`, `./ai/openai`, `./ai/mock`                                                                           | chat interface and adapters                                                                                                                                           |
+| `./ai/headless`                                                                                              | the chat's types and logic with nothing to draw them: no React or stylesheet comes with it                                                                            |
 | `./theme.css`, `./base.css`, `./fonts.css`, `./styles.css`, `./logviewer.css`, `./ai.css`, `./app-frame.css` | stylesheets                                                                                                                                                           |
+
+Markdown's math and diagrams come from optional peers, as the editor's Monaco
+does. A host that imports `.`, `./ai`, `./graph` or `./file-explorer`, which
+render Markdown, installs `@streamdown/math`, `@streamdown/mermaid` and `katex`
+itself. The headless entries need none of them.
 
 Hosts bind strings, navigation, data hooks and the workflow engine through
 `UIProvider`, which also shows the package's toasts:
@@ -83,6 +90,66 @@ shown with `showModal()`, they open inside that dialog instead: the browser
 draws a modal dialog above everything else and leaves the page behind it inert,
 so a popup over the page would open under it, out of reach.
 
+## Without a DOM
+
+`@parallelworks/ui/headless` is what the root entry has that draws nothing: the
+formatters (`formatDuration`, `formatDateTime`, `formatTimeLeft`, `formatCount`,
+`formatBytes`), `useStrings`, `useLocale`, `useClock`, and how a status reads
+(`statusTone`, `statusLook`, `toneLook`, `runStatusMark`). It reaches React, luxon
+and dequal, none of which needs a DOM, and no component or stylesheet, so a host
+that draws with something else, such as a native app, imports them without the
+components coming along:
+
+```ts
+import { formatDuration, useClock, useLocale, useStrings } from '@parallelworks/ui/headless'
+```
+
+They are the root entry's own functions, not copies, so a hook built on them
+reads `UIProvider`'s strings and locale under it. A host that draws its own lamp for a
+state takes its look from `statusLook(state)`, or from `runStatusMark(status)` for
+a run, so its lamps match `StatusLabel`'s and `RunStatusIcon`'s: the same tone,
+unlit as a ring for what is off, waiting or still open, and pulsing for work
+under way. A host that can't render
+`UIProvider` passes the same `strings` and `locale` to `UIStringsProvider`, which
+this entry adds:
+
+```tsx
+;<UIStringsProvider strings={{ time: { now: 'jetzt' } }} locale="de-DE">
+  {app}
+</UIStringsProvider>
+```
+
+Neither headless entry constructs anything from `Intl` as it loads, but some
+functions format with `Intl` features an engine may lack, or implement only in
+part:
+
+- `formatDuration` and `formatTimeLeft` join the units with `Intl.ListFormat`,
+  and write each with `Intl.NumberFormat`'s `unit` style.
+- `formatCount` uses `Intl.NumberFormat`'s `compact` notation.
+- `defaultToolStrings` from `@parallelworks/ui/ai/headless` chooses English
+  plurals with `Intl.PluralRules`, and so do `toolSummary`, `editSummary`,
+  `rollupSentence` and `rollupClauses` when they aren't given other strings.
+
+The rest need only `Intl.DateTimeFormat` and a plain `Intl.NumberFormat`. A host
+on an engine without the features above loads the FormatJS polyfills before
+anything imports the package. Each installs itself from its `polyfill.js`, not
+its package name, and they load in this order, since the later ones need
+`Intl.Locale` and the number format needs the plural rules. The number format is
+forced, as an engine's own may ignore `compact` and `unit`. Three of them take
+locale data for the host's languages, `de` here, and the plural rules take
+English too, for the English defaults:
+
+```ts
+import '@formatjs/intl-locale/polyfill.js'
+import '@formatjs/intl-pluralrules/polyfill.js'
+import '@formatjs/intl-pluralrules/locale-data/en.js'
+import '@formatjs/intl-pluralrules/locale-data/de.js'
+import '@formatjs/intl-numberformat/polyfill-force.js'
+import '@formatjs/intl-numberformat/locale-data/de.js'
+import '@formatjs/intl-listformat/polyfill.js'
+import '@formatjs/intl-listformat/locale-data/de.js'
+```
+
 ## Which component?
 
 Each need has one component. Reach for it before styling markup by hand.
@@ -94,6 +161,7 @@ Each need has one component. Reach for it before styling markup by hand.
 | Another component's trigger that looks like a button                                                                   | `buttonClasses()`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | A link out of the app                                                                                                  | `ExternalLink`                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Work under way                                                                                                         | `Loader`; `Skeleton` in a `LoadingRegion` for the shape of content still loading                                                                                                                                                                                                                                                                                                                                                                                        |
+| The next page loading                                                                                                  | `AppFrame`'s `navigating`; `NavigationProgress` outside the frame                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Nothing to show yet, or nothing matches                                                                                | `EmptyState`                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | A page, card or section that couldn't show what it was asked for, such as a 404                                        | `ErrorPage`, its words chosen by the status                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | A list page's toolbar and its loading, error, empty and no-match states                                                | `ListToolbar` in `ListPage` with `total`, `matches`, `empty` and `noMatches` (from `./list`)                                                                                                                                                                                                                                                                                                                                                                            |
@@ -121,6 +189,7 @@ Each need has one component. Reach for it before styling markup by hand.
 | Views of one thing                                                                                                     | `Tabs`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | A list beside the item open from it, such as an inbox and the message being read                                       | `ListDetail` from `./list`: side by side where both fit; on a phone the list, then the open item alone at full width, with `detailBreadcrumbs` as the page's trail leading back. Put the open item in the URL so that link and the browser's back button close it                                                                                                                                                                                                       |
 | Two panes of one task side by side, such as text and its preview                                                       | `SplitView`: a handle resizes them, and on a phone one shows at a time with a switch between them. `fill` on `DependencyGraphPreview` and `height="100%"` on `Editor` fill a pane                                                                                                                                                                                                                                                                                       |
+| A panel of your own that a handle on its edge resizes, such as a table beside a chart                                  | `useSplitter`: spread `separatorProps` on the handle; a drag, the arrow keys, Home, End and a double-click resize it, and `usePersistedState` remembers the width                                                                                                                                                                                                                                                                                                       |
 | Chrome that stays in view as the page scrolls                                                                          | `sticky` on `ActionToolbar` or `Tabs`; `StickyBar` around controls of your own. They stack under the page header by themselves (see [Host chrome](#host-chrome))                                                                                                                                                                                                                                                                                                        |
 | A row that scrolls sideways and fades at the ends that hide content                                                    | `useHiddenEnds` on the row, with `fadeMask(ends)` as its `style` and `rtl:[--fade-end:left]`; `Tabs` and `CopyButton` already do this for their own rows                                                                                                                                                                                                                                                                                                                |
 | A list of actions                                                                                                      | `ActionMenu`; `useContextMenu` for a right-click or a row's menu                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -183,7 +252,8 @@ Some pairs look alike and are split on purpose:
 - **StatusBadge or RunStatusIcon.** A `StatusBadge` says a status in words in
   its tone, for anything. A `RunStatusIcon` shows the status of something that
   ran as an icon beside its name, and turns while it runs; `runStatusTone` gives
-  a badge for the same status the same tone.
+  a badge for the same status the same tone. `statusLook(state)` gives a
+  `StatusLabel` the lamp a resource's, job's or session's state reads as.
 - **CodeBlock or CopyCodeBlock.** A `CodeBlock` is code to read, such as a
   file or a workflow: a header names it, its lines are highlighted and
   numbered, and it can fill a pane. A `CopyCodeBlock` is a command or a value
@@ -252,6 +322,10 @@ A page declares its header in one place, and the shell shows it:
 - **`titleActions`** sit beside the title, for actions on the page's subject.
   **`actions`** sit at the end of the bar, for the page's commands: a detail
   page's Start, Stop or Terminal go here, not in a row of buttons below it.
+  When the bar runs out of room, their labels fold to icons and the trailing
+  ones move into a "…" menu, last first. `primary` on a `PageHeaderAction`,
+  such as an edit page's Save, keeps it in the bar while the others move; it
+  looks as the others do.
   `ActionToolbar` (from `./list`) is for the controls of a panel on the page,
   such as a log's follow and refresh: its buttons are outlined, and `primary`
   fills the one, if any, the panel leads to.
@@ -452,11 +526,17 @@ leaves unset follows the `color-scheme` it sets:
 @source "../node_modules/@parallelworks/ui/dist/list";
 ```
 
+`theme.css` also has `reading-ink`, a class for text read at length, such as a
+chat answer or a document. Its color is the theme's text pulled further from
+the page, toward black on a light scheme and toward white on a dark one, and it
+sets the typography plugin's body, heading, bold and code colors to match.
+
 `base.css` holds the page defaults: the stacking scale under
-[Host chrome](#host-chrome), the body's font and colors, and the default border
-color. Components draw some borders without naming a color, such as a table's
-row dividers, so without `base.css` those borders take the text color instead
-of `--theme-border`.
+[Host chrome](#host-chrome), the body's font and colors, the default border
+color, and the pointer cursor on every button that is not disabled. Components
+draw some borders without naming a color, such as a table's row dividers, so
+without `base.css` those borders take the text color instead of
+`--theme-border`. A `cursor-*` class on a button still wins over the default.
 
 The package publishes only `dist`, built one JavaScript module per source
 module under the same folders as its subpaths (`dist/components`, `dist/list`,
@@ -562,6 +642,15 @@ by hand. A pressed toggle
 
 `Loader` is the one spinner. Inside a button, or beside text that already
 says what is happening, use `<Loader inline decorative />`.
+
+`NavigationProgress` is the thin bar along the top while the next page loads.
+It shows once a load outlasts its `delay` (150ms), so a page already at hand
+doesn't flash it, grows fast and then slows without reaching the end, and runs
+to the end and fades when the load is done. It is hidden from assistive
+technology, since the page's title and route announcement say when the page
+arrives, and it stands still under reduced motion. `placement="window"` pins it
+to the top of the window; `"container"` to the top of the nearest positioned
+box. Inside `AppFrame`, pass `navigating` instead.
 
 ## Links
 
@@ -837,7 +926,10 @@ glyph per meaning across the apps.
 Logos of other companies' products, such as `GitHubIcon` or `UbuntuIcon`, are
 in `@parallelworks/ui/brand-icons`. They take the same props, are filled in the
 text's color, and are only for naming the product. They come from Simple Icons
-(CC0) and Bootstrap Icons (MIT), and the file carries their notices.
+(CC0) and Bootstrap Icons (MIT), and `src/brand-icons/brand.tsx`, which every
+logo imports, carries their notices. Each logo is its own module, so a page
+downloads only the logos it shows: a new one goes in
+`src/brand-icons/<Name>Icon.ts` and is re-exported from `src/brandIcons.tsx`.
 
 The `UI/Icons` story shows every icon and logo by name.
 
@@ -870,6 +962,16 @@ const engine = { ...createWorkflowEngine(), editing: workflowPackage }
 ```
 
 Without `editing`, the graph lays its jobs out by their needs alone.
+
+A loader (`engine={() => import(...)}`) runs as the provider mounts, so the first form, graph or
+log with workflow commands rarely waits for it. A host whose pages mostly draw none of them can hold
+that back with `preloadWorkflowEngine`, false on those pages and true once it wants the engine, such
+as when the page settles or the reader heads to one that draws them. A form, graph or log viewer
+with workflow commands drawn meanwhile loads the engine itself and suspends until it arrives:
+
+```tsx
+<UIProvider engine={loadEngine} preloadWorkflowEngine={!onPageWithoutForms || settled}>
+```
 
 The graph draws thousands of jobs, and subworkflows opened inline several levels deep. Layout is
 near linear in jobs and needs; hovering a job re-renders only the nodes and connectors whose
@@ -987,7 +1089,96 @@ Escape stops the running turn either way. `queueDelivery` says when a queued
 message reaches the model, per message when it takes a function. `composer`
 passes `ChatInput`'s props; `ComposerControls` takes `model` and `allocation`
 as a `BoundSetting` for a session that owns its own, and `tools={false}` keeps
-the chat's tools out of a composer they don't apply to.
+the chat's tools out of a composer they don't apply to. A composer's `recall`
+lets ↑ in an empty box take back messages sent but not read yet, ahead of the
+history, as a terminal does: `available` says whether any wait, and `take`
+answers with those it took back, oldest first, which return to the box with
+their saved pastes as cards, ahead of anything typed there. While any wait,
+the box's placeholder says ↑ edits them where there is a fine pointer. With a
+`recall`, `SessionView` shows the queue's status once under the last message
+of each run that reads alike, and Edit on the last line takes them back as ↑
+does; `ChatMessageList` does this for any host that sets `onEditQueued`.
+Stopping the turn, with Escape or Stop, takes back what waits first and only
+then calls `turn.onStop`, so nothing waiting runs unasked after a stop or is
+lost to it. A host's own Stop elsewhere in the view stops the same way through
+the `ref`'s `SessionViewHandle.stop()`, and its `recall()` takes back what the
+composer's `recall` gives as ↑ does, for a message the host learns later was
+never read, such as one whose turn failed first; focus held elsewhere stays
+there. It resolves to whether anything came back, and `recall({ ifEmpty: true })`
+takes nothing while the box holds what the person put there, as a terminal
+refills only an empty line. Typed into while the take is out, the box keeps
+what was typed: a `RecalledMessage` the host marks `shown`, still drawn where
+it was sent, is let go, and the rest still comes back. The recall's `placed`
+hears which of what `take` answered went into the box, the same objects, so a
+host that puts back parts of a message the box does not hold, such as its
+images, puts back those of the messages placed only.
+
+A host that streams the reply many times a second can keep it outside React and
+pass `streamingStore` in place of `streamingMessage`: a `StreamingStore` of
+`subscribe` and `getSnapshot`, as `useSyncExternalStore` reads one, whose
+snapshot is the reply or null. Each new snapshot redraws the reply's row alone,
+and the rest of the view redraws only as a reply starts or ends, so the host
+keeps what else a frame changes, such as a call starting or an approval, in its
+own state. Find, following the bottom and copying the reply see each frame as
+they do a `streamingMessage`.
+
+A long session can open from its end, with the host loading what came before as
+the reader needs it. History stays contiguous: `messages` is always from some
+first message to the end. `onReachStart` asks for the page before the first
+message once the reader is within two screens of it, or as the view opens when
+what was given is shorter than that. It asks once for each first message and
+not while `loadingStart` is set, which draws a row of a fixed height above the
+first message. A host leaves `onReachStart` unset once it has given the first
+message. A page's first message keeps its id as the page above arrives, and the
+row in view stays where it is. Where a page starts in the middle of a reply, the
+page's first message sets `continues`. The view draws it and the message before
+as one reply: no room or actions between them, a run of calls across the split
+folded once and opened or closed as one, and one copy for all of it. While the
+prompt of the first turn is not given, `earlierPrompt` is its text for the
+pinned prompt. `loadReply(messageId)` loads back to the start of a reply that
+continues from before the first message and resolves to its whole text, so a
+copy of it waits for it and copies all of it. For ⌘⇧C, pass
+`lastAssistantContent(messages, loadReply)` as `useConversationShortcuts`'s
+`lastReply`; `wholeReplyText(messages, id)` reads a reply across the messages
+that continue it, for the text `loadReply` resolves to. `findEarlier(query,
+signal)` loads every page back to the newest earlier message that matches the
+query and resolves to whether earlier ones may match still. Until it says none
+do, the find bar counts what is loaded with a `+`, and Previous past the
+earliest loaded match waits for the next rather than wrapping. A server may
+match text the view doesn't show, such as a call's folded output: while what it
+loaded shows no match, find asks again once that is read, until a match shows
+or the host says none is left, and Previous asks again after a load that failed
+or loaded nothing. The signal aborts once the reader changes the query or
+closes find.
+
+Find reads the messages the list doesn't draw by drawing them out of sight, so
+it finds what the view shows of them. It draws about 25 parts at a time, each
+batch on its own without drawing the list again, so a key pressed while it
+reads waits for one batch at most. With `findReadsStored`, it draws only
+those whose stored text (what the host gave: text, prompts, pastes, thoughts,
+results, decisions and a call's argument values) holds the query, matched as a
+server's search of the same history matches it, case folded. In a long session
+that is far less work, but a word only the view adds, such as a folded run's
+"Read 3 files" or a tool's label, is found in a message once its row is drawn,
+and not before. Rows on screen are read whole either way. Past 1,000 matches,
+find keeps the 1,000 nearest the reader and counts them as "1,000+"; stepping
+past the last kept moves on to the next.
+
+A long conversation opens on about a screen of its end, drawn before the first
+paint, and the rest of the turns it opens on come in above it a step a frame.
+A reader who scrolls up at once meets them a frame or two later, the row they
+are reading held where it is; `reveal` and find reach them at once. A
+conversation short enough to draw at once opens whole, as before.
+
+A reply of more than 100 parts is drawn in slices of about 25, each a row the
+list draws and lets go of on its own. Opening a session that ends in a turn of
+hundreds of calls draws only its end, and scrolling up draws the rest as the
+reader reaches it: a slice, a turn, or a message a host split a reply into at a
+time, one a frame, so drawing ahead doesn't hold up the scroll. The reply still
+reads as one: its runs fold once across slices, its prompt pins over any of
+them, find reaches every slice, and Copy under its end takes all of it. A
+host's tool slots are handed the message it gave, and `reveal(id)` with its id
+draws the reply from its first slice.
 
 A host's own list of conversations or sessions builds on `ConversationSidebar`
 with the same pieces the chat's list uses: `SidebarRow` with `SidebarRowBody`
@@ -995,7 +1186,9 @@ inside its link (an optional `leading` mark such as a status dot, the title
 and time, and an optional `detail` line), `useSessionMenu` for the row menu
 (rename, share, download, then delete apart, each with an optional
 `disabledReason`), `useRowDialogs` for rename and delete, and `SidebarEmpty`
-for an empty list or a failed load.
+for an empty list or a failed load. A group's heading folds its rows away and
+shows their count instead, and the list remembers folded groups by `key`; pass
+`groupsStorageKey` to keep a list's folded groups apart from another's.
 
 `ChatLayout sidebarMode="auto"` shows the conversation list as a drawer over
 the thread when the chat is narrower than `drawerBelowPx` (`DRAWER_BELOW_PX`, 896, by default),
@@ -1052,8 +1245,13 @@ animations) and streamdown's classes next to the theme contract:
 
 The prebuilt `@parallelworks/ui/styles.css` already includes both.
 
-For math, `Markdown` imports KaTeX's stylesheet itself, from the `katex` package, so the host's bundler loads it and its fonts
-with the markdown renderer's lazy chunk. The bundler must accept CSS imported
+For math, `Markdown` loads KaTeX and its stylesheet, from the host's `katex`,
+only once some markdown has math to typeset: the host's bundler splits them,
+and the fonts the stylesheet names, into a lazy chunk of their own, so markdown
+without math never loads them. Until that chunk has loaded, math shows as the
+text it was written as, then typesets in place; markdown without math draws
+the same either way. A host does nothing for this: KaTeX's chunk loads on
+demand as the markdown renderer's own does. The bundler must accept CSS imported
 from JavaScript, as the editor's Monaco also requires. The renderer's math
 plugins still ask for katex 0.16, which has a prototype-pollution advisory;
 override them to the katex this package asks for, so they render with the copy
@@ -1066,6 +1264,98 @@ overrides:
 
 Inline math takes `$$` within a sentence; a single `$` stays text, so prices
 are never read as math.
+
+`Markdown` keeps what finished text it has drawn parsed into, so the same text
+drawn again, as a conversation is opened again, switched back to or found in,
+isn't parsed again. It keeps the most recently drawn 200,000 characters' worth,
+about 10 MB; text that is streaming is parsed as it arrives.
+
+### Without the components
+
+`@parallelworks/ui/ai/headless` is the part of the chat that draws nothing:
+the message and part types, the reducers that build a message from a stream
+(`applyPartDelta`, `finalizeParts`, `chatReducer`), and how an agent's tool
+calls read (`toolHeaderFor`, `toolSummary`, `computeEditDiff` and the other
+agent helpers). Nothing it reaches imports React, a stylesheet or another
+package, so a host that draws the chat itself, such as a native app, or reads
+a transcript where there is no DOM, imports it without the components coming
+along:
+
+```ts
+import { applyPartDelta, type MessagePart, toolHeaderFor } from '@parallelworks/ui/ai/headless'
+```
+
+It has the composer's paste cards too, so a host's own composer treats a
+large paste as `ChatInput` does. `createPasteCards` holds the cards and reads
+and writes the host's box through getters, so they answer with what the box
+holds now:
+
+```ts
+const cards = createPasteCards({
+  pastes: () => ({ inlineMaxBytes: pasteInlineMaxBytes(model.context_window), upload }),
+  input: () => text,
+  setInput: (value) => setText(value),
+  onCardsChange: (next) => setCards(next),
+})
+```
+
+`handleTextPaste(text)` answers true when the paste became a card, so the box
+leaves the text out; on false the box takes it as usual, its line endings
+made `\n` as `normalizeNewlines` makes them, so a later limit finds it there.
+Call `applyInlineLimit(inlineMaxBytes)` when the limit changes, as with another
+model, to move pastes between the box and cards. A card without `paste` is
+still saving and holds the send back; one with `error` failed. On send,
+`joinPastes(text, cards.takeCards())` is the message, sent with those pastes,
+and `returnCards` puts them back after a send that failed. `splitPastes` reads
+a sent message back into its text and pastes, `PASTE_CARD_MIN_BYTES` is the
+size below which a paste stays text whatever the model, and `PASTE_INLINE_CAP`
+is the most text one message sends inline.
+
+It takes back what waits as `ChatInput` does too. `createTakeBack` reads the
+host's `ComposerRecall` and box as each take starts, so what comes back goes
+into the box the take started from, even once the composer shows another
+conversation. The box's `holds` and `put` are called once the take answers
+too, so they read the box as it is then:
+
+```ts
+const takeBack = createTakeBack({
+  recall: () => recall,
+  box: () => ({
+    holds: () => composer.text.trim() !== '' || composer.cards.length > 0,
+    put: (text, pastes) => {
+      composer.setText(joinTakenBack(text, composer.text))
+      cards.returnCards(cards.savedCards(pastes))
+    },
+  }),
+})
+```
+
+`take()` resolves to whether anything came back, one take at a time.
+`take({ ifEmpty: true })` takes nothing while the box `holds` what the person
+put there, and lets a `shown` message go when the box fills while the take is
+out; the recall's `placed` hears which messages went in. `put` gets their text,
+without the placeholders of their pastes, and the pastes to show as cards, and
+`joinTakenBack` puts it ahead of what was typed as `ChatInput` does.
+`handleKey(key, text)` takes back on ↑ alone in an empty box while the recall
+is `available`, before the history, and answers true so the box leaves the
+key out. It answers true while
+a take is out too, so another ↑ neither takes again nor walks the history.
+
+`defaultModel` is the model the chat starts on once the models load: the
+current one, else the one last chosen, while the list still offers it; else
+the first whose provider has no issue (`providerIssueFor`), else the first.
+`defaultAllocation` is the allocation an organization model (`isOrgModel`)
+bills: the current one, else the first that is not disabled; any other model
+bills none.
+
+`@parallelworks/ui/ai` exports all of it too, so a host that uses the
+components keeps importing from there.
+
+Loading either headless entry constructs nothing from `Intl`, so it imports on
+a JS engine without `Intl.PluralRules`, such as Hermes. The English tool
+summaries in `defaultToolStrings` still choose a plural with it when they
+format, so such a host polyfills it, as [Without a DOM](#without-a-dom) says,
+or passes its own strings.
 
 ## Form state
 
@@ -1336,6 +1626,11 @@ import '@parallelworks/ui/app-frame.css'
 </AppFrame>
 ```
 
+`navigating` runs a `NavigationProgress` bar along the top of the content
+surface, over its header, while the next page loads: pass the router's loading
+state, such as whether it is still loading the next route's data. A frame
+without `navigating` holds no bar.
+
 `PageTools` can use `useAppFrame().isMobile` to show an `AppFrameToggle` on small
 screens. The drawer supplies its own close button, traps focus, closes on Escape
 or an outside click, and returns focus to its opener. Navigation items close it
@@ -1378,6 +1673,45 @@ link; put page content inside it without nesting a second `<main>`.
 Frame styles use the `pw-ui` cascade layer. Put broad host element defaults
 (such as anchor colors and scrollbar styling) in a lower-priority layer declared
 before the package styles, so they do not replace navigation states.
+
+The navigation leaves 12px above and below its items. To change it, set
+`--pw-frame-links-edge-start` and `--pw-frame-links-edge-end` on `.pw-frame-links`
+rather than padding: a list's search and footer pin against those edges and cover
+the rows that scroll past, which padding would leave showing.
+
+On a narrow screen a page's own list, such as its conversations, can take the
+place of the app's navigation instead of opening a second drawer. The host owns
+the frame and the page owns the list, so the host holds the handoff:
+
+```tsx
+const takeover = useAppFrameTakeover(narrow && pageHasList)
+
+;<AppFrameTakeover value={takeover.takeover}>
+  <AppFrame
+    brand={takeover.active ? <AppFrameTakeoverBack onBack={takeover.showNavigation} /> : <Brand />}
+    navigation={takeover.active ? takeover.navigation : <MainNavigation />}
+  >
+    {page}
+  </AppFrame>
+</AppFrameTakeover>
+```
+
+The page renders `AppFrameListTakeover` with its groups of rows, which appear
+in the frame's navigation while the takeover is active. A row is a link
+(`href`) or, in an app with no addresses, a button (`onClick`), and carries
+its menu behind a button that is always shown, since a touch screen has no
+hover to reveal it. `newItem` starts a new one above the list, and `top` takes
+more `AppFrameNavItem`s to show under it, such as a button that opens a
+search. Closing the drawer on the app's navigation returns it to
+the list for next time. The drawer opens again where the reader left the list
+scrolled, moved the least that shows the selected row, or the heading of the
+folded group that holds it, without moving focus. In a phone's drawer, a long
+list draws the rows through that place first, and the rest once those show, so
+its first rows show without waiting on every row; a list whose place is a fifth
+of its open rows or further down draws them all at once, as a wide navigation
+always does, which costs less there. A test that opens the drawer and looks for
+a row further down waits for it. Pass `label` to `AppFrameTakeoverBack` and
+`moreLabel` to the list in the app's language.
 
 Applications that supply their own navigation items can load only the layout:
 

@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CorsError } from '../lib/errors'
 import {
   clearPreviewCache,
+  dialogPreviewRoot,
   fetchPreviewObject,
+  isExplorerPreview,
   loadPreviewContent,
   loadPreviewUrl,
   peekPreviewContent,
@@ -75,6 +77,23 @@ describe('loadPreviewContent', () => {
     expect(a.controller.signal.aborted).toBe(true)
     expect(dispose).toHaveBeenCalledWith({ v: 'a' })
     expect(peekPreviewContent('b')).toEqual({ v: 'b' })
+  })
+
+  it("leaves another owner's downloads alone when it evicts or clears", () => {
+    const pending = () => new Promise<never>(() => {})
+    const [one, two] = [dialogPreviewRoot('one'), dialogPreviewRoot('two')]
+    const explorer = loadPreviewContent('bucket/a', pending)
+    const other = loadPreviewContent(`${two}a`, pending)
+    const oldest = loadPreviewContent(`${one}a`, pending)
+    loadPreviewContent(`${one}a#tail`, pending)
+    loadPreviewContent(`${one}b`, pending)
+    expect(oldest.controller.signal.aborted).toBe(true)
+    expect(explorer.controller.signal.aborted).toBe(false)
+    expect(other.controller.signal.aborted).toBe(false)
+
+    clearPreviewCache(isExplorerPreview)
+    expect(explorer.controller.signal.aborted).toBe(true)
+    expect(other.controller.signal.aborted).toBe(false)
   })
 
   it('keeps a re-accessed entry newest so a later insert evicts a different one', async () => {

@@ -6,7 +6,7 @@ import { CloseIcon } from '../icons'
 import { closeHandler, dialogFooterClassName } from './dismiss'
 import { IconButton } from './IconButton'
 import { useStrings } from './Provider'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 /** The panel a modal draws by default; pass `panel={false}` to paint your own. */
 export const modalPanelClassName =
@@ -33,7 +33,7 @@ export type ModalSize = keyof typeof sizeClasses
 
 // A fade with a slight scale, as every popup has; with reduced motion it only fades.
 const popupMotion =
-  'transition-[transform,opacity] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100'
+  'transition-[scale,opacity] duration-150 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 motion-reduce:data-starting-style:scale-100 motion-reduce:data-ending-style:scale-100'
 const backdropMotion =
   'transition-opacity duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0'
 
@@ -109,7 +109,6 @@ export function Modal({
   initialFocus,
   ...popupProps
 }: ModalProps) {
-  const portal = usePopupContainer()
   const { common } = useStrings()
   const panelElement = useRef<HTMLDivElement | null>(null)
   const onOpenChange = closeHandler(dismissible, onClose)
@@ -162,7 +161,7 @@ export function Modal({
     </>
   )
   const content = (
-    <Dialog.Portal {...portal}>
+    <PopupPortal as={Dialog.Portal}>
       <Dialog.Backdrop
         className={cx('fixed inset-0 z-(--layer-modal)', backdropMotion, backdropClassName)}
       />
@@ -226,7 +225,7 @@ export function Modal({
           )}
         </Dialog.Popup>
       </Dialog.Viewport>
-    </Dialog.Portal>
+    </PopupPortal>
   )
   // The alert root shares Dialog's parts; it differs in role and in ignoring the backdrop.
   return alert ? (

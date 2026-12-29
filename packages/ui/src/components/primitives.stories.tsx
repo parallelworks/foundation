@@ -16,6 +16,8 @@ import {
   UploadIcon,
   UserIcon,
 } from '../icons'
+import { ComboboxDownload } from '../test/lazyCombobox'
+import { PHOTO } from '../test/photo'
 import {
   applyTheme,
   DEFAULT_PRESET,
@@ -232,6 +234,25 @@ export const Avatars: StoryObj = {
         'KJ',
       ),
     )
+  },
+}
+
+/** On a line of text, a picture and initials sit alike, so nothing moves when a picture loads. */
+export const AvatarsInText: StoryObj<{ size: AvatarSize }> = {
+  args: { size: 'sm' },
+  argTypes: { size: { control: 'select', options: ['xs', 'sm', 'md', 'lg', 'xl', '2xl'] } },
+  render: ({ size }) => (
+    <p className="text-sm">
+      Reviewed by <Avatar name="Ada Lovelace" src={PHOTO} size={size} /> Ada Lovelace and{' '}
+      <Avatar name="Grace Hopper" size={size} /> Grace Hopper
+    </p>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const ada = canvas.getByRole('img', { name: 'Ada Lovelace' })
+    await waitFor(() => expect(ada.querySelector('img')).toBeVisible())
+    const grace = canvas.getByRole('img', { name: 'Grace Hopper' })
+    await expect(ada.getBoundingClientRect().top).toBe(grace.getBoundingClientRect().top)
   },
 }
 
@@ -984,9 +1005,16 @@ interface ConfirmArgs {
   pending?: boolean
   error?: string
   initialFocus?: 'cancel' | 'confirm' | undefined
+  typeToConfirm?: string
 }
 
-function ConfirmDemo({ destructive = false, pending, error, initialFocus }: ConfirmArgs) {
+function ConfirmDemo({
+  destructive = false,
+  pending,
+  error,
+  initialFocus,
+  typeToConfirm,
+}: ConfirmArgs) {
   const [open, setOpen] = useState(false)
   const [snapshots, setSnapshots] = useState(false)
   return (
@@ -1007,6 +1035,7 @@ function ConfirmDemo({ destructive = false, pending, error, initialFocus }: Conf
         pending={pending}
         error={error || undefined}
         initialFocus={initialFocus}
+        typeToConfirm={typeToConfirm || undefined}
       >
         {destructive && (
           <label className="flex items-center gap-2 text-sm">
@@ -1023,10 +1052,14 @@ function ConfirmDemo({ destructive = false, pending, error, initialFocus }: Conf
  *  and on Cancel when the action can't be undone. */
 export const ConfirmModalStory: StoryObj<ConfirmArgs> = {
   name: 'Confirm modal',
-  args: { pending: false, error: '', initialFocus: undefined },
+  args: { pending: false, error: '', initialFocus: undefined, typeToConfirm: '' },
   argTypes: {
     pending: { description: 'Work the host runs: the buttons wait.' },
     error: { control: 'text', description: 'Why the last confirm failed.' },
+    typeToConfirm: {
+      control: 'text',
+      description: 'What to type before the action goes ahead, such as a name; empty for none.',
+    },
     initialFocus: {
       control: 'inline-radio',
       options: [undefined, 'cancel', 'confirm', 'first-control'],
@@ -1050,6 +1083,20 @@ export const DestructiveConfirmModal: StoryObj = {
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete cluster?' })
     await waitFor(() => expect(dialog).toBeVisible())
     await expect(dialog).toHaveAccessibleDescription('Its jobs stop and its disks are erased.')
+  },
+}
+
+/** An action that can't be taken back asks for its name first: the field takes focus, and the
+ *  action stays disabled until the name is typed exactly. Enter confirms. */
+export const ConfirmModalTypeName: StoryObj = {
+  name: 'Confirm modal, type the name to confirm',
+  render: () => <ConfirmDemo destructive typeToConfirm="gpu-cluster-east" />,
+  play: async ({ canvasElement }) => {
+    await openModal(canvasElement)
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete cluster?' })
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: /gpu-cluster-east/ })).toHaveFocus(),
+    )
   },
 }
 
@@ -1155,48 +1202,75 @@ export const ConfirmModalError: StoryObj = {
   },
 }
 
-function UseConfirmDemo() {
+function MemberRow({
+  name,
+  onRemove,
+}: {
+  name: string
+  onRemove: (row: HTMLLIElement | null) => void
+}) {
+  const row = useRef<HTMLLIElement>(null)
+  return (
+    <li ref={row} className="flex items-center justify-between gap-2">
+      {name}
+      <ActionMenu
+        label={`More actions for ${name}`}
+        items={[
+          {
+            label: 'Remove from workspace',
+            destructive: true,
+            onClick: () => onRemove(row.current),
+          },
+        ]}
+      >
+        <MoreIcon />
+      </ActionMenu>
+    </li>
+  )
+}
+
+function UseConfirmDemo({
+  members: initial = ['Ada Okafor', 'Lin Zhou'],
+  failFirst = true,
+}: {
+  members?: string[]
+  /** The first try fails, to show the error in place. */
+  failFirst?: boolean
+}) {
   const { confirm, dialog } = useConfirm()
-  const [members, setMembers] = useState(['Ada Okafor', 'Lin Zhou'])
+  const [members, setMembers] = useState(initial)
   // Counted outside render, so a retry from the same dialog sees the first try.
   const tries = useRef(0)
   return (
     <>
-      <ul className="w-72 space-y-1 text-sm">
+      <ul aria-label="Members" className="w-72 space-y-1 rounded-md text-sm">
         {members.map((name) => (
-          <li key={name} className="flex items-center justify-between gap-2">
-            {name}
-            <ActionMenu
-              label={`More actions for ${name}`}
-              items={[
-                {
-                  label: 'Remove from workspace',
-                  destructive: true,
-                  onClick: () =>
-                    void confirm({
-                      title: `Remove ${name}?`,
-                      description: 'They lose access to every team in the workspace.',
-                      confirmLabel: 'Remove',
-                      destructive: true,
-                      // The first try fails, to show the error in place.
-                      onConfirm: async () => {
-                        await new Promise((resolve) => setTimeout(resolve, 400))
-                        tries.current += 1
-                        if (tries.current === 1) {
-                          throw new Error(`${name} owns a team. Hand it over first.`)
-                        }
-                        setMembers((all) => all.filter((m) => m !== name))
-                      },
-                      errorMessage: (failure) =>
-                        failure instanceof Error ? failure.message : 'Something went wrong.',
-                    }),
+          <MemberRow
+            key={name}
+            name={name}
+            onRemove={(row) =>
+              void confirm({
+                title: `Remove ${name}?`,
+                description: 'They lose access to every team in the workspace.',
+                confirmLabel: 'Remove',
+                destructive: true,
+                // Once the member is gone, focus moves on to the row in its place.
+                removes: row,
+                onConfirm: async () => {
+                  await new Promise((resolve) => setTimeout(resolve, 400))
+                  tries.current += 1
+                  if (failFirst && tries.current === 1) {
+                    throw new Error(`${name} owns a team. Hand it over first.`)
+                  }
+                  setMembers((all) => all.filter((m) => m !== name))
                 },
-              ]}
-            >
-              <MoreIcon />
-            </ActionMenu>
-          </li>
+                errorMessage: (failure) =>
+                  failure instanceof Error ? failure.message : 'Something went wrong.',
+              })
+            }
+          />
         ))}
+        {members.length === 0 && <li className="theme-muted-text">No members</li>}
       </ul>
       {dialog}
     </>
@@ -1216,6 +1290,98 @@ export const UseConfirm: StoryObj = {
     const dialog = await screen.findByRole('alertdialog', { name: 'Remove Ada Okafor?' })
     await waitFor(() =>
       expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus(),
+    )
+  },
+}
+
+async function removeMember(canvasElement: HTMLElement, name: string, answer = 'Remove') {
+  await userEvent.click(
+    within(canvasElement).getByRole('button', { name: `More actions for ${name}` }),
+  )
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Remove from workspace' }))
+  const dialog = await screen.findByRole('alertdialog', { name: `Remove ${name}?` })
+  await userEvent.click(within(dialog).getByRole('button', { name: answer }))
+  return dialog
+}
+
+/** With `removes`, focus moves on to the same button in the row that took the removed row's
+ *  place, rather than falling to the page. */
+export const UseConfirmRemovesRow: StoryObj = {
+  name: 'Confirm modal, removing a row',
+  render: () => (
+    <UseConfirmDemo members={['Ada Okafor', 'Lin Zhou', 'Sam Rivera']} failFirst={false} />
+  ),
+  play: async ({ canvasElement }) => {
+    await removeMember(canvasElement, 'Lin Zhou')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: 'More actions for Sam Rivera' }),
+      ).toHaveFocus(),
+    )
+  },
+}
+
+/** A retry after a failure moves focus on just the same once the row goes. */
+export const UseConfirmRemovesAfterFailure: StoryObj = {
+  name: 'Confirm modal, removing a row after a failed try',
+  render: () => <UseConfirmDemo />,
+  play: async ({ canvasElement }) => {
+    const dialog = await removeMember(canvasElement, 'Ada Okafor')
+    await within(dialog).findByRole('alert')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: 'More actions for Lin Zhou' }),
+      ).toHaveFocus(),
+    )
+  },
+}
+
+/** The last row has none after it, so focus moves to the one before. */
+export const UseConfirmRemovesLastRow: StoryObj = {
+  name: 'Confirm modal, removing the last row',
+  render: () => (
+    <UseConfirmDemo members={['Ada Okafor', 'Lin Zhou', 'Sam Rivera']} failFirst={false} />
+  ),
+  play: async ({ canvasElement }) => {
+    await removeMember(canvasElement, 'Sam Rivera')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: 'More actions for Lin Zhou' }),
+      ).toHaveFocus(),
+    )
+  },
+}
+
+/** With no row left, the list takes focus. */
+export const UseConfirmRemovesOnlyRow: StoryObj = {
+  name: 'Confirm modal, removing the only row',
+  render: () => <UseConfirmDemo members={['Ada Okafor']} failFirst={false} />,
+  play: async ({ canvasElement }) => {
+    await removeMember(canvasElement, 'Ada Okafor')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() =>
+      expect(within(canvasElement).getByRole('list', { name: 'Members' })).toHaveFocus(),
+    )
+  },
+}
+
+/** Cancel keeps the row, so focus returns to the button that opened the dialog. */
+export const UseConfirmRemovesCanceled: StoryObj = {
+  name: 'Confirm modal, canceling a removal',
+  render: () => (
+    <UseConfirmDemo members={['Ada Okafor', 'Lin Zhou', 'Sam Rivera']} failFirst={false} />
+  ),
+  play: async ({ canvasElement }) => {
+    await removeMember(canvasElement, 'Lin Zhou', 'Cancel')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: 'More actions for Lin Zhou' }),
+      ).toHaveFocus(),
     )
   },
 }
@@ -1326,7 +1492,7 @@ export const CreateModalHints: StoryObj<{ failing: boolean; size: ModalSize }> =
 /** Opening the dialog's own team menu before typing a title leaves the empty title unmarked:
  *  that is still filling the form in. Escape closes the menu and hands focus back to its chip,
  *  with no tooltip there to take the next Escape, which closes the dialog. The title is marked
- *  once a create is tried, or when focus leaves the dialog with it empty. */
+ *  only once a create is tried, never on leaving or closing the dialog. */
 export const CreateModalTitleUnmarked: StoryObj = {
   name: 'Create modal, title unmarked while choosing a team',
   render: () => <NewIssueDemo failing={false} />,
@@ -1358,6 +1524,125 @@ export const CreateModalWide: StoryObj = {
   render: () => <NewIssueDemo failing={false} size="xl" />,
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'New issue' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog).toBeVisible())
+  },
+}
+
+const reproSteps = Array.from({ length: 24 }, (_, i) => i + 1)
+
+function LongDescriptionDemo() {
+  const [open, setOpen] = useState(false)
+  const [shared, setShared] = useState(false)
+  const [priority, setPriority] = useState('none')
+  return (
+    <>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        New issue
+      </Button>
+      <CreateModal
+        open={open}
+        onClose={() => setOpen(false)}
+        typeLabel="Web"
+        namePlaceholder="Issue title"
+        size="xl"
+        onSubmit={async () => true}
+        descriptionField={
+          <div className="flex flex-col gap-3 text-sm">
+            {reproSteps.map((step) => (
+              <p key={step} className="m-0">
+                Step {step}: open the settings page, change the region, save, and reload. The saved
+                region shows the old value until the page is opened a second time.
+              </p>
+            ))}
+          </div>
+        }
+        properties={
+          <>
+            <CreateModalSelect
+              label="Priority"
+              value={priority}
+              onValueChange={setPriority}
+              items={[
+                { label: 'No priority', value: 'none' },
+                { label: 'Urgent', value: 'urgent' },
+                { label: 'High', value: 'high' },
+              ]}
+            />
+            <CreateModalSwitch label="Public" checked={shared} onCheckedChange={setShared} />
+          </>
+        }
+      />
+    </>
+  )
+}
+
+export const CreateModalLongDescription: StoryObj = {
+  name: 'Create modal, properties in view over a long description',
+  render: () => <LongDescriptionDemo />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'New issue' }))
+    const dialog = await screen.findByRole('dialog')
+    const body = dialog.querySelector<HTMLElement>('.overflow-y-auto')
+    await waitFor(() => expect(body && body.scrollHeight > body.clientHeight).toBe(true))
+    const property = within(dialog).getByRole('switch', { name: 'Public' })
+    await expect(property.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      body?.getBoundingClientRect().bottom ?? 0,
+    )
+  },
+}
+
+function LoadingPillsDemo({ loading }: { loading: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [target, setTarget] = useState<string>('workspace')
+  const [group, setGroup] = useState<string>()
+  return (
+    <>
+      <Button variant="primary" onClick={() => setOpen(true)}>
+        New session
+      </Button>
+      <CreateModal
+        open={open}
+        onClose={() => setOpen(false)}
+        typeLabel="Session"
+        namePlaceholder="Session name"
+        submitLabel="Create session"
+        properties={
+          <>
+            <CreateModalSelect
+              label="Target"
+              value={target}
+              onValueChange={setTarget}
+              loading={loading}
+              items={[
+                { label: 'Workspace', items: [{ label: 'Workspace', value: 'workspace' }] },
+                ...(loading
+                  ? []
+                  : [{ label: 'Clusters', items: [{ label: 'alpha', value: 'alpha' }] }]),
+              ]}
+            />
+            <CreateModalSelect
+              label="Group"
+              value={group}
+              onValueChange={setGroup}
+              loading={loading}
+              items={loading ? [] : ['analytics', 'research']}
+            />
+          </>
+        }
+        onSubmit={async () => true}
+      />
+    </>
+  )
+}
+
+export const CreateModalLoading: StoryObj<{ loading: boolean }> = {
+  name: 'Create modal, pills loading',
+  args: { loading: true },
+  argTypes: { loading: { description: 'The pills are still loading their options.' } },
+  render: (args) => <LoadingPillsDemo {...args} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'New session' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(dialog).toBeVisible())
   },
@@ -1450,6 +1735,36 @@ export const CreateModalFull: StoryObj = {
     const title = await screen.findByRole('textbox', { name: 'Issue title' })
     await waitFor(() => expect(title).toBeVisible())
   },
+}
+
+async function openStatusPill(canvasElement: HTMLElement) {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: 'New issue' }))
+  await userEvent.click(await screen.findByRole('combobox', { name: /^Status/ }))
+}
+
+/** A property pill opened before its list's code has downloaded: the pill says it is busy, and
+ *  the list opens once the code arrives. A host can keep this dialog closed on a page without
+ *  downloading the list at all. */
+export const CreateModalPillLoading: StoryObj = {
+  name: 'Create modal, pill loading',
+  render: () => (
+    <ComboboxDownload state="held">
+      <FullIssueDemo />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openStatusPill(canvasElement),
+}
+
+/** A property pill whose list failed to download: the pill stays, and a note under it offers
+ *  Retry, which loads it here. */
+export const CreateModalPillFailed: StoryObj = {
+  name: 'Create modal, pill failed',
+  render: () => (
+    <ComboboxDownload state="failing">
+      <FullIssueDemo />
+    </ComboboxDownload>
+  ),
+  play: ({ canvasElement }) => openStatusPill(canvasElement),
 }
 
 const clusters = [
@@ -2326,8 +2641,9 @@ function DatePickerDemo({
   )
 }
 
-/** A day from a calendar in the reader's locale; with a time, a time input beside it. The
- *  value reads as a native date or datetime-local input's would. */
+/** A day from a calendar in the reader's locale; with a time, a button beside it that opens a
+ *  typed box over the day's times. The value reads as a native date or datetime-local input's
+ *  would. */
 export const DatePickers: StoryObj<{
   withTime: boolean
   bounded: boolean
@@ -2352,6 +2668,17 @@ export const DatePickers: StoryObj<{
       expect(canvas.getByTestId('date-value')).toHaveTextContent(
         args.withTime ? '2026-03-20T09:30' : '2026-03-20',
       ),
+    )
+    if (!args.withTime) {
+      return
+    }
+    // The time opens a typed box over the day's times; the arrow keys walk them.
+    await userEvent.click(canvas.getByRole('button', { name: /^Time/ }))
+    const box = await screen.findByRole('combobox', { name: 'Type a time' })
+    await userEvent.keyboard('{ArrowDown}{Enter}')
+    await waitFor(() => expect(box).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(canvas.getByTestId('date-value')).toHaveTextContent('2026-03-20T09:45'),
     )
   },
 }

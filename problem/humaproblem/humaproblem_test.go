@@ -356,6 +356,7 @@ func TestOnlyHandWrittenTextIsSent(t *testing.T) {
 		"expected", "length", // huma's validator
 		"10.0.0.5", "connection refused", "no such item", "load item", // a Go error
 		"strconv", "invalid syntax", "pq:", "duplicate key", "insert item", "unexpected error occurred",
+		"object key", // huma's duplicate-key check
 	}
 	cases := []struct {
 		name   string
@@ -363,6 +364,7 @@ func TestOnlyHandWrittenTextIsSent(t *testing.T) {
 		status int
 	}{
 		{"malformed JSON", strings.NewReader(`{"name": "ab", "count": 1,,}`), http.StatusBadRequest},
+		{"duplicate key", strings.NewReader(`{"name": "ab", "name": "cd", "count": 1}`), http.StatusBadRequest},
 		{"validation", map[string]any{"name": 5, "count": "x", "tags": []string{"a", "b"}}, http.StatusUnprocessableEntity},
 		{"wrapped Go error", map[string]any{"name": "gone", "count": 1}, http.StatusInternalServerError},
 		{"dependency text given to huma", map[string]any{"name": "odd", "count": 1}, http.StatusUnprocessableEntity},
@@ -428,5 +430,23 @@ func TestHumaTextIsTheCause(t *testing.T) {
 	}
 	if p.Detail != "" || p.Unwrap() == nil || !strings.Contains(p.Unwrap().Error(), "invalid syntax") {
 		t.Errorf("detail %q, cause %v", p.Detail, p.Unwrap())
+	}
+}
+
+func TestABodyTooLargeNamesTheLimit(t *testing.T) {
+	humaproblem.Install(humaproblem.Options{})
+	_, api := humatest.New(t, huma.DefaultConfig("test", "1"))
+	huma.Register(api, huma.Operation{Method: http.MethodPost, Path: "/upload", MaxBodyBytes: 5 << 20},
+		func(_ context.Context, _ *struct{ RawBody []byte }) (*struct{}, error) { return nil, nil })
+	resp := api.Post("/upload", strings.NewReader(strings.Repeat("x", 5<<20+1)))
+	if resp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d", resp.Code)
+	}
+	p := decode(t, resp.Body.String())
+	if p.Code != problem.ContentTooLarge.Code || p.Type != problem.ContentTooLarge.URI() || p.Params["size"] != "5 MiB" {
+		t.Errorf("got %+v", p)
+	}
+	if resp := api.Post("/upload", strings.NewReader(strings.Repeat("x", 5<<20))); resp.Code >= 400 {
+		t.Errorf("a body of exactly the limit was refused: %d", resp.Code)
 	}
 }

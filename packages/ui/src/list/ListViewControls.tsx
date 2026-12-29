@@ -321,11 +321,14 @@ export function ListFilterMenu<T>({
   view,
   filters,
   label,
+  searchableFields,
 }: {
   view?: ListView<T> | undefined
   /** For a page whose filters come from `useListFilters` rather than a list view. */
   filters?: ListFilters | undefined
   label?: string
+  /** Whether the field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }) {
   const { filters: t } = useStrings()
   const state = filters ?? view?.filterState
@@ -342,5 +345,12 @@ export function ListFilterMenu<T>({
       shortcut="f"
     />
   )
-  return <AddFilterMenu filters={state} trigger={button} align="end" />
+  return (
+    <AddFilterMenu
+      filters={state}
+      trigger={button}
+      align="end"
+      searchableFields={searchableFields}
+    />
+  )
 }

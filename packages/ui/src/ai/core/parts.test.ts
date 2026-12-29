@@ -21,6 +21,17 @@ describe('applyPartDelta', () => {
     expect(parts).toEqual([runningTool()])
   })
 
+  it('keeps when a call started, for its run’s line to count from', () => {
+    const [part] = applyPartDelta([], {
+      type: 'tool_start',
+      id: 't1',
+      name: 'Bash',
+      args: '{}',
+      startedAt: '2026-10-19T12:00:00Z',
+    })
+    expect(part).toMatchObject({ status: 'running', startedAt: '2026-10-19T12:00:00Z' })
+  })
+
   it('records a decision on its tool call', () => {
     const decision = {
       status: 'approved',
@@ -135,8 +146,42 @@ describe('applyPartDelta', () => {
         agentType: 'Explore',
         actions: ['reading files'],
         summary: 'done',
+        reviewing: 0,
       },
     ])
+  })
+
+  it('keeps a child moved to the background on its card, and ends one the turn ended under', () => {
+    let parts = applyPartDelta([], { type: 'subagent_start', id: 's1' })
+    parts = applyPartDelta(parts, { type: 'subagent_reviewing', id: 's1', count: 2 })
+    expect(parts).toMatchObject([{ id: 's1', reviewing: 2 }])
+    parts = applyPartDelta(parts, { type: 'subagent_start', id: 's1', background: true })
+    expect(parts).toHaveLength(1)
+    expect(parts).toMatchObject([{ id: 's1', detached: true }])
+    parts = applyPartDelta(parts, { type: 'subagent_start', id: 's2' })
+    expect(finalizeParts(parts)).toMatchObject([
+      { id: 's1', status: 'running' },
+      { id: 's2', status: 'failed', interrupted: true },
+    ])
+  })
+
+  it('says a stop cut a child off', () => {
+    let parts = applyPartDelta([], { type: 'subagent_start', id: 's1' })
+    parts = applyPartDelta(parts, { type: 'subagent_end', id: 's1', ok: false, interrupted: true })
+    expect(parts).toMatchObject([{ status: 'failed', interrupted: true }])
+  })
+
+  it("reads a child a turn's end took for cut off as its own end says", () => {
+    const closed = finalizeParts(applyPartDelta([], { type: 'subagent_start', id: 's1' }))
+    expect(closed).toMatchObject([{ status: 'failed', interrupted: true }])
+    const parts = applyPartDelta(closed, {
+      type: 'subagent_end',
+      id: 's1',
+      ok: true,
+      summary: '3 findings',
+    })
+    expect(parts).toMatchObject([{ status: 'done', summary: '3 findings' }])
+    expect(parts[0]).not.toHaveProperty('interrupted')
   })
 
   it('appends approvals and resolves them in place', () => {

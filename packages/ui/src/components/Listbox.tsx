@@ -21,6 +21,8 @@ export interface ListboxNavigationOptions<T> {
   items: readonly T[]
   /** Called with the highlighted item on Enter, a `chooseKeys` key or a click. */
   onChoose: (item: T, index: number) => void
+  /** Explicit keyboard navigation, distinct from a default or hovered highlight. */
+  onNavigate?: (item: T) => void
   /** Called on Escape, such as to close the list until the text changes. */
   onDismiss?: (() => void) | undefined
   /** False while the list isn't shown: the keys are then the host's own. A list that hides
@@ -99,6 +101,7 @@ type AnyKeyboardEvent = KeyboardEvent | ReactKeyboardEvent
 export function useListboxNavigation<T>({
   items,
   onChoose,
+  onNavigate,
   onDismiss,
   open = true,
   loop = true,
@@ -135,6 +138,7 @@ export function useListboxNavigation<T>({
       }
       const item = items[next]
       if (item !== undefined && !isDisabled?.(item)) {
+        onNavigate?.(item)
         return next
       }
     }
@@ -375,7 +379,9 @@ export function ListboxOption({
       )}
     >
       {icon && <span className="flex shrink-0 items-center self-center">{icon}</span>}
-      <span className={cx('flex min-w-0', inline ? 'items-baseline gap-3' : 'flex-col')}>
+      <span
+        className={cx('flex min-w-0', inline ? 'flex-wrap items-baseline gap-x-3' : 'flex-col')}
+      >
         <span className="truncate">{label}</span>
         {description && (
           <span

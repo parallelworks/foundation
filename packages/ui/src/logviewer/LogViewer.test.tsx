@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Profiler } from 'react'
 import { mockListLayout } from '../test/layout'
 import { LogViewer } from './index'
 
@@ -210,6 +211,36 @@ describe('LogViewer time range', () => {
 })
 
 describe('LogViewer windowing', () => {
+  it('draws its lines in its first render, before any effect runs', async () => {
+    const { renderToStaticMarkup } = await import('react-dom/server')
+    const html = renderToStaticMarkup(
+      <LogViewer log={'\u001b[31mfirst\u001b[0m\nsecond\n'} width="100%" inline />,
+    )
+    expect(html).toContain('data-line-number="1"')
+    expect(html).toContain('data-line-number="2"')
+    expect(html).not.toContain('data-line-number="3"')
+    expect(html).toContain('first')
+  })
+
+  it('builds its lines once, in the render that mounts it', () => {
+    const onRender = vi.fn()
+    render(
+      <Profiler id="log" onRender={onRender}>
+        <LogViewer log={'one\ntwo\nthree'} width="100%" inline />
+      </Profiler>,
+    )
+    expect(onRender).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('three')).toBeInTheDocument()
+  })
+
+  it('draws lines named like an object’s own properties', () => {
+    const lines = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf']
+    renderLog(lines.join('\n'))
+    for (const line of lines) {
+      expect(screen.getByText(line)).toBeInTheDocument()
+    }
+  })
+
   it('renders only the lines near the view of a long log', () => {
     const restore = mockListLayout(400)
     const log = Array.from({ length: 5000 }, (_, i) => `line ${i + 1}`).join('\n')

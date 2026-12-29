@@ -149,14 +149,29 @@ describe('CreateModal name', () => {
     expect(name).toBeInvalid()
   })
 
-  it('marks an empty name once focus leaves the dialog', async () => {
+  it('leaves an empty name unmarked when focus leaves the dialog, as a click outside does', async () => {
     render(<Blank outside />)
     const name = await screen.findByRole('textbox', { name: 'Issue title' })
-    // Once the dialog has put focus there itself, so its opening doesn't refocus it later.
     await waitFor(() => expect(name).toHaveFocus())
     // Focus that lands on nothing in the dialog, as on the page behind it.
     name.blur()
-    await waitFor(() => expect(name).toBeInvalid())
+    await settle()
+    expect(name).not.toBeInvalid()
+  })
+
+  it('clears a marked name when the dialog closes', async () => {
+    const props = {
+      onClose: vi.fn(),
+      typeLabel: 'Issue',
+      namePlaceholder: 'Issue title',
+      onSubmit: vi.fn(),
+    }
+    const { rerender } = render(<CreateModal open {...props} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Create' }))
+    expect(screen.getByRole('textbox', { name: 'Issue title' })).toBeInvalid()
+    rerender(<CreateModal open={false} {...props} />)
+    rerender(<CreateModal open {...props} />)
+    expect(await screen.findByRole('textbox', { name: 'Issue title' })).not.toBeInvalid()
   })
 
   it('starts each opening with a fresh name', async () => {
@@ -334,6 +349,7 @@ describe('CreateModal multiline name', () => {
         false,
         {
           modifier: false,
+          alt: false,
         },
       ),
     )
@@ -341,23 +357,54 @@ describe('CreateModal multiline name', () => {
 })
 
 describe('CreateModal submit details', () => {
-  it('tells the host when ⌘/Ctrl+Enter submitted it', async () => {
-    const onSubmit = vi.fn(() => Promise.resolve(true))
+  it.each([
+    [{ metaKey: true }, false],
+    [{ ctrlKey: true, altKey: true }, true],
+  ])(
+    'tells the host when ⌘/Ctrl+Enter submitted it, and whether Option/Alt was held: %o',
+    async (keys, alt) => {
+      const onSubmit = vi.fn(() => Promise.resolve(true))
+      render(
+        <CreateModal
+          open
+          onClose={vi.fn()}
+          typeLabel="Issue"
+          namePlaceholder="Issue title"
+          onSubmit={onSubmit}
+        />,
+      )
+      const name = await screen.findByPlaceholderText('Issue title')
+      fireEvent.change(name, { target: { value: 'Fix login' } })
+      fireEvent.keyDown(name, { key: 'Enter', ...keys })
+      await waitFor(() =>
+        expect(onSubmit).toHaveBeenCalledWith('Fix login', '', false, { modifier: true, alt }),
+      )
+    },
+  )
+
+  it('hands Enter in the name to onNameEnter in place of submitting', async () => {
+    const onSubmit = vi.fn(() => Promise.resolve(false))
+    const onNameEnter = vi.fn()
     render(
       <CreateModal
         open
         onClose={vi.fn()}
         typeLabel="Issue"
         namePlaceholder="Issue title"
+        onNameEnter={onNameEnter}
         onSubmit={onSubmit}
       />,
     )
     const name = await screen.findByPlaceholderText('Issue title')
     fireEvent.change(name, { target: { value: 'Fix login' } })
+    expect(fireEvent.keyDown(name, { key: 'Enter' })).toBe(false)
+    expect(onNameEnter).toHaveBeenCalledOnce()
+    expect(onSubmit).not.toHaveBeenCalled()
     fireEvent.keyDown(name, { key: 'Enter', metaKey: true })
     await waitFor(() =>
-      expect(onSubmit).toHaveBeenCalledWith('Fix login', '', false, { modifier: true }),
+      expect(onSubmit).toHaveBeenCalledWith('Fix login', '', false, { modifier: true, alt: false }),
     )
+    expect(onNameEnter).toHaveBeenCalledOnce()
   })
 
   it('shows a hint at the footer’s start, and an error in its place', async () => {

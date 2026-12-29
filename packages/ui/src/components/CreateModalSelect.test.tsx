@@ -87,4 +87,12 @@ describe('CreateModalSelect', () => {
     fireEvent.click(pill)
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
+
+  it('stays closed and busy while its options load', () => {
+    setup({ loading: true })
+    const pill = screen.getByRole('button', { name: 'Target' })
+    expect(pill).toHaveAttribute('aria-busy', 'true')
+    fireEvent.click(pill)
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  })
 })

@@ -297,6 +297,40 @@ export function createTreeBuilder(): (storages: TStorage[], options: TTreeOption
   }
 }
 
+/** What a filter leaves of a tree's rows: what `keep` accepts, and each folder
+ *  on the way to one it does. Only the folders listed so far are searched, so a
+ *  folder nothing has been listed under shows by its own name alone. The roots
+ *  are the host's to keep, so they are not asked of it. */
+export function filterTree(
+  parentToChildrenMap: Record<string, TreeNode[]>,
+  keep: (node: TreeNode) => boolean,
+): Record<string, TreeNode[]> {
+  const kept = new Map<string, TreeNode[]>()
+  const childrenOf = (dirPath: string): TreeNode[] => {
+    const done = kept.get(dirPath)
+    if (done) {
+      return done
+    }
+    const children: TreeNode[] = []
+    // Claimed before the walk, not after: a folder listed under itself would else never finish.
+    kept.set(dirPath, children)
+    for (const node of parentToChildrenMap[dirPath] ?? []) {
+      if (keep(node) || (node.type === 'directory' && childrenOf(node.path).length > 0)) {
+        children.push(node)
+      }
+    }
+    return children
+  }
+  const filtered: Record<string, TreeNode[]> = {}
+  for (const dirPath of Object.keys(parentToChildrenMap)) {
+    const children = childrenOf(dirPath)
+    if (children.length > 0) {
+      filtered[dirPath] = children
+    }
+  }
+  return filtered
+}
+
 function storageRootPath(storage: TStorage): string {
   return ensureTrailingSlash(
     `${ensureTrailingSlash(storage.user)}${removeLeadingAndTrailingSlashes(storage.name)}`,

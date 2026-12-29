@@ -23,11 +23,13 @@ function Harness({
   defaultFilters,
   required = false,
   searchable,
+  searchableFields,
   storageKey = 'bar',
 }: {
   defaultFilters?: ActiveFilter[]
   required?: boolean
   searchable?: boolean
+  searchableFields?: boolean
   storageKey?: string
 }) {
   const view = useListView<Row>({
@@ -59,7 +61,10 @@ function Harness({
   })
   const rows = view.applyFilters(ROWS)
   return (
-    <ListPage view={view} toolbar={<ListFilterMenu view={view} />}>
+    <ListPage
+      view={view}
+      toolbar={<ListFilterMenu view={view} searchableFields={searchableFields} />}
+    >
       <output data-testid="rows">{rows.map((r) => r.owner).join(',')}</output>
     </ListPage>
   )
@@ -93,12 +98,79 @@ describe('the filter row', () => {
     expect(screen.getByRole('button', { name: 'Filter, 1 on' })).toBeInTheDocument()
   })
 
+  it('outlines each focused part of a chip in the focus color', () => {
+    render(<Harness defaultFilters={[{ field: 'owner', op: 'is', values: ['bob'] }]} />)
+    const parts = within(screen.getByRole('group', { name: 'Owner is bob' })).getAllByRole('button')
+    expect(parts.length).toBeGreaterThan(1)
+    for (const part of parts) {
+      expect(part).toHaveClass('focus-visible:outline-2', 'focus-visible:outline-(--theme-focus)')
+      expect(part).not.toHaveClass('outline-none')
+    }
+  })
+
+  it('searches a short field list only when the bar asks for it', async () => {
+    const { unmount } = render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    await screen.findByRole('menuitem', { name: 'Owner' })
+    expect(screen.queryByPlaceholderText('Filter by…')).not.toBeInTheDocument()
+    unmount()
+
+    render(<Harness searchableFields storageKey="fields" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByPlaceholderText('Filter by…')
+    fields.focus()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitem', { name: 'Status' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('menuitem', { name: 'Owner' })).toBeInTheDocument()
+  })
+
+  it('searches a short value list only for a field that asks for it', async () => {
+    render(<Harness searchable />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Status' }))
+    await nextFrame()
+    await screen.findByRole('menuitemcheckbox', { name: 'Running' })
+    expect(screen.queryByPlaceholderText('Filter by status…')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByPlaceholderText('Filter by owner…')
+    values.focus()
+    fireEvent.input(values, { target: { value: 'bo' }, inputType: 'insertText' })
+    await waitFor(() =>
+      expect(screen.queryByRole('menuitemcheckbox', { name: 'alice' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('menuitemcheckbox', { name: 'bob' })).toBeInTheDocument()
+  })
+
+  it("shows a searchable dropdown's search as a field, focused on open, that its button clears", async () => {
+    render(<Harness searchable searchableFields storageKey="search-field" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    const fields = await screen.findByRole('searchbox', { name: 'Filter by…' })
+    expect(fields).toHaveAttribute('placeholder', 'Filter by…')
+    await waitFor(() => expect(fields).toHaveFocus())
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    fireEvent.input(fields, { target: { value: 'own' }, inputType: 'insertText' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear search' }))
+    await waitFor(() => expect(fields).toHaveValue(''))
+    expect(fields).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'Status' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
+    await nextFrame()
+    const values = await screen.findByRole('searchbox', { name: 'Filter by owner…' })
+    expect(values).toHaveAttribute('placeholder', 'Filter by owner…')
+    await waitFor(() => expect(values).toHaveFocus())
+  })
+
   it('searches a long list of people, Enter taking the first match, chosen ones kept listed', async () => {
     render(<Harness searchable />)
     fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Owner' }))
     await nextFrame()
-    const search = await screen.findByPlaceholderText('Search options…')
+    const search = await screen.findByPlaceholderText('Filter by owner…')
     search.focus()
     fireEvent.input(search, { target: { value: 'car' }, inputType: 'insertText' })
     await waitFor(() =>
@@ -148,6 +220,75 @@ describe('the filter row', () => {
     fireEvent.keyDown(status, { key: 'Backspace' })
     expect(rows()).toBe('alice,bob,carol')
     expect(screen.queryByRole('group', { name: 'Active filters' })).not.toBeInTheDocument()
+  })
+
+  it('moves focus to the next chip, then the Filter button, as each remove button goes', async () => {
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'], owner: ['alice'] }))
+    render(<Harness />)
+    const removeStatus = screen.getByRole('button', { name: 'Remove Status filter' })
+    removeStatus.focus()
+    fireEvent.click(removeStatus)
+    const next = screen.getByRole('group', { name: 'Owner is alice' })
+    await waitFor(() => expect(next).toContainElement(document.activeElement as HTMLElement))
+
+    const removeOwner = screen.getByRole('button', { name: 'Remove Owner filter' })
+    removeOwner.focus()
+    fireEvent.click(removeOwner)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+  })
+
+  it('moves focus to the Filter button from Clear, and from the last chip Backspace removes', async () => {
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'], owner: ['alice'] }))
+    const { unmount } = render(<Harness />)
+    const clear = screen.getByRole('button', { name: 'Clear' })
+    clear.focus()
+    fireEvent.click(clear)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+    unmount()
+
+    localStorage.setItem('bar:filters', JSON.stringify({ status: ['running'] }))
+    render(<Harness />)
+    const value = screen.getByRole('button', { name: 'Value: Running' })
+    value.focus()
+    fireEvent.keyDown(value, { key: 'Backspace' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+  })
+
+  it('moves focus once a store that applies changes later drops the chip', async () => {
+    const field = {
+      kind: 'enum' as const,
+      options: [{ value: 'a', label: 'A' }],
+    }
+    let applyLater = () => {}
+    function Later() {
+      const [active, setActive] = useState<readonly ActiveFilter[]>([
+        { field: 'queue', op: 'is', values: ['a'] },
+        { field: 'zone', op: 'is', values: ['a'] },
+      ])
+      const filters = useListFilters({
+        storageKey: 'later',
+        fields: [
+          { key: 'queue', label: 'Queue', ...field },
+          { key: 'zone', label: 'Zone', ...field },
+        ],
+        remember: false,
+        store: {
+          value: active,
+          onChange: (next) => {
+            applyLater = () => setActive(next)
+          },
+        },
+      })
+      return <ListFilterBar filters={filters} />
+    }
+    render(<Later />)
+    const remove = screen.getByRole('button', { name: 'Remove Queue filter' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(remove).toHaveFocus()
+    act(() => applyLater())
+    const next = screen.getByRole('group', { name: 'Zone is A' })
+    await waitFor(() => expect(next).toContainElement(document.activeElement as HTMLElement))
   })
 
   it('offers Reset to the page defaults only once they have changed', () => {
@@ -604,6 +745,44 @@ describe('a narrow row', () => {
     vi.restoreAllMocks()
   })
 
+  it('moves focus on again when the chip that took it goes into the sheet', async () => {
+    const field = { kind: 'enum' as const, options: [{ value: 'a', label: 'A' }] }
+    function Two() {
+      const [active, setActive] = useState<readonly ActiveFilter[]>([
+        { field: 'queue', op: 'is', values: ['a'] },
+        { field: 'zone', op: 'is', values: ['a'] },
+      ])
+      const filters = useListFilters({
+        storageKey: 'narrow-focus',
+        fields: [
+          { key: 'queue', label: 'Queue', ...field },
+          { key: 'zone', label: 'Zone', ...field },
+        ],
+        remember: false,
+        store: { value: active, onChange: setActive },
+      })
+      return <ListFilterBar filters={filters} />
+    }
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 300,
+    } as DOMRect)
+    // "+" wraps under the chip left alone, which then gives way to the sheet.
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const add =
+        this.hasAttribute('data-filter-add') || this.querySelector('[data-filter-add]') !== null
+      return add && document.querySelectorAll('[data-filter-chip]').length === 1 ? 40 : 0
+    })
+    render(<Two />)
+    const remove = screen.getByRole('button', { name: 'Remove Queue filter' })
+    remove.focus()
+    fireEvent.click(remove)
+    expect(await screen.findByRole('button', { name: '+1 filter' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus())
+    vi.restoreAllMocks()
+  })
+
   it('keeps Clear on the row where it fits after +', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       width: 300,
@@ -911,7 +1090,7 @@ describe('editing values inside the filter menu', () => {
     await act(async () => calls[0]!.resolve([{ value: 'u-1', label: 'Maya Okafor' }]))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Maya Okafor' }))
     expect(screen.getByRole('group', { name: 'Owner is Maya Okafor' })).toBeInTheDocument()
-    const search = screen.getByRole('searchbox', { name: 'Search options…' })
+    const search = screen.getByRole('searchbox', { name: 'Filter by owner…' })
     fireEvent.change(search, { target: { value: 'Jonas' } })
     const last = calls.at(-1)!
     expect(last.query).toBe('Jonas')
@@ -939,5 +1118,41 @@ describe('editing values inside the filter menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Status' }))
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Running' }))
     expect(active()).toEqual([{ field: 'status', op: 'is', values: ['running'] }])
+  })
+})
+
+describe('chips from outside the list', () => {
+  function Extra() {
+    const [active, setActive] = useState<ActiveFilter[]>([
+      { field: 'queue', op: 'is', values: ['ready'] },
+    ])
+    const filters = useListFilters({
+      storageKey: 'extra',
+      fields: [
+        {
+          key: 'queue',
+          label: 'Queue',
+          kind: 'enum',
+          options: [{ value: 'ready', label: 'ready' }],
+        },
+      ],
+      remember: false,
+      store: { value: active, onChange: setActive },
+    })
+    return <ListFilterBar filters={filters} extraChips={<span data-testid="extra">Picked</span>} />
+  }
+
+  it("follow the list's own chips, before + and Clear", () => {
+    const { container } = render(<Extra />)
+    const extra = screen.getByTestId('extra')
+    expect(within(screen.getByRole('group', { name: 'Active filters' })).getByTestId('extra')).toBe(
+      extra,
+    )
+    const chip = container.querySelector('[data-filter-chip]')
+    const add = container.querySelector('[data-filter-add]')
+    const clear = container.querySelector('[data-filter-clear]')
+    expect(chip?.compareDocumentPosition(extra)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(add as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(extra.compareDocumentPosition(clear as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })

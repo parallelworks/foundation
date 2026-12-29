@@ -5,9 +5,9 @@
 import type { ReactNode } from 'react'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ChatAdapter, ChatToolOption, StreamHandlers } from '../adapter/types'
-import type { ComposerPastes, PasteUploadResult } from '../components/usePasteCards'
 import { ChatProvider, type ChatProviderProps } from '../core/ChatProvider'
 import type { ChatLinkProps, ChatUIConfig } from '../core/config'
+import type { ComposerPastes, PasteUploadResult } from '../core/pasteCards'
 import { countLines, utf8Bytes } from '../core/pastes'
 import type {
   Allocation,
@@ -24,6 +24,7 @@ import type {
   MessagePaste,
   ProviderInfo,
   ProviderIssue,
+  StreamingStore,
   SubagentPart,
   TodoItem,
   ToolCallPart,
@@ -464,6 +465,8 @@ const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200
 <rect width="320" height="200" fill="#5b7fa6"/><circle cx="250" cy="55" r="28" fill="#f2d16b"/>
 <path d="M0 200 L110 80 L190 160 L240 110 L320 200 Z" fill="#2f4a68"/></svg>`
 
+const PICTURE_SIZE = { previewWidth: 320, previewHeight: 200 }
+
 const pictureUrls = new Map<string, string>()
 
 /** A workshop download URL: a picture for an image, a page anchor otherwise.
@@ -540,6 +543,7 @@ export function makeImageAttachments(): AttachmentRef[] {
       size: 412_880,
       uploadedAt: '2026-08-16T10:12:00Z',
       previewUrl: `data:image/svg+xml,${encodeURIComponent(PICTURE)}`,
+      ...PICTURE_SIZE,
     },
     {
       id: 'img-3',
@@ -735,6 +739,12 @@ export function makeApprovalPart(options?: {
   chat?: boolean
   /** On the first question's options. */
   previews?: boolean
+  /** A path confirm's directory option names the directory it opens. */
+  namedDirectory?: boolean
+  /** A resolved ask's first answer carries a note. */
+  notes?: boolean
+  /** A resolved ask's first answer is a long one the reader typed. */
+  longAnswer?: boolean
 }): ApprovalPart {
   const kind = options?.kind ?? 'confirm'
   const count = Math.min(Math.max(options?.questions ?? 1, 0), askSamples.length)
@@ -755,15 +765,22 @@ export function makeApprovalPart(options?: {
         : {}),
     }
   })
+  const subject = options?.subject ?? 'command'
   const base: ApprovalPart =
     kind === 'confirm'
       ? {
           kind: 'approval',
           id: nextId('appr'),
           approvalKind: 'confirm',
-          ...confirmSamples[options?.subject ?? 'command'],
+          ...confirmSamples[subject],
           agent: 'main',
           mode: 'accept-edits',
+          ...(options?.namedDirectory && subject === 'path'
+            ? {
+                allowDirectoryLabel:
+                  'Yes, and allow /etc/slurm and everything under it for the session',
+              }
+            : {}),
         }
       : { kind: 'approval', id: nextId('appr'), approvalKind: 'ask', questions }
   if (options?.resolved) {
@@ -771,7 +788,20 @@ export function makeApprovalPart(options?: {
     if (kind === 'confirm') {
       base.answer = 'Allowed once'
     } else {
-      base.answers = askAnswerSamples.slice(0, count)
+      // An ask the card can't read still records what was answered.
+      const answers = askAnswerSamples.slice(0, Math.max(count, 1))
+      const [first = {}, ...rest] = answers
+      base.answers = [
+        {
+          ...(options.longAnswer
+            ? {
+                text: 'Shards 4 and 12, but only the jobs that failed on the self-hosted pool after the runner image update this morning',
+              }
+            : first),
+          ...(options.notes ? { notes: 'Skip the ones already marked flaky' } : {}),
+        },
+        ...rest,
+      ]
       if (options.chat) {
         base.chat = true
       }
@@ -916,6 +946,34 @@ export function makeComposerPastes(options?: {
       return { paste: makePaste(saved, text) }
     },
   }
+}
+
+// A host's emoji table, cut down to a few shortcodes.
+export const storyEmojiShortcodes: Readonly<Record<string, string>> = {
+  '+1': '👍',
+  crown: '👑',
+  donkey: '🫏',
+  eye: '👁️',
+  eyeglasses: '👓',
+  eyes: '👀',
+  frog: '🐸',
+  heart: '❤️',
+  honey_pot: '🍯',
+  ice_hockey: '🏒',
+  key: '🔑',
+  money_with_wings: '💸',
+  monkey: '🐒',
+  robot: '🤖',
+  rocket: '🚀',
+  rofl: '🤣',
+  rolling_eyes: '🙄',
+  rooster: '🐓',
+  rose: '🌹',
+  thumbsup: '👍',
+  trophy: '🏆',
+  turkey: '🦃',
+  woman_technologist: '👩‍💻',
+  x: '❌',
 }
 
 // Types into the story's composer and sends, the way a reader would.
@@ -1063,6 +1121,26 @@ export function useStreamedText(
   return { text: words.slice(0, shown).join(' '), done: shown >= words.length }
 }
 
+/** A reply held outside React, as a host that streams it through a store keeps one: `set` hands
+ *  the views subscribed to it the next frame. */
+export function makeReplyStore(): StreamingStore & { set: (reply: ChatMessage | null) => void } {
+  let reply: ChatMessage | null = null
+  const listeners = new Set<() => void>()
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    getSnapshot: () => reply,
+    set: (next) => {
+      reply = next
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+  }
+}
+
 /** More tools than the menu holds, so the composer lists them in a modal. */
 export function makeManyTools(): ChatToolOption[] {
   return [
@@ -1177,4 +1255,66 @@ export const resumeHeldCall: ChatAdapter['streamCompletion'] = async (req, handl
     reasoning: '',
     responsesOutput: [],
   }
+}
+
+// ---- History a host loads a page at a time ---------------------------------
+
+/** One entry of a long agent session as its server keeps it: a prompt, or one part of a reply. */
+export type HistoryItem = { kind: 'prompt'; text: string } | { kind: 'part'; part: MessagePart }
+
+const HISTORY_TOOLS = ['ReadFile', 'GrepSearch', 'Bash'] as const
+
+/** A long agent session: `turns` prompts, each answered by `calls` tool calls and a line saying
+ *  what they found. Each item is named from its position, as a server that pages it names it. */
+export function makeAgentHistory(turns: number, calls: number): HistoryItem[] {
+  const items: HistoryItem[] = []
+  for (let n = 1; n <= turns; n++) {
+    items.push({ kind: 'prompt', text: `Run shard ${n} and tell me what failed.` })
+    for (let i = 0; i < calls; i++) {
+      const part = makeToolCallPart({
+        name: HISTORY_TOOLS[i % HISTORY_TOOLS.length],
+        resultLines: 2,
+      })
+      items.push({ kind: 'part', part: { ...part, id: `call-${items.length}` } })
+    }
+    items.push({
+      kind: 'part',
+      part: { kind: 'text', text: `Shard ${n} passed once the flaky wait was retried.` },
+    })
+  }
+  return items
+}
+
+/** The messages of items [from, to), as a host draws one page of history: a message for each
+ *  prompt, and one for each run of a reply's parts, named from the position of its first item so
+ *  it keeps its name as the pages above arrive. A page that starts in the middle of a reply
+ *  starts with a message that continues it. */
+export function historyMessages(items: HistoryItem[], from: number, to: number): ChatMessage[] {
+  const messages: ChatMessage[] = []
+  let reply: ChatMessage | null = null
+  for (let i = from; i < Math.min(to, items.length); i++) {
+    const item = items[i] as HistoryItem
+    if (item.kind === 'prompt') {
+      reply = null
+      messages.push({ id: `item-${i}`, role: 'user', content: item.text })
+      continue
+    }
+    if (!reply) {
+      reply = {
+        id: `item-${i}`,
+        role: 'assistant',
+        content: null,
+        parts: [],
+        ...(i === from && items[i - 1]?.kind === 'part' ? { continues: true } : {}),
+      }
+      messages.push(reply)
+    }
+    reply.parts?.push(item.part)
+  }
+  return messages
+}
+
+/** The text a find of the server's copy of history reads in an item. */
+export function historyItemText(item: HistoryItem): string {
+  return item.kind === 'prompt' ? item.text : item.part.kind === 'text' ? item.part.text : ''
 }

@@ -4,16 +4,16 @@ import {
   createContext,
   type ReactElement,
   type ReactNode,
-  type Ref,
   use,
   useCallback,
   useEffect,
   useId,
   useState,
 } from 'react'
+import { assignRef } from './assignRef'
 import { positionerClassName, tipClassName } from './floating'
 import { Kbd } from './Kbd'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 export type TooltipSide = 'top' | 'bottom' | 'left' | 'right'
 
@@ -21,17 +21,25 @@ interface TooltipPayload {
   content: ReactNode
   shortcut?: string | undefined
   side: TooltipSide
+  /** The element itself rather than a function: the shared popup resolves a function once
+   *  while it stays open, so moving to the next anchor would leave it beside the last one. */
+  placedAgainst?: Element | undefined
 }
 
 type TooltipHandle = BaseTooltip.Handle<TooltipPayload>
 
 const TooltipHandleContext = createContext<TooltipHandle | null>(null)
 
-function TooltipPopup({ content, shortcut, side }: TooltipPayload) {
-  const portal = usePopupContainer()
+function TooltipPopup({ content, shortcut, side, placedAgainst }: TooltipPayload) {
   return (
-    <BaseTooltip.Portal {...portal}>
-      <BaseTooltip.Positioner side={side} sideOffset={6} className={positionerClassName}>
+    <PopupPortal as={BaseTooltip.Portal}>
+      <BaseTooltip.Positioner
+        side={side}
+        sideOffset={6}
+        anchor={placedAgainst}
+        positionMethod="fixed"
+        className={positionerClassName}
+      >
         <BaseTooltip.Popup className={tipClassName}>
           {shortcut ? (
             <span className="inline-flex items-center gap-2">
@@ -43,7 +51,7 @@ function TooltipPopup({ content, shortcut, side }: TooltipPayload) {
           )}
         </BaseTooltip.Popup>
       </BaseTooltip.Positioner>
-    </BaseTooltip.Portal>
+    </PopupPortal>
   )
 }
 
@@ -66,20 +74,22 @@ export function TooltipProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** Marks the text in an overflowOnly anchor that may be cut off, where that isn't the anchor
+ *  itself: a link around an icon and a name, whose focus opens the tooltip. */
+export const CLIPPED_TEXT = { 'data-clipped-text': '' } as const
+
 /** An overflowOnly anchor opens only while its text is cut off, at its end or, clamped to a few
  *  lines, below them. */
 function skipUnclipped(open: boolean, details: BaseTooltip.Root.ChangeEventDetails) {
   const anchor = details.trigger
+  if (!open || !(anchor instanceof HTMLElement) || !anchor.hasAttribute('data-overflow-only')) {
+    return
+  }
+  const text = anchor.querySelector('[data-clipped-text]') ?? anchor
   if (
-    open &&
-    anchor instanceof HTMLElement &&
-    anchor.hasAttribute('data-overflow-only') &&
-    anchor.scrollWidth <= anchor.clientWidth &&
+    text.scrollWidth <= text.clientWidth &&
     // Text clamped to a few lines is cut off below them.
-    !(
-      getComputedStyle(anchor).webkitLineClamp !== 'none' &&
-      anchor.scrollHeight > anchor.clientHeight
-    )
+    !(getComputedStyle(text).webkitLineClamp !== 'none' && text.scrollHeight > text.clientHeight)
   ) {
     details.cancel()
   }
@@ -103,6 +113,10 @@ export interface TooltipProps
   disabled?: boolean | undefined
   /** Opens only while the anchor's text is clipped, such as a truncated label. */
   overflowOnly?: boolean
+  /** The element the tip is placed against, found from the anchor, when that is not the anchor
+   *  itself: a list row around a clipped label, so the tip covers neither the rows next to it
+   *  nor the row's own controls. Without one, or when it finds none, the anchor. */
+  positionAgainst?: ((anchor: HTMLElement) => Element | null) | undefined
   /** Also the anchor's accessible description, for a hint that adds to its name
    *  rather than repeating it, such as what Make default changes. Assistive
    *  technology reads it with the anchor whether or not the tooltip is open. */
@@ -142,21 +156,6 @@ function useRestAfterPopup(anchor: HTMLElement | null) {
   return resting
 }
 
-/** Sets a ref and returns how to unset it: a callback ref's own cleanup, or a call with null. */
-function assignRef<T>(ref: Ref<T> | undefined, node: T): () => void {
-  if (typeof ref === 'function') {
-    const cleanup = ref(node)
-    return typeof cleanup === 'function' ? cleanup : () => ref(null)
-  }
-  if (ref) {
-    ref.current = node
-    return () => {
-      ref.current = null
-    }
-  }
-  return () => {}
-}
-
 /** A visual hint for sighted pointer and keyboard users. The anchor still needs
  *  its own accessible name; `describesAnchor` also gives assistive technology the
  *  hint. Use InfoTip for content everyone must reach, such as on a touch screen. */
@@ -167,6 +166,7 @@ export function Tooltip({
   shortcut,
   disabled = false,
   overflowOnly = false,
+  positionAgainst,
   describesAnchor = false,
   ref,
   ...anchorProps
@@ -191,7 +191,8 @@ export function Tooltip({
     [ref],
   )
   const resting = useRestAfterPopup(anchorElement)
-  const payload = { content, shortcut, side }
+  const placedAgainst = (anchorElement && positionAgainst?.(anchorElement)) ?? undefined
+  const payload = { content, shortcut, side, placedAgainst }
   const described = describesAnchor && !disabled && !!content
   const anchor = children as ReactElement<{ 'aria-describedby'?: string | undefined }>
   const ownDescription = anchor.props['aria-describedby']

@@ -51,6 +51,98 @@ describe('Combobox', () => {
     expect(screen.getByRole('combobox', { name: 'Size' })).toHaveValue('Medium')
   })
 
+  it.each(['', 'Me'])(
+    'preserves the search %j when the host recreates its items',
+    async (query) => {
+      const items = () => sizes.map((item) => ({ ...item, icon: <span /> }))
+      const { rerender } = render(<Single initial="medium" items={items()} />)
+      await open()
+      const input = screen.getByRole('combobox')
+      fireEvent.change(input, { target: { value: query } })
+      rerender(<Single initial="medium" items={items()} />)
+      fireEvent.keyDown(input, { key: 'Backspace', repeat: true })
+      expect(input).toHaveValue(query)
+    },
+  )
+
+  it('keeps a required selection cleared for searching across host rerenders', async () => {
+    const picker = () => (
+      <Combobox
+        aria-label="Size"
+        items={sizes.map((item) => ({ ...item }))}
+        value="medium"
+        onValueChange={() => {}}
+      />
+    )
+    const { rerender } = render(picker())
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: '' } })
+    rerender(picker())
+    fireEvent.keyDown(input, { key: 'Backspace', repeat: true })
+    expect(input).toHaveValue('')
+  })
+
+  it('still reflects a changed selection and a changed label during a search', async () => {
+    const picker = (value: string, label = 'Medium') => (
+      <Combobox aria-label="Size" items={[{ value: 'medium', label }, sizes[0]!]} value={value} />
+    )
+    const { rerender } = render(picker('medium'))
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(picker('small'))
+    expect(input).toHaveValue('Small')
+    fireEvent.change(input, { target: { value: 'Sm' } })
+    rerender(picker('medium', 'Updated medium'))
+    expect(input).toHaveValue('Updated medium')
+    fireEvent.change(input, { target: { value: 'Updated' } })
+    rerender(picker('medium', 'Renamed medium'))
+    expect(input).toHaveValue('Renamed medium')
+  })
+
+  it('preserves a search when its host opens the list', async () => {
+    const picker = () => (
+      <Combobox aria-label="Size" items={sizes.map((item) => ({ ...item }))} value="medium" open />
+    )
+    const { rerender } = render(picker())
+    await screen.findByRole('listbox')
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(picker())
+    expect(input).toHaveValue('Me')
+  })
+
+  it('restores the selected label when its host closes the list', async () => {
+    function Picker({ closed = false }: { closed?: boolean }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <Combobox
+          aria-label="Size"
+          items={sizes}
+          value="medium"
+          open={open && !closed}
+          onOpenChange={setOpen}
+        />
+      )
+    }
+    const { rerender } = render(<Picker />)
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Me' } })
+    rerender(<Picker closed />)
+    await waitFor(() => expect(input).toHaveValue('Medium'))
+  })
+
+  it('can pick a new item after editing the search', async () => {
+    render(<Single initial="medium" />)
+    await open()
+    const input = screen.getByRole('combobox')
+    fireEvent.change(input, { target: { value: 'Sm' } })
+    fireEvent.click(screen.getByRole('option', { name: 'Small' }))
+    expect(input).toHaveValue('Small')
+  })
+
   it('selects the value of the clicked item', async () => {
     const onValueChange = vi.fn()
     render(<Single onValueChange={onValueChange} />)
@@ -79,6 +171,24 @@ describe('Combobox', () => {
     fireEvent.change(screen.getByRole('combobox'), { target: { value: 'bet' } })
     expect(within(list).getAllByRole('option')).toHaveLength(1)
     expect(within(list).getByText('beta')).toBeInTheDocument()
+  })
+
+  it('finds an option by its keywords, which its row leaves out', async () => {
+    render(
+      <Single
+        items={[
+          { label: 'Avery Chen', value: 'avery', keywords: 'achen42 octo-avery' },
+          { label: 'Sam Okafor', value: 'sam' },
+        ]}
+      />,
+    )
+    const list = await open()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'octo-a' } })
+    expect(
+      within(list)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Avery Chen'])
   })
 
   it('ignores hyphens when matching', async () => {
@@ -147,6 +257,31 @@ describe('Combobox', () => {
     expect(input).toBeDisabled()
   })
 
+  it.each([
+    ['from a button', true],
+    ['from its field', false],
+  ])(
+    'opens on the chosen row when its host holds it open from the start, %s',
+    async (_, fromButton) => {
+      const many = Array.from({ length: 6 }, (_, i) => ({ label: `Size ${i}`, value: `s${i}` }))
+      render(
+        <Combobox<string>
+          aria-label="Size"
+          items={many}
+          value="s4"
+          open
+          {...(fromButton && { trigger: <button type="button">Pick</button> })}
+        />,
+      )
+      const listbox = await screen.findByRole('listbox')
+      await waitFor(() =>
+        expect(within(listbox).getByRole('option', { name: 'Size 4' })).toHaveAttribute(
+          'data-highlighted',
+        ),
+      )
+    },
+  )
+
   it('reports that nothing matches', async () => {
     render(<Single />)
     await open()
@@ -183,6 +318,17 @@ describe('Combobox', () => {
       render(<Multiple onValueChange={onValueChange} />)
       fireEvent.click(screen.getByRole('button', { name: 'Remove Small' }))
       expect(onValueChange).toHaveBeenLastCalledWith([])
+    })
+
+    // A label longer than the field ends in an ellipsis with the × in view: the text alone
+    // truncates, in its own element, and the × never shrinks.
+    it('truncates a long chip label apart from its remove button', () => {
+      render(<Multiple />)
+      const remove = screen.getByRole('button', { name: 'Remove Small' })
+      const label = screen.getByText('Small')
+      expect(label).toHaveClass('truncate')
+      expect(label).not.toContainElement(remove)
+      expect(remove).toHaveClass('shrink-0')
     })
 
     it('keeps its values on Escape with the list closed, and lets the key through', () => {
@@ -485,6 +631,20 @@ describe('Combobox group headings', () => {
     expect(within(list).getAllByRole('option')).toHaveLength(2)
   })
 
+  it('puts the options under a heading in a group it names, for a screen reader to say', async () => {
+    render(<Picker />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Model' }))
+    const list = await screen.findByRole('listbox')
+    const names = (group: string) =>
+      within(within(list).getByRole('group', { name: group }))
+        .getAllByRole('option')
+        .map((o) => o.textContent)
+    expect(names('Gateway')).toEqual(['Large'])
+    expect(names('Pool')).toEqual(['Small'])
+    // A heading that only reports a status has no options to group.
+    expect(within(list).getAllByRole('group')).toHaveLength(2)
+  })
+
   it('lists items between groups where they sit, without a heading', async () => {
     render(
       <Combobox
@@ -500,6 +660,7 @@ describe('Combobox group headings', () => {
     )
     const list = await open()
     expect(headings(list)).toEqual(['Americas'])
+    expect(within(list).getAllByRole('group')).toHaveLength(1)
     expect(
       within(list)
         .getAllByRole('option')
@@ -650,6 +811,29 @@ describe('Combobox as a picker', () => {
     fireEvent.keyDown(input, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
     expect(onQueryChange).toHaveBeenLastCalledWith('')
+  })
+
+  it('keeps its one value on Escape with the list closed, and lets the key through', () => {
+    const onValueChange = vi.fn()
+    const onKeyDown = vi.fn()
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: listens for the key the field lets through
+      <div onKeyDown={(e) => onKeyDown(e.key)}>
+        <Combobox
+          aria-label="Team"
+          items={teams}
+          defaultValue={teams[0]?.value}
+          onValueChange={onValueChange}
+        />
+      </div>,
+    )
+    const input = screen.getByRole('combobox', { name: 'Team' })
+    const before = (input as HTMLInputElement).value
+    expect(before).not.toBe('')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(input).toHaveValue(before)
+    expect(onKeyDown).toHaveBeenCalledWith('Escape')
   })
 
   it('reads a row by its label and then its hint', async () => {

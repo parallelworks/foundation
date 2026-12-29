@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { type ReactNode, useState } from 'react'
-import { expect, userEvent, within } from 'storybook/test'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { ContextMenuProvider, useOpenMenu } from '../components/ContextMenu'
+import { Modal } from '../components/Modal'
+import { SearchInput } from '../components/SearchInput'
 import {
   AddIcon,
   FileTextIcon,
@@ -11,15 +14,21 @@ import {
   MoreIcon,
   PinFilledIcon,
   ProjectIcon,
+  SearchIcon,
   SettingsIcon,
 } from '../icons'
 import {
   AppFrame,
+  AppFrameListTakeover,
   AppFrameNavGroup,
   AppFrameNavItem,
+  AppFrameNavSwitch,
   type AppFrameProps,
+  AppFrameTakeover,
+  AppFrameTakeoverBack,
   AppFrameToggle,
   useAppFrame,
+  useAppFrameTakeover,
 } from './index'
 
 function Header() {
@@ -40,12 +49,30 @@ function Header() {
     </header>
   )
 }
-function Demo(args: AppFrameProps) {
+/** `loadMs` makes each page take that long to load, with `navigating` set meanwhile. */
+function Demo({ loadMs, ...args }: AppFrameProps & { loadMs?: number }) {
   const [active, setActive] = useState('Projects')
   const [pinned, setPinned] = useState(['Climate research', 'Materials lab'])
+  const [loading, setLoading] = useState(false)
+  // The page on its way: a later choice replaces it, as a router drops a navigation it overtakes.
+  const load = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(load.current), [])
+  const go = (label: string) => {
+    if (loadMs === undefined) {
+      setActive(label)
+      return
+    }
+    clearTimeout(load.current)
+    setLoading(true)
+    load.current = setTimeout(() => {
+      setActive(label)
+      setLoading(false)
+    }, loadMs)
+  }
   return (
     <AppFrame
       {...args}
+      navigating={loadMs === undefined ? args.navigating : loading}
       navigationKey={active}
       brand={
         args.brand ??
@@ -69,13 +96,14 @@ function Demo(args: AppFrameProps) {
               label={label}
               icon={<Icon />}
               selected={active === label}
-              onClick={() => setActive(label)}
+              onClick={() => go(label)}
             />
           ))}
           <AppFrameNavGroup
             label="Pinned"
             icon={<PinFilledIcon />}
             selected={pinned.includes(active)}
+            count={pinned.length}
           >
             {pinned.map((label) => (
               <AppFrameNavItem
@@ -83,7 +111,7 @@ function Demo(args: AppFrameProps) {
                 label={label}
                 icon={<ListViewIcon />}
                 selected={active === label}
-                onClick={() => setActive(label)}
+                onClick={() => go(label)}
                 action={
                   <button
                     type="button"
@@ -165,6 +193,7 @@ const meta = {
     className: { control: 'text' },
     style: { control: 'object' },
     banner: { control: 'text' },
+    navigating: { control: 'boolean' },
     brand: { control: false },
     navigation: { control: false },
     header: { control: false },
@@ -250,6 +279,264 @@ function DetailsDemo({ items = sessions, ...args }: AppFrameProps & { items?: ty
     </AppFrame>
   )
 }
+const takeoverGroups = [
+  {
+    key: 'needs',
+    label: 'Needs you',
+    rows: [{ key: 'pool', label: 'Resize the node pool', detail: 'Needs approval', time: '2m' }],
+  },
+  {
+    key: 'recent',
+    label: 'Recent',
+    rows: [
+      { key: 'flaky', label: 'Flaky sign-in test', time: '3h' },
+      { key: 'report', label: 'Queue time report', time: '1d' },
+    ],
+  },
+]
+const LONG_GROUPS: [string, number][] = [
+  ['Needs you', 4],
+  ['Pinned', 6],
+  ['Cluster upgrades', 14],
+  ['Docs site', 9],
+  ['Running', 7],
+  ['Today', 28],
+  ['Yesterday', 33],
+  ['Previous 7 days', 45],
+  ['Older', 60],
+]
+const TASKS = [
+  'Fix the flaky sign-in test',
+  'Resize the node pool',
+  'Queue time report',
+  'Upgrade the cluster to the latest release',
+  'Investigate slow builds',
+  'Write docs for storage mounts',
+  'Migrate the billing export',
+  'Add retries to the uploader',
+  'Clean up old snapshots',
+  'Tune the scheduler limits',
+  'Review access rules',
+  'Profile memory in the worker',
+]
+const AGES = ['now', '2m', '14m', '1h', '3h', '9h', '1d', '2d', '5d', '2w', '1mo']
+/** The first `rows` of a long list, in groups as a busy one has them. */
+function longTakeoverGroups(rows: number) {
+  let next = 0
+  return LONG_GROUPS.map(([label, size]) => ({
+    key: label.toLowerCase().replaceAll(' ', '-'),
+    label,
+    rows: Array.from({ length: Math.max(0, Math.min(size, rows - next)) }, () => {
+      const n = next++
+      return {
+        key: `s${n + 1}`,
+        label: `${TASKS[n % TASKS.length]} ${Math.floor(n / TASKS.length) + 1}`,
+        time: AGES[(n * 5) % AGES.length],
+        ...(n % 3 === 0 ? { detail: n % 2 ? 'Needs approval' : 'build-01' } : {}),
+      }
+    }),
+  })).filter((group) => group.rows.length > 0)
+}
+const listSwitchItems = [
+  { href: '/sessions', label: 'Sessions', icon: <ListViewIcon />, selected: true },
+  { href: '/notes', label: 'Notes', icon: <FileTextIcon />, selected: false },
+]
+function SessionsPage({
+  empty,
+  top,
+  header,
+  groupsStorageKey,
+  rows,
+}: {
+  empty: boolean
+  top: boolean
+  header: boolean
+  groupsStorageKey: string
+  rows: number | undefined
+}) {
+  const groups = rows === undefined ? takeoverGroups : longTakeoverGroups(rows)
+  const [open, setOpen] = useState<string | null>(rows === undefined ? 'flaky' : 's150')
+  const [searching, setSearching] = useState(false)
+  const [query, setQuery] = useState('')
+  const openMenu = useOpenMenu()
+  return (
+    <>
+      <AppFrameListTakeover
+        header={header && <AppFrameNavSwitch label="Lists" items={listSwitchItems} />}
+        newItem={{ label: 'New session', selected: open === null, onClick: () => setOpen(null) }}
+        top={
+          top && (
+            <AppFrameNavItem
+              label="Search sessions"
+              icon={<SearchIcon />}
+              aria-haspopup="dialog"
+              onClick={() => setSearching(true)}
+            />
+          )
+        }
+        groups={
+          empty
+            ? []
+            : groups.map((group) => ({
+                ...group,
+                rows: group.rows.map((row) => ({
+                  ...row,
+                  selected: row.key === open,
+                  onClick: () => setOpen(row.key),
+                  menuItems: [{ label: 'Archive', onClick: () => {} }],
+                })),
+              }))
+        }
+        groupsStorageKey={groupsStorageKey}
+        empty={<p style={{ padding: '8px 12px', fontSize: 13 }}>No sessions yet</p>}
+        openMenu={openMenu}
+      >
+        <Modal
+          open={searching}
+          onClose={() => setSearching(false)}
+          title="Search sessions"
+          size="sm"
+          closeButton
+        >
+          <SearchInput label="Search sessions" value={query} onValueChange={setQuery} />
+        </Modal>
+      </AppFrameListTakeover>
+      <div style={{ padding: 24 }}>{open ?? 'New session'}</div>
+    </>
+  )
+}
+type TakeoverArgs = AppFrameProps & {
+  empty?: boolean
+  top?: boolean
+  header?: boolean
+  groupsStorageKey?: string
+  /** A long list of this many rows, in place of the short one. */
+  rows?: number
+}
+function TakeoverDemo({
+  empty = false,
+  top = false,
+  header = false,
+  groupsStorageKey = 'storyTakeoverGroups',
+  rows,
+  ...args
+}: TakeoverArgs) {
+  // The story's page always has a list; a host also asks for a narrow viewport.
+  const takeover = useAppFrameTakeover(true)
+  return (
+    <ContextMenuProvider>
+      <AppFrameTakeover value={takeover.takeover}>
+        <AppFrame
+          {...args}
+          brand={
+            takeover.active ? (
+              <AppFrameTakeoverBack onBack={takeover.showNavigation} />
+            ) : (
+              <strong style={{ display: 'block', padding: '6px 0' }}>Workspace</strong>
+            )
+          }
+          navigation={
+            takeover.active ? (
+              takeover.navigation
+            ) : (
+              <nav aria-label="Main navigation">
+                <AppFrameNavItem label="Inbox" icon={<InboxIcon />} />
+                <AppFrameNavItem label="Sessions" icon={<ListViewIcon />} selected />
+                <AppFrameNavItem label="Settings" icon={<SettingsIcon />} />
+              </nav>
+            )
+          }
+          header={<Header />}
+        >
+          <SessionsPage
+            empty={empty}
+            top={top}
+            header={header}
+            groupsStorageKey={groupsStorageKey}
+            rows={rows}
+          />
+        </AppFrame>
+      </AppFrameTakeover>
+    </ContextMenuProvider>
+  )
+}
+/** A page's own list takes the place of the app's navigation, with a way back to it, rather than open a second drawer. Each row keeps its menu behind a button that is always shown. */
+export const ListTakeover: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { empty: false, top: false, header: false },
+  argTypes: {
+    empty: { control: 'boolean' },
+    top: { control: 'boolean' },
+    header: { control: 'boolean', description: 'An `AppFrameNavSwitch` above the new item' },
+  },
+}
+/** A switch above the list moves between it and a sibling's, such as two kinds of list that share the navigation. The open one is the current page, in a tonal thumb, so the navigation's fill stays with the open row. */
+export const ListTakeoverSwitch: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { empty: false, top: true, header: true },
+  play: async ({ canvasElement }) => {
+    const lists = within(canvasElement).getByRole('navigation', { name: 'Lists' })
+    await expect(within(lists).getByRole('link', { name: 'Sessions' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await expect(within(lists).getByRole('link', { name: 'Notes' })).not.toHaveAttribute(
+      'aria-current',
+    )
+  },
+}
+/** In the rail, the switch's items are the navigation's icon items, named by their tooltips, and
+ *  Main menu is its arrow alone. */
+export const ListTakeoverSwitchRail: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { empty: false, top: true, header: true, defaultExpanded: false },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Main menu' })).toBeVisible()
+    const lists = canvas.getByRole('navigation', { name: 'Lists' })
+    await expect(within(lists).getByRole('link', { name: 'Sessions' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  },
+}
+/** With nothing to list, the page says so under the item that starts one. */
+export const ListTakeoverEmpty: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { empty: true },
+}
+/** The page can put more items under the one that starts a new one, such as one that opens its search. */
+export const ListTakeoverMoreItems: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { empty: false, top: true },
+}
+/** In a phone's drawer, a long list draws the rows through the reader's place first and the rest
+ *  once those show, or all at once when that place is far down, as here. The drawer opens where
+ *  the reader left the list, scrolled the least that shows the selected row: here the 150th. */
+export const ListTakeoverLong: StoryObj<TakeoverArgs> = {
+  render: TakeoverDemo,
+  args: { top: true, rows: 206, groupsStorageKey: 'storyTakeoverLongGroups' },
+  argTypes: { rows: { control: { type: 'number', min: 0, max: 206 } } },
+}
+const TAKEOVER_FOLDED_KEY = 'storyTakeoverFoldedGroups'
+/** A group's heading folds its rows away and brings them back, and the list remembers which
+ *  groups are folded, in the same place as the list it stands in for. A folded group shows how
+ *  many rows it holds. Recent starts folded here. */
+export const ListTakeoverFoldedGroups: StoryObj<TakeoverArgs & { folded: string[] }> = {
+  args: { folded: ['recent'] },
+  argTypes: {
+    folded: {
+      control: 'check',
+      options: takeoverGroups.map((group) => group.key),
+      description: 'The groups the list remembers folded (`groupsStorageKey`)',
+    },
+  },
+  render: ({ folded, ...args }) => {
+    localStorage.setItem(TAKEOVER_FOLDED_KEY, JSON.stringify(folded))
+    return <TakeoverDemo key={folded.join()} {...args} groupsStorageKey={TAKEOVER_FOLDED_KEY} />
+  },
+}
+
 /** Items can carry a second line, and need no icon: a row with none starts at its label, and the rail shows its first letter. */
 export const ItemDetails: Story = { render: DetailsDemo }
 /** A long label ends in an ellipsis and leaves the row's action inside the sidebar, with a second line or without one. */
@@ -425,6 +712,17 @@ export const ShortSidebar: Story = {
   args: { ...NarrowLabels.args, style: { height: 200 } },
 }
 export const FullBleed: Story = { args: { fullBleed: true } }
+/** While the next page loads, `navigating` runs a thin bar along the top of the content, over
+ *  the header. Here each page in the navigation takes 1.5 seconds to load. */
+export const Navigating: Story = {
+  render: (args) => <Demo {...args} loadMs={1500} />,
+  play: async ({ canvasElement }) => {
+    const bar = () => canvasElement.querySelector('.pw-frame-surface [data-navigation-progress]')
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Settings' }))
+    await waitFor(() => expect(bar()).not.toBeNull())
+    await waitFor(() => expect(bar()).toBeNull(), { timeout: 4000 })
+  },
+}
 export const FixedWidth: Story = { args: { resizable: false } }
 export const ControlledResize: Story = {
   render: (args) => {
@@ -520,6 +818,83 @@ export const SectionNavigation: Story = {
         </div>
       </AppFrame>
     )
+  },
+}
+const jumpSections = Array.from({ length: 12 }, (_, s) => s + 1).map((n) => ({
+  id: `section-${n}`,
+  title: `Section ${n}`,
+  settings: Array.from({ length: 6 }, (_, r) => `Setting ${n}.${r + 1}`),
+}))
+const visuallyHidden = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const
+/** A jump to a section of a long page, as a fragment link or `scrollIntoView()` makes, scrolls
+ *  the page alone: the frame around it stays in place, its brand and header in view, even when
+ *  the page holds visually hidden labels far below the fold. */
+export const JumpToSection: Story = {
+  args: {
+    banner: (
+      <div
+        style={{
+          padding: '6px 16px',
+          background: 'var(--theme-accent)',
+          color: 'var(--theme-accent-text)',
+        }}
+      >
+        Scheduled maintenance on Saturday, 09:00–10:00 UTC.
+      </div>
+    ),
+  },
+  render: (args) => (
+    <AppFrame
+      {...args}
+      brand={<strong style={{ display: 'block', padding: '6px 0' }}>Workspace</strong>}
+      navigation={
+        <nav aria-label="Main navigation">
+          <AppFrameNavItem label="Settings" icon={<SettingsIcon />} selected />
+        </nav>
+      }
+      footer={<AppFrameToggle />}
+      header={<Header />}
+    >
+      <div style={{ padding: 24 }}>
+        <button
+          type="button"
+          onClick={() => document.getElementById('section-12')?.scrollIntoView({ block: 'start' })}
+        >
+          Jump to Section 12
+        </button>
+        {jumpSections.map(({ id, title, settings }) => (
+          <section key={id} id={id} style={{ paddingTop: 24 }}>
+            <h2 style={{ fontSize: 16, fontWeight: 600, marginBottom: 8 }}>{title}</h2>
+            {settings.map((setting) => (
+              <div
+                key={setting}
+                style={{ padding: '8px 0', borderTop: '1px solid var(--theme-border)' }}
+              >
+                <span style={visuallyHidden}>Index </span>
+                {setting}
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </AppFrame>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Jump to Section 12' }))
+    const main = canvasElement.querySelector('main')
+    await waitFor(() => expect(main?.scrollTop).toBeGreaterThan(0))
+    for (const part of ['.pw-frame-body', '.pw-frame-surface']) {
+      await expect(canvasElement.querySelector(part)?.scrollTop).toBe(0)
+    }
+    await expect(canvas.getByText('Workspace')).toBeVisible()
   },
 }
 export const Banner: Story = {

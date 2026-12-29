@@ -1,7 +1,7 @@
 import { PreviewCard } from '@base-ui/react/preview-card'
 import type { PointerEventHandler, ReactElement, ReactNode, SyntheticEvent } from 'react'
 import { cardClassName, positionerClassName } from './floating'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 /** What a hover card opens from: its own anchor, which opens it on hover or focus,
  *  or an element the host watches itself and opens it at, such as a term in
@@ -23,6 +23,10 @@ type HoverCardOpener =
 export type HoverCardProps = HoverCardOpener & {
   /** Mounted only while open, so a card that loads its own data loads on first hover. */
   card: ReactNode
+  /** The side it opens on, its start level with the anchor's: `bottom` unless given. `right`
+   *  suits an anchor in a list, whose next rows a card below would cover. It takes the other
+   *  side where there is no room. */
+  side?: 'bottom' | 'right' | undefined
   /** Opens on first render, for stories and screenshots. */
   defaultOpen?: boolean
   /** Open from outside, as with `at`. */
@@ -60,13 +64,13 @@ export function HoverCard({
   card,
   children,
   at,
+  side = 'bottom',
   defaultOpen = false,
   open,
   onOpenChange,
   onPointerEnter,
   onPointerLeave,
 }: HoverCardProps) {
-  const portal = usePopupContainer()
   const delegated = at !== undefined
   // Opened at an element, it is closed while there is none to open at.
   const shown = delegated ? Boolean(open && at) : open
@@ -77,13 +81,14 @@ export function HoverCard({
       {...(onOpenChange ? { onOpenChange: (next: boolean) => onOpenChange(next) } : {})}
     >
       {children && <PreviewCard.Trigger delay={350} closeDelay={150} render={children} />}
-      <PreviewCard.Portal {...portal}>
+      <PopupPortal as={PreviewCard.Portal}>
         <PreviewCard.Positioner
-          side="bottom"
+          side={side}
           align="start"
           sideOffset={8}
           collisionPadding={8}
           {...(at ? { anchor: at } : {})}
+          positionMethod="fixed"
           className={positionerClassName}
         >
           <PreviewCard.Popup
@@ -95,7 +100,7 @@ export function HoverCard({
             {card}
           </PreviewCard.Popup>
         </PreviewCard.Positioner>
-      </PreviewCard.Portal>
+      </PopupPortal>
     </PreviewCard.Root>
   )
 }

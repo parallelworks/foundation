@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { AttachmentRef } from '../types'
+import { ImageUploadProgress } from './ImageUploadProgress'
 import MessageAttachments from './MessageAttachments'
 
 const PREVIEW = 'data:image/png;base64,iVBORw0KGgo='
@@ -31,6 +32,12 @@ class FakeImage {
   constructor() {
     loads.push(this)
   }
+  decode() {
+    return new Promise<void>((resolve, reject) => {
+      this.onload = resolve
+      this.onerror = () => reject(new Error('undecodable'))
+    })
+  }
 }
 
 beforeEach(() => {
@@ -45,6 +52,39 @@ afterEach(() => {
 function viewerImage(name: string) {
   return within(screen.getByRole('dialog', { name })).getByRole('img', { name })
 }
+
+it('matches progress by ID even when links and buttons share a preview', async () => {
+  const message = (
+    <MessageAttachments
+      attachments={[image('a', { previewUrl: PREVIEW }), image('b', { previewUrl: PREVIEW })]}
+      downloadUrl={(id) => (id === 'a' ? download(id) : '')}
+    />
+  )
+  const show = (percentages: Map<string, number>) => (
+    <ImageUploadProgress percentages={percentages} label={(id) => `Sending ${id}`}>
+      {message}
+    </ImageUploadProgress>
+  )
+  const { rerender } = render(
+    show(
+      new Map([
+        ['b', 25],
+        ['a', 75],
+      ]),
+    ),
+  )
+  const link = screen.getByRole('link', { name: 'a.png' })
+  const button = screen.getByRole('button', { name: 'b.png' })
+  expect(link).toHaveStyle({ '--pw-image-sent': '75%' })
+  expect(button).toHaveStyle({ '--pw-image-sent': '25%' })
+  fireEvent.click(button)
+  await screen.findByRole('dialog', { name: 'b.png' })
+  rerender(show(new Map()))
+  expect(link).not.toHaveClass('pw-image-upload')
+  expect(button).not.toHaveClass('pw-image-upload')
+  expect(screen.queryByRole('progressbar')).toBeNull()
+  expect(viewerImage('b.png')).toHaveAttribute('src', PREVIEW)
+})
 
 describe('message image viewer', () => {
   it('opens on a plain click and closes on its close button, returning focus to the thumbnail', async () => {
@@ -91,6 +131,42 @@ describe('message image viewer', () => {
     expect(screen.getByRole('link', { name: 'a.png' })).toHaveAttribute('href', '/dl/a')
     for (const link of document.querySelectorAll('a')) {
       expect(link.getAttribute('href')).not.toBe(PREVIEW)
+    }
+  })
+
+  // An image holds no room until it loads, so a browser would load every picture of a long
+  // conversation at once, and the conversation would move as each arrived.
+  it.each([
+    ['wider than it is tall', 640, 400, '200px', '125px'],
+    ['taller than it is wide', 400, 640, '125px', '200px'],
+    ['smaller than a thumbnail', 120, 80, '120px', '80px'],
+  ])('holds the place of a preview %s at the size it will draw', (_, width, height, w, h) => {
+    render(
+      <MessageAttachments
+        attachments={[
+          image('a', { previewUrl: '/previews/a', previewWidth: width, previewHeight: height }),
+        ]}
+        downloadUrl={download}
+      />,
+    )
+    const thumbnail = screen.getByRole('img', { name: 'a.png' })
+    expect(thumbnail).toHaveStyle({ width: w, height: h })
+    expect(thumbnail).toHaveAttribute('loading', 'lazy')
+  })
+
+  it("leaves a thumbnail to its picture when the preview's size is unknown, or it shows the file itself", () => {
+    render(
+      <MessageAttachments
+        attachments={[
+          image('unsized', { previewUrl: PREVIEW }),
+          image('half', { previewUrl: PREVIEW, previewWidth: 640 }),
+          image('file', { previewWidth: 640, previewHeight: 400 }),
+        ]}
+        downloadUrl={download}
+      />,
+    )
+    for (const name of ['unsized.png', 'half.png', 'file.png']) {
+      expect(screen.getByRole('img', { name }).getAttribute('style')).toBeNull()
     }
   })
 
@@ -408,4 +484,70 @@ describe('message image viewer zoom', () => {
     const reopened = await screen.findByRole('dialog', { name: 'b.png' })
     expect(within(reopened).getByText('100%')).toBeInTheDocument()
   })
+})
+
+it.each(['onload', 'onerror'] as const)(
+  'keeps an uploaded picture on screen until the one that takes its place is ready (%s)',
+  async (settled) => {
+    const picked = image('[Image #1]', { previewUrl: 'blob:picked' })
+    const { rerender } = render(<MessageAttachments attachments={[picked]} />)
+    const picture = screen.getByRole('img')
+
+    const uploaded = image('/files/1', { previewUrl: PREVIEW, filename: '[Image #1].png' })
+    rerender(<MessageAttachments attachments={[uploaded]} />)
+    expect(screen.getByRole('img')).toBe(picture)
+    expect(picture).toHaveAttribute('src', 'blob:picked')
+
+    await act(async () => loads.at(-1)?.[settled]?.())
+    expect(screen.getByRole('img')).toBe(picture)
+    expect(picture).toHaveAttribute('src', PREVIEW)
+  },
+)
+
+it('starts from the picture on screen when it becomes a link to the file', async () => {
+  const link = (id: string) => (id.startsWith('/files/') ? id : '')
+  const { rerender } = render(
+    <MessageAttachments
+      attachments={[image('[Image #1]', { previewUrl: 'blob:picked' })]}
+      downloadUrl={link}
+    />,
+  )
+  expect(screen.queryByRole('link')).not.toBeInTheDocument()
+
+  rerender(
+    <MessageAttachments
+      attachments={[image('/files/1', { previewUrl: PREVIEW })]}
+      downloadUrl={link}
+    />,
+  )
+  const picture = within(screen.getByRole('link')).getByRole('img')
+  expect(picture).toHaveAttribute('src', 'blob:picked')
+  await act(async () => loads.at(-1)?.onload?.())
+  expect(picture).toHaveAttribute('src', PREVIEW)
+})
+
+it('swaps a picture at once where the browser cannot decode it ahead', async () => {
+  vi.stubGlobal(
+    'Image',
+    class {
+      src = ''
+    },
+  )
+  const { rerender } = render(
+    <MessageAttachments attachments={[image('a', { previewUrl: 'blob:picked' })]} />,
+  )
+  await act(async () =>
+    rerender(<MessageAttachments attachments={[image('a', { previewUrl: PREVIEW })]} />),
+  )
+  expect(screen.getByRole('img')).toHaveAttribute('src', PREVIEW)
+})
+
+it('never shows a picture in the place of another once one before it goes', () => {
+  const [first, second] = [
+    image('a', { previewUrl: 'blob:first' }),
+    image('b', { previewUrl: 'blob:second' }),
+  ]
+  const { rerender } = render(<MessageAttachments attachments={[first, second]} />)
+  rerender(<MessageAttachments attachments={[second]} />)
+  expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:second')
 })

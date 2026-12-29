@@ -1246,6 +1246,36 @@ export const Captions: StoryObj = {
   },
 }
 
+function UnreadableNumberDemo() {
+  const [hours, setHours] = useState<number | null>(null)
+  return (
+    <div className="flex max-w-xs flex-col gap-3">
+      <Field label="Hours" error={hours === null ? 'Enter a number, such as 12.5.' : undefined}>
+        <NumberInput locale="en-US" value={hours} onValueChange={setHours} />
+      </Field>
+      <NumberInput aria-label="Days" locale="en-US" defaultValue={1} />
+    </div>
+  )
+}
+
+/** A comma that can't be a thousands separator, as in `12,5` in English, isn't dropped to read
+ *  125: the value is null, for the field's own error, and the text stays, marked invalid, to be
+ *  corrected. */
+export const UnreadableNumber: StoryObj = {
+  render: () => <UnreadableNumberDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of ['Hours', 'Days']) {
+      const input = canvas.getByRole('textbox', { name })
+      await userEvent.clear(input)
+      await userEvent.type(input, '12,5')
+      await userEvent.tab()
+      await expect(input).toHaveValue('12,5')
+      await expect(input).toHaveAttribute('aria-invalid', 'true')
+    }
+  },
+}
+
 interface ReadOnlyArgs {
   layout: FieldLayout
   size: FieldBoxSize

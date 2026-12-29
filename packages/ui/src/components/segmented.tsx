@@ -67,13 +67,16 @@ export function segmentGroupClassName({ fill, iconOnly }: SegmentLayout) {
   )
 }
 
+// A segment lights, dims and takes the selection at once. Segments sit 2px
+// apart, and a fade across that gap lit both of a pair partly at once, which
+// read as a flicker when a pointer moved back and forth between them.
 export function segmentClassName(
   current: boolean,
   { fill, iconOnly, size = 'md' }: SegmentLayout,
   tone?: SegmentTone | undefined,
 ) {
   return cx(
-    'relative flex min-w-0 cursor-pointer items-center justify-center rounded-md font-medium transition-colors duration-150 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--theme-focus) data-disabled:cursor-not-allowed data-disabled:opacity-50',
+    'relative flex min-w-0 cursor-pointer items-center justify-center rounded-md font-medium focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--theme-focus) data-disabled:cursor-not-allowed data-disabled:opacity-50',
     current
       ? 'bg-(--theme-panel-bg) shadow-sm ring-1 ring-(--theme-border)'
       : 'hover:not-data-disabled:bg-(--theme-hover)',

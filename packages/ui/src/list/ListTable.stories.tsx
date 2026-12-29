@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
-import { expect, fireEvent, screen, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, screen, userEvent, waitFor, within } from 'storybook/test'
 import { type OpenMenu, useContextMenu } from '../components/ContextMenu'
 import type { MenuEntry } from '../components/MenuEntries'
 import { StatusBadge } from '../components/StatusBadge'
+import { StatusLabel } from '../components/StatusLabel'
 import { Table } from '../components/Table'
 import { FileTextIcon, StopIcon } from '../icons'
 import { GroupRow, ListRow, ListRowActionsProvider } from './ListPage'
@@ -239,4 +240,98 @@ function LinkedRowsDemo({ selecting, alwaysShowActions }: LinkedRowsArgs) {
       {contextMenu}
     </div>
   )
+}
+
+const LONG_NAMES = [
+  'quarterly-capacity-planning-and-forecasting-northeast-region-archive-tier',
+  'Quarterly capacity planning and forecasting, northeast region, standard tier',
+]
+
+function LongNamesDemo() {
+  return (
+    <div className="max-w-md">
+      <Table {...listTableProps}>
+        <Table.Header>Name</Table.Header>
+        <Table.Header>Status</Table.Header>
+        {LONG_NAMES.map((name, i) => (
+          <ListRow
+            key={name}
+            href={`/projects/${i}`}
+            items={[]}
+            goTo={() => {}}
+            openMenu={() => {}}
+          >
+            <NameCell
+              icon={<FileTextIcon />}
+              name={name}
+              subtitle="aws · us-east-1"
+              href={`/projects/${i}`}
+            />
+            <Table.Item>
+              <StatusBadge variant="success">ready</StatusBadge>
+            </Table.Item>
+          </ListRow>
+        ))}
+      </Table>
+    </div>
+  )
+}
+
+/** A name wider than its column stays on one line, and shows whole in a tooltip on hover or when
+ *  the keyboard reaches the row's link. */
+export const LongNames: StoryObj = {
+  render: () => <LongNamesDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.tab()
+    await expect(canvas.getAllByRole('link')[0]).toHaveFocus()
+    if (window.matchMedia('(width >= 40rem) and (pointer: fine)').matches) {
+      await waitFor(() => expect(screen.getAllByText(LONG_NAMES[0] as string)).toHaveLength(2))
+    }
+  },
+}
+
+/** On a phone, a badge that has no room beside a long name goes whole under it. */
+export const BadgeBesideALongName: StoryObj = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: () => (
+    <div className="w-48">
+      <Table {...listTableProps}>
+        <Table.Header>Name</Table.Header>
+        <ListRow href="/centers/a" items={[]} goTo={() => {}} openMenu={() => {}}>
+          <NameCell
+            icon={<FileTextIcon />}
+            name={LONG_NAMES[0]}
+            badge={<StatusLabel>Retired</StatusLabel>}
+            href="/centers/a"
+          />
+        </ListRow>
+      </Table>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const label = within(canvasElement).getByText('Retired')
+    await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    if (window.matchMedia('(width < 40rem)').matches) {
+      const name = within(canvasElement).getByText(LONG_NAMES[0] as string)
+      await expect(label.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        name.getBoundingClientRect().bottom,
+      )
+    }
+    await expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(
+      (canvasElement.querySelector('td') as HTMLElement).getBoundingClientRect().right,
+    )
+  },
+}
+
+/** On a phone, where nothing hovers to show a cut name's tooltip, a long name wraps in full. */
+export const LongNamesOnPhone: StoryObj = {
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  render: () => <LongNamesDemo />,
+  play: async ({ canvasElement }) => {
+    const name = within(canvasElement).getByText(LONG_NAMES[0] as string)
+    if (window.matchMedia('(width < 40rem)').matches) {
+      await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth)
+    }
+  },
 }

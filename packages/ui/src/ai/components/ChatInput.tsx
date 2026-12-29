@@ -1,19 +1,30 @@
 import {
+  type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
+import { useMediaQuery } from '../../components/useNarrow'
 import { cx } from '../../cx'
 import { ArrowUpIcon, StopIcon } from '../../icons'
 import { useChat } from '../core/ChatProvider'
 import { useChatConfig } from '../core/config'
+import type { ComposerPastes, PasteCard } from '../core/pasteCards'
+import { joinPastes } from '../core/pastes'
+import {
+  type ComposerRecall,
+  createTakeBack,
+  joinTakenBack,
+  type TakeBackHost,
+} from '../core/takeBack'
 import useDragDrop from '../core/useDragDrop'
 import type { AttachmentMeta, MessagePaste } from '../types'
 import AttachmentUpload, { type Attachment, type AttachmentUploadHandle } from './AttachmentUpload'
@@ -21,10 +32,15 @@ import ComposerAddMenu from './ComposerAddMenu'
 import { ComposerContext, ComposerControls, ComposerSettings } from './ComposerChrome'
 import { clearDraft, readDraft, storeDraft, sweepDrafts } from './chatDraft'
 import DragOverlay from './DragOverlay'
+import { EmojiMenu, useEmojiMenu } from './EmojiMenu'
+import { closeShortcode } from './emojiShortcode'
 import { PasteFileCard } from './PastedText'
-import { SlashMenu, type SlashMenuConfig, useSlashMenu } from './SlashMenu'
+import { SlashArgumentHint, SlashMenu, type SlashMenuConfig, useSlashMenu } from './SlashMenu'
+import { isShellLine, shellText } from './shellLine'
 import { type ComposerHistory, useComposerHistory } from './useComposerHistory'
-import { type ComposerPastes, type PasteCard, usePasteCards } from './usePasteCards'
+import { usePasteCards } from './usePasteCards'
+
+export type { ComposerRecall, RecalledMessage } from '../core/takeBack'
 
 interface ChatInputProps {
   /** The box empties at once. Answering false, or with a promise of false or
@@ -35,9 +51,13 @@ interface ChatInputProps {
     attachmentMeta?: AttachmentMeta,
     pastes?: MessagePaste[],
   ) => unknown
-  /** ↑ and ↓ in an empty box step through what was sent in this tab, failed
-   *  sends included. Takes ↑ over from onEditLastMessage. */
+  /** ↑ and ↓ in an empty box step through what was sent: the history's seed
+   *  and what this tab sent, failed sends included. Takes ↑ over from
+   *  onEditLastMessage. */
   history?: ComposerHistory | undefined
+  /** ↑ in an empty box takes back what was sent but not read yet, ahead of
+   *  the history, and puts it back in the box with its pastes. */
+  recall?: ComposerRecall | undefined
   disabled?: boolean
   placeholder?: string | undefined
   conversationId?: string
@@ -46,6 +66,9 @@ interface ChatInputProps {
   allowEmpty?: boolean
   /** Attach, paste, and drop files. Off for a target that takes text only. */
   attachments?: boolean
+  /** Files picked from the +, dropped on the composer or pasted into it go to
+   *  the host in place of the chat's attachments. */
+  files?: ComposerFiles | undefined
   /** Hold sending until the provider's selected model is one it can serve.
    *  Off when the target picks its own model. */
   requireModel?: boolean
@@ -54,6 +77,11 @@ interface ChatInputProps {
   sendTestId?: string
   /** Offers the host's slash commands as the input starts with /. */
   slash?: SlashMenuConfig | undefined
+  /** The host runs a message starting with `!` as a shell command, as a
+   *  terminal's shell mode does: a `!` typed first becomes the box's prompt,
+   *  the hint line says what Enter does, and ↑ walks only shell commands.
+   *  Backspace at the command's start, or Escape on an empty one, leaves it. */
+  shell?: boolean | undefined
   /** Cards above everything else, such as a warning about this turn. */
   notices?: ReactNode
   /** Sits where a terminal's spinner line would, just above the box. */
@@ -79,9 +107,22 @@ interface ChatInputProps {
   ref?: Ref<ChatInputHandle> | undefined
 }
 
+/** Files the host takes itself, such as images a session saves where it runs. */
+export interface ComposerFiles {
+  /** The types the picker offers, as a file input's `accept`. */
+  accept?: string | undefined
+  onAdd: (files: File[]) => void
+}
+
 export interface ChatInputHandle {
   addFiles: (files: FileList | File[]) => void
   focus: () => void
+  /** Takes back what waits into the box, ahead of anything typed there;
+   *  resolves once it is there, to whether anything came back. `focus: false`
+   *  is for a take the person did not ask for: focus held elsewhere stays
+   *  there. `ifEmpty` takes nothing while the box holds something the person
+   *  put there, as a terminal refills only an empty line. */
+  recall: (options?: { focus?: boolean; ifEmpty?: boolean }) => Promise<boolean>
 }
 
 /** An optional box that is still empty should not wear the filled look of
@@ -104,6 +145,29 @@ function sendability({
   const canSend =
     (hasText || canFlushQueue || allowEmpty) && !disabled && modelReady && pendingCount === 0
   return { canSend, emphasized: canSend && (hasText || !allowEmpty) }
+}
+
+/** Backspace at the very start of a shell command leaves shell mode, as deleting a
+ *  typed `!` would, and Escape leaves an empty one before it reaches a running turn. */
+function leavesShell(e: KeyboardEvent<HTMLTextAreaElement>, command: string): boolean {
+  if (e.nativeEvent.isComposing) {
+    return false
+  }
+  const { selectionStart, selectionEnd } = e.currentTarget
+  if (e.key === 'Backspace') {
+    return selectionStart === 0 && selectionEnd === 0
+  }
+  return e.key === 'Escape' && command === ''
+}
+
+/** Takes a `!` typed or pasted first as the prompt, leaving the box what follows it, caret and all. */
+function enterShell(el: HTMLTextAreaElement): string {
+  const cut = el.value.indexOf('!') + 1
+  const caret = Math.max(0, el.selectionStart - cut)
+  const command = el.value.slice(cut)
+  el.value = command
+  el.setSelectionRange(caret, caret)
+  return `!${command}`
 }
 
 function keyAction(
@@ -140,7 +204,7 @@ function SendButton({
       disabled={!enabled}
       data-testid={testId}
       className={cx(
-        'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95',
+        'flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-[background-color,color,scale] duration-150 active:scale-95',
         emphasized ? 'theme-accent hover:opacity-90' : 'chat-send-idle',
         !enabled && 'cursor-not-allowed active:scale-100',
       )}
@@ -168,9 +232,33 @@ function streamControls(chat: ReturnType<typeof useChat>, turn: ChatInputProps['
   }
 }
 
-function fitToContent(el: HTMLTextAreaElement) {
+/** Sizes the box to its text, given the text it was last sized to, or null to measure it afresh. */
+export function fitToContent(el: HTMLTextAreaElement, fittedText: string | null) {
+  // A box at its one row can only grow, and so can one whose text only gained some at its end:
+  // then one read sizes it, and a key that adds no line writes nothing. Text put in before the
+  // end can take a line away: a space inside a word too long for its line lets the word's start
+  // back onto the line above. An emptied box shows its placeholder, which may wrap, so text put
+  // into one is measured afresh.
+  if (el.style.height === '' || (fittedText && el.value.startsWith(fittedText))) {
+    const height = el.scrollHeight
+    if (height > el.clientHeight) {
+      el.style.height = `${height}px`
+    }
+    return
+  }
+  // What holds the box keeps its height while the box is measured. Docked in a
+  // transcript at its end, a composer that shrinks for the measurement shortens
+  // the transcript, and the browser scrolls it up to fit.
+  const holder = el.parentElement
+  if (holder) {
+    holder.style.minHeight = `${holder.offsetHeight}px`
+  }
   el.style.height = 'auto'
-  el.style.height = `${el.scrollHeight}px`
+  const height = el.scrollHeight
+  el.style.height = height > el.clientHeight ? `${height}px` : ''
+  if (holder) {
+    holder.style.minHeight = ''
+  }
 }
 
 /** What left the box with a send, kept until the host answers. */
@@ -186,17 +274,20 @@ let draftsSwept = false
 export default function ChatInput({
   onSend,
   history,
+  recall,
   disabled = false,
   placeholder,
   conversationId,
   onEditLastMessage,
   allowEmpty = false,
   attachments: attachmentsWanted = true,
+  files,
   requireModel = true,
   inputLabel,
   sendLabel,
   sendTestId,
   slash,
+  shell = false,
   notices,
   activity,
   context,
@@ -210,8 +301,16 @@ export default function ChatInput({
   ref,
 }: ChatInputProps) {
   const [input, setInput] = useState(() => readDraft(conversationId))
+  // For the emoji and slash menus, which offer what is typed just before the caret; null while
+  // text is selected.
+  const [caret, setCaret] = useState<number | null>(null)
+  // Messages taken back together share the box, so one to forget can be on any line.
+  const forgets = (value: string) => {
+    const skip = history?.skip
+    return !!skip && [value, ...value.split('\n')].some((text) => skip(text.trim()))
+  }
   const saveDraft = (value: string) => {
-    if (history?.skip?.(value.trim())) {
+    if (forgets(value)) {
       clearDraft(conversationId)
     } else {
       storeDraft(conversationId, value)
@@ -229,6 +328,7 @@ export default function ChatInput({
     removeCard,
     takeCards,
     returnCards,
+    savedCards,
     blocking: pastesBlocking,
   } = usePasteCards(pastes, input, (value) => {
     setInput(value)
@@ -241,25 +341,66 @@ export default function ChatInput({
   const chat = useChat()
   const { adapter, flushQueuedMessages, isSelectedModelAvailable, tools, consumeInputFocus } = chat
   const { isStreaming, stopStreaming, queuedCount } = streamControls(chat, turn)
-  const t = useChatConfig().strings.input
+  const { strings: chatStrings, emojiShortcodes } = useChatConfig()
+  const t = chatStrings.input
   const effectivePlaceholder = placeholder ?? t.placeholder
-  const attachmentsAvailable = attachmentsWanted && !!adapter.attachments
+  const shellMode = shell && isShellLine(input)
+  // Drafts, history and sends hold the whole line; the box holds only the command beside its `!` prompt.
+  const boxText = shellMode ? shellText(input) : input
+  const shellHintId = useId()
+  // A phone has no ↑ to press, so only a box with a fine pointer offers it.
+  const finePointer = useMediaQuery('(any-pointer: fine)')
+  const shownPlaceholder =
+    recall?.available && finePointer ? chatStrings.queue.editHint : effectivePlaceholder
+  const attachmentsAvailable = !files && attachmentsWanted && !!adapter.attachments
+  // A box the host holds takes no files, as it takes no typing.
+  const hostTakesFiles = !!files && !disabled
+  const takesFiles = attachmentsAvailable || hostTakesFiles
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const takeBackHost = useRef<TakeBackHost>({
+    recall: () => undefined,
+    box: () => ({ holds: () => false, put: () => {} }),
+  })
+  const [takeBack] = useState(() =>
+    createTakeBack({
+      recall: () => takeBackHost.current.recall(),
+      box: () => takeBackHost.current.box(),
+    }),
+  )
+  const latestFiles = useRef({ files, hostTakesFiles })
+  latestFiles.current = { files, hostTakesFiles }
+
+  const handleFilesDropped = useCallback((dropped: FileList | File[]) => {
+    const host = latestFiles.current
+    if (host.files) {
+      if (host.hostTakesFiles && dropped.length > 0) {
+        host.files.onAdd(Array.from(dropped))
+      }
+      return
+    }
+    setShowAttachments(true)
+    // Use setTimeout to ensure AttachmentUpload is mounted
+    setTimeout(() => {
+      attachmentUploadRef.current?.addFiles(dropped)
+    }, 0)
+  }, [])
 
   // Expose addFiles and focus methods to parent
   useImperativeHandle(
     ref,
     () => ({
-      addFiles: (files: FileList | File[]) => {
-        setShowAttachments(true)
-        setTimeout(() => {
-          attachmentUploadRef.current?.addFiles(files)
-        }, 0)
-      },
+      addFiles: handleFilesDropped,
       focus: () => {
         textareaRef.current?.focus()
       },
+      recall: ({ focus = true, ifEmpty = false } = {}) => {
+        if (focus) {
+          textareaRef.current?.focus()
+        }
+        return takeBack.take({ ifEmpty })
+      },
     }),
-    [],
+    [handleFilesDropped, takeBack],
   )
 
   useEffect(() => {
@@ -288,11 +429,16 @@ export default function ChatInput({
   }, [disabled])
 
   // The box grows with its text. Measured before paint so a new line never
-  // flashes a scrollbar.
+  // flashes a scrollbar. A shell command shows in another font, so a change of
+  // mode measures afresh.
+  const fitted = useRef<{ text: string; shell: boolean } | null>(null)
   // biome-ignore lint/correctness/useExhaustiveDependencies: input is needed to trigger resize
   useLayoutEffect(() => {
-    if (textareaRef.current) {
-      fitToContent(textareaRef.current)
+    const el = textareaRef.current
+    if (el) {
+      const last = fitted.current
+      fitToContent(el, last?.shell === shellMode ? last.text : null)
+      fitted.current = { text: el.value, shell: shellMode }
     }
   }, [input])
   // A change of width rewraps the text, so the height is measured again: a box
@@ -307,11 +453,38 @@ export default function ChatInput({
     const observer = new ResizeObserver(() => {
       if (el.clientWidth !== width) {
         width = el.clientWidth
-        fitToContent(el)
+        fitToContent(el, null)
       }
     })
     observer.observe(el)
     return () => observer.disconnect()
+  }, [])
+  // A font that arrives after the box was measured, such as one a restored draft or the first
+  // shell command waited on, rewraps the text at the same width. WebKit fires no loadingdone,
+  // so a load is followed from its loading event to the set's ready promise.
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    const fonts = el?.ownerDocument.fonts
+    if (!el || !fonts) {
+      return
+    }
+    let live = true
+    let awaited: Promise<FontFaceSet> | undefined
+    const refitOnceLoaded = () => {
+      const ready = fonts.ready
+      if (ready !== awaited) {
+        awaited = ready
+        void ready.then(() => live && fitToContent(el, null))
+      }
+    }
+    if (fonts.status === 'loading') {
+      refitOnceLoaded()
+    }
+    fonts.addEventListener('loading', refitOnceLoaded)
+    return () => {
+      live = false
+      fonts.removeEventListener('loading', refitOnceLoaded)
+    }
   }, [])
 
   // Restore the draft when switching conversations; the initial mount is
@@ -321,6 +494,7 @@ export default function ChatInput({
     if (previousConversationRef.current !== conversationId) {
       previousConversationRef.current = conversationId
       setInput(readDraft(conversationId))
+      setCaret(null)
       takeCards()
     }
   }, [conversationId, takeCards])
@@ -330,11 +504,46 @@ export default function ChatInput({
     saveDraft(value)
   }
 
-  const composerHistory = useComposerHistory(history, input, setInput)
+  const readCaret = (el: HTMLTextAreaElement) =>
+    setCaret(el.selectionStart === el.selectionEnd ? el.selectionStart : null)
+
+  // Written to the box itself so the caret stays beside what was put in instead of jumping to the
+  // end when React applies the new value.
+  const putText = (el: HTMLTextAreaElement, text: string, at: number) => {
+    el.value = text
+    el.setSelectionRange(at, at)
+  }
+
+  const handleChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget
+    if (shell && (shellMode || isShellLine(el.value))) {
+      setInputAndPersist(shellMode ? `!${el.value}` : enterShell(el))
+      readCaret(el)
+      return
+    }
+    // An input method still composing owns the text until it commits.
+    const composing = 'isComposing' in e.nativeEvent && e.nativeEvent.isComposing === true
+    const emoji =
+      composing || !emojiShortcodes
+        ? null
+        : closeShortcode(emojiShortcodes, input, el.value, el.selectionStart)
+    if (emoji) {
+      putText(el, emoji.text, emoji.caret)
+    }
+    readCaret(el)
+    setInputAndPersist(el.value)
+  }
+
+  const composerHistory = useComposerHistory(history, input, setInput, shell)
   // A send answers later, by when the box may hold something else or another
   // conversation. A recalled entry is not typing, so it gives way.
-  const box = useRef({ conversationId, typed: input })
-  box.current = { conversationId, typed: composerHistory.recalled ? '' : input }
+  const box = useRef({ conversationId, typed: input, holds: false })
+  const typed = composerHistory.recalled ? '' : input
+  box.current = {
+    conversationId,
+    typed,
+    holds: typed.trim() !== '' || cards.length > 0 || attachments.length > 0,
+  }
   const [refocus, setRefocus] = useState(false)
   const mounted = useRef(false)
   useEffect(() => {
@@ -344,20 +553,26 @@ export default function ChatInput({
     }
   }, [])
 
-  const putBack = (sent: SentInput) => {
-    if (history?.skip?.(sent.input.trim())) {
+  // A message taken back returns to the box even when it must not be
+  // remembered, since nothing else holds it now; it still never becomes a draft.
+  const putBack = (sent: SentInput, takenBack = false) => {
+    if (!takenBack && history?.skip?.(sent.input.trim())) {
       return
     }
     const { typed, conversationId: showing } = box.current
     if (!mounted.current || showing !== sent.conversationId) {
-      if (!readDraft(sent.conversationId)) {
-        storeDraft(sent.conversationId, sent.input)
+      // Nothing else holds what was taken back, so it joins a draft there rather than give way to it.
+      const draft = readDraft(sent.conversationId)
+      if (!forgets(sent.input) && (takenBack || !draft)) {
+        storeDraft(sent.conversationId, joinTakenBack(sent.input, draft))
       }
       return
     }
-    const value = [sent.input, typed].filter((text) => text.trim()).join('\n\n')
+    const value = joinTakenBack(sent.input, typed)
+    composerHistory.leave()
     setInput(value)
     box.current.typed = value
+    box.current.holds ||= value !== '' || sent.cards.length > 0 || sent.attachments.length > 0
     saveDraft(value)
     returnCards(sent.cards)
     if (sent.attachments.length > 0) {
@@ -365,6 +580,19 @@ export default function ChatInput({
       setShowAttachments(true)
     }
     setRefocus(true)
+  }
+
+  const boxFilled = (conversation: string | undefined) =>
+    mounted.current && box.current.conversationId === conversation
+      ? box.current.holds
+      : readDraft(conversation).trim() !== ''
+  takeBackHost.current = {
+    recall: () => recall,
+    box: () => ({
+      holds: () => boxFilled(conversationId),
+      put: (text, pastes) =>
+        putBack({ conversationId, input: text, cards: savedCards(pastes), attachments: [] }, true),
+    }),
   }
 
   // Waits on disabled because a host may hold the box while it sends, and a
@@ -386,19 +614,20 @@ export default function ChatInput({
   // A queue held across a canceled or failed turn can be sent on its own.
   const canFlushQueue = !isStreaming && queuedCount > 0 && !disabled
   const { canSend, emphasized } = sendability({
-    hasText: input.trim().length > 0 || cards.length > 0,
+    hasText: boxText.trim().length > 0 || cards.length > 0,
     canFlushQueue,
-    allowEmpty,
+    // A bare `!` runs nothing, so it sends nothing either.
+    allowEmpty: allowEmpty && !shellMode,
     disabled,
     modelReady: isSelectedModelAvailable || !requireModel,
     pendingCount: pendingCount + (pastesBlocking ? 1 : 0),
   })
 
-  const handleSubmit = () => {
+  const handleSubmit = (message = input) => {
     if (!canSend) {
       return
     }
-    if (!input.trim() && cards.length === 0 && canFlushQueue) {
+    if (!boxText.trim() && cards.length === 0 && canFlushQueue) {
       flushQueuedMessages()
       return
     }
@@ -415,14 +644,12 @@ export default function ChatInput({
         size: a.size,
       }
     }
-    const sent: SentInput = { conversationId, input, cards, attachments }
+    const sent: SentInput = { conversationId, input: message, cards, attachments }
     const sentPastes = takeCards()
-    const content = [input.trim(), ...sentPastes.map((p) => p.placeholder)]
-      .filter(Boolean)
-      .join('\n\n')
+    const content = joinPastes(message, sentPastes)
     const ids = attachmentIds.length > 0 ? attachmentIds : undefined
     const attachmentMeta = attachmentIds.length > 0 ? meta : undefined
-    composerHistory.record(input.trim())
+    composerHistory.record(message.trim())
     const answer =
       sentPastes.length > 0
         ? onSend(content, ids, attachmentMeta, sentPastes)
@@ -430,6 +657,7 @@ export default function ChatInput({
     setInput('')
     // A host can answer before the render that empties the box.
     box.current.typed = ''
+    box.current.holds = false
     clearDraft(conversationId)
     setAttachments([])
     setShowAttachments(false)
@@ -446,19 +674,49 @@ export default function ChatInput({
     )
   }
 
-  // A recalled command is being looked at, not typed, so it opens no menu.
+  const putChoice = (text: string, at: number) => {
+    const el = textareaRef.current
+    if (el) {
+      putText(el, text, at)
+      el.focus()
+    }
+    setCaret(at)
+    setInputAndPersist(text)
+  }
+  // A recalled command is being looked at, not typed, and a slash in a shell command starts a
+  // path, so neither opens a menu.
   const slashMenu = useSlashMenu(
     input,
-    composerHistory.recalled ? undefined : slash,
-    setInputAndPersist,
+    caret,
+    composerHistory.recalled || shellMode || disabled ? undefined : slash,
+    putChoice,
+    handleSubmit,
+  )
+  const emojiMenu = useEmojiMenu(
+    input,
+    caret,
+    composerHistory.recalled || shellMode ? undefined : emojiShortcodes,
+    putChoice,
   )
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) {
+      return
+    }
+    if (shellMode && leavesShell(e, boxText)) {
+      e.preventDefault()
+      setInputAndPersist(boxText)
+      return
+    }
+    if (takeBack.handleKey(e.nativeEvent, input)) {
+      e.preventDefault()
+      return
+    }
     if (composerHistory.handleKey(e)) {
       e.preventDefault()
       return
     }
-    if (slashMenu.handleKey(e)) {
+    if (slashMenu.handleKey(e) || emojiMenu.handleKey(e)) {
       return
     }
     const action = keyAction(e, input.trim() === '', !!onEditLastMessage)
@@ -471,19 +729,11 @@ export default function ChatInput({
     }
   }
 
-  const handleFilesDropped = useCallback((files: FileList | File[]) => {
-    setShowAttachments(true)
-    // Use setTimeout to ensure AttachmentUpload is mounted
-    setTimeout(() => {
-      attachmentUploadRef.current?.addFiles(files)
-    }, 0)
-  }, [])
-
   const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = Array.from(e.clipboardData?.files ?? [])
-    if (attachmentsAvailable && files.length > 0) {
+    const pasted = Array.from(e.clipboardData?.files ?? [])
+    if (takesFiles && pasted.length > 0) {
       e.preventDefault()
-      handleFilesDropped(files)
+      handleFilesDropped(pasted)
       return
     }
     // Text too big to send inline becomes a card; the rest pastes as usual.
@@ -498,9 +748,9 @@ export default function ChatInput({
 
   // A turn the provider doesn't run, such as an agent's, can't use its tools.
   const toolsAvailable = toolsAllowed && !turn && tools.length > 0
-  const toolbar = attachmentsAvailable || toolsAvailable || !!settingsRight
+  const toolbar = attachmentsAvailable || !!files || toolsAvailable || !!settingsRight
   const action =
-    isStreaming && !input.trim() ? (
+    isStreaming && !boxText.trim() ? (
       <button
         type="button"
         onClick={stopStreaming}
@@ -513,20 +763,38 @@ export default function ChatInput({
       </button>
     ) : (
       <SendButton
-        onClick={handleSubmit}
+        onClick={() => handleSubmit()}
         enabled={canSend}
         emphasized={emphasized}
         label={sendLabel ?? t.sendMessage}
         testId={sendTestId}
       />
     )
+  // As a terminal's footer does, the hint line says what Enter does with a command,
+  // unless the host has something of its own to say there.
+  const shellHint = shellMode && !hint
 
   return (
     <div
       className="chat-composer-dock relative px-4 pt-2 pb-5"
-      {...(attachmentsAvailable ? dragHandlers : {})}
+      {...(attachmentsAvailable || files ? dragHandlers : {})}
     >
-      {isDragging && <DragOverlay className="rounded-2xl" />}
+      {isDragging && takesFiles && <DragOverlay className="rounded-2xl" />}
+      {files && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept={files.accept}
+          className="hidden"
+          onChange={(e) => {
+            const picked = Array.from(e.currentTarget.files ?? [])
+            // The same file picked again is a change only once the input forgets it.
+            e.currentTarget.value = ''
+            handleFilesDropped(picked)
+          }}
+        />
+      )}
       <div className="mx-auto w-full max-w-[var(--chat-column,50rem)] space-y-2 sm:px-4">
         {notices}
         <div>
@@ -551,20 +819,23 @@ export default function ChatInput({
 
           <div className="relative">
             {slash && slashMenu.open && (
-              <SlashMenu
-                label={slash.label}
-                menu={slashMenu}
-                onChoose={(name) => {
-                  slashMenu.choose(name)
-                  textareaRef.current?.focus()
-                }}
-              />
+              <SlashMenu label={slash.label} menu={slashMenu} onChoose={slashMenu.choose} />
+            )}
+            {emojiMenu.open ? (
+              <EmojiMenu label={t.emoji} menu={emojiMenu} />
+            ) : (
+              slashMenu.argumentHint && <SlashArgumentHint hint={slashMenu.argumentHint} />
             )}
             {/* One box holds the text and everything that acts on it: what is
               attached above, the attach and send controls in a toolbar
               under the text, and the model on that toolbar's right, so the
               eye never leaves the box to see where it goes. */}
-            <div className="chat-composer @container flex flex-col rounded-[1.25rem] bg-(--theme-panel-bg)">
+            <div
+              className={cx(
+                'chat-composer @container flex flex-col rounded-[1.25rem] bg-(--theme-panel-bg)',
+                shellMode && 'chat-composer-shell',
+              )}
+            >
               {showAttachments && attachmentsAvailable && (
                 <div className="px-3 pt-3">
                   <AttachmentUpload
@@ -580,23 +851,45 @@ export default function ChatInput({
               {/* With nothing to put beside it, send sits at the end of the
                 text's own row rather than alone on an empty toolbar. */}
               <div className={cx(!toolbar && 'flex items-end gap-2 pr-2 pb-2')}>
-                <div className="max-h-[200px] min-w-0 flex-1 overflow-y-auto">
+                <div
+                  className={cx(
+                    'max-h-[200px] min-w-0 flex-1 overflow-y-auto',
+                    shellMode && 'flex items-start',
+                  )}
+                >
+                  {/* A terminal's shell-mode prompt: the `!` is no part of the text. */}
+                  {shellMode && (
+                    <span
+                      aria-hidden="true"
+                      className={cx(
+                        'shrink-0 select-none pl-4 font-mono text-[1rem] leading-relaxed font-bold text-(--theme-ansi-magenta)',
+                        toolbar ? 'pt-3.5' : 'pt-3',
+                        disabled && 'opacity-50',
+                      )}
+                    >
+                      !
+                    </span>
+                  )}
                   <textarea
                     ref={textareaRef}
-                    value={input}
-                    onChange={(e) => setInputAndPersist(e.target.value)}
+                    value={boxText}
+                    onChange={handleChange}
                     onKeyDown={handleKeyDown}
                     onPaste={handlePaste}
+                    onSelect={(e) => readCaret(e.currentTarget)}
                     {...slashMenu.inputProps}
-                    placeholder={effectivePlaceholder}
+                    {...emojiMenu.inputProps}
+                    {...(shellHint ? { 'aria-describedby': shellHintId } : {})}
+                    placeholder={shellMode ? '' : shownPlaceholder}
                     aria-label={inputLabel ?? effectivePlaceholder}
                     disabled={disabled}
                     autoComplete="off"
                     data-1p-ignore
                     rows={1}
                     className={cx(
-                      'theme-text block w-full resize-none overflow-hidden',
-                      'bg-transparent border-0 px-4',
+                      'theme-text block resize-none overflow-hidden',
+                      'bg-transparent border-0',
+                      shellMode ? 'min-w-0 flex-1 pr-4 pl-2 font-mono' : 'w-full px-4',
                       toolbar ? 'pt-3.5 pb-1' : 'pt-3 pb-1',
                       'placeholder:text-(--theme-placeholder)',
                       'focus:outline-none focus:ring-0',
@@ -615,6 +908,7 @@ export default function ChatInput({
                     onToggleAttachments={
                       attachmentsAvailable ? () => setShowAttachments(!showAttachments) : undefined
                     }
+                    onPickFiles={files ? () => fileInputRef.current?.click() : undefined}
                     disabled={disabled}
                     withTools={toolsAllowed && !turn}
                   />
@@ -646,6 +940,20 @@ export default function ChatInput({
             />
           )}
           {hint && <p className="mt-1 text-center text-[11px] theme-muted-text">{hint}</p>}
+          {shellHint && (
+            <p id={shellHintId} className="mt-1 text-center text-[11px] theme-muted-text">
+              <span className="font-mono font-semibold text-(--theme-ansi-magenta)">
+                ! {t.shellMode}
+              </span>
+              <span className="ml-2">{t.shellHint}</span>
+            </p>
+          )}
+          {/* The `!` leaves the text as it is typed, so a screen reader hears the mode change. */}
+          {shell && (
+            <span className="sr-only" aria-live="polite">
+              {shellMode ? t.shellMode : ''}
+            </span>
+          )}
         </div>
       </div>
     </div>

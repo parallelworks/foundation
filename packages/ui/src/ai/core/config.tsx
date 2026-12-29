@@ -22,11 +22,16 @@ import type {
 
 // What a part renderer receives; host overrides via slots.partRenderers get
 // the same props as the built-ins.
+/** Takes the reader's answer to an approval. Where it returns a promise, the approval shows the
+ *  answer as on its way, with its controls off, until the promise settles; anything else it
+ *  returns is ignored. */
+export type ApprovalAnswerHandler = (id: string, answer: ApprovalAnswerValue) => unknown
+
 export interface PartRendererProps {
   part: MessagePart
   message: ChatMessage
   isStreaming?: boolean
-  onApprovalAnswer?: (id: string, answer: ApprovalAnswerValue) => void
+  onApprovalAnswer?: ApprovalAnswerHandler
 }
 
 // What a host's renderer for one tool receives. It draws under the call's
@@ -38,7 +43,14 @@ export interface ToolRendererProps {
   message: ChatMessage
   isStreaming?: boolean
   /** Absent when the reader may not answer, such as a call someone else asked for. */
-  onApprovalAnswer?: (id: string, answer: ApprovalAnswerValue) => void
+  onApprovalAnswer?: ApprovalAnswerHandler
+}
+
+// What a host's footer for one tool receives. It draws under everything the
+// call shows, beside the package's own drawing rather than in place of it.
+export interface ToolFooterProps {
+  part: ToolCallPart
+  message: ChatMessage
 }
 
 export interface ChatLinkProps {
@@ -92,6 +104,10 @@ export interface ChatUIConfig {
     // Per-tool drawings, by tool name, such as a live card for a host's own
     // platform tools.
     toolRenderers?: Record<string, ComponentType<ToolRendererProps>>
+    // Per-tool lines under a call, by tool name, such as an offer to move a
+    // running command to the background. Unlike a renderer, a footer leaves
+    // the call to the built-in drawing, so its calls still fold into runs.
+    toolFooters?: Record<string, ComponentType<ToolFooterProps>>
     // Words for a host's own tool calls in place of the raw call; a call it
     // returns nothing for is shown as the call itself.
     // The transcript supplies its message; an activity label may omit it.
@@ -104,15 +120,20 @@ export interface ChatUIConfig {
   // safe-link `a` override applies unless the host overrides `a` itself).
   markdownComponents?: Components
   suggestedPrompts?: string[]
+  // Emoji by shortcode, without colons, which the composer completes as a
+  // `:shortcode:` is typed. Without it the composer offers none.
+  emojiShortcodes?: Readonly<Record<string, string>>
 }
 
 export interface ResolvedChatConfig {
+  readerId?: string
   LinkComponent: ComponentType<ChatLinkProps>
   extraLinks: NonNullable<ChatUIConfig['extraLinks']>
   slots: NonNullable<ChatUIConfig['slots']>
   strings: ChatStrings
   markdownComponents?: Components
   suggestedPrompts?: string[]
+  emojiShortcodes?: Readonly<Record<string, string>>
 }
 
 function resolveStrings(overrides?: ChatUIConfig['strings']): ChatStrings {
@@ -134,6 +155,7 @@ export function resolveChatConfig(config?: ChatUIConfig): ResolvedChatConfig {
     strings: resolveStrings(config?.strings),
     ...(config?.markdownComponents ? { markdownComponents: config.markdownComponents } : {}),
     ...(config?.suggestedPrompts ? { suggestedPrompts: config.suggestedPrompts } : {}),
+    ...(config?.emojiShortcodes ? { emojiShortcodes: config.emojiShortcodes } : {}),
   }
 }
 

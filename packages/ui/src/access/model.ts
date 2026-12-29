@@ -276,6 +276,12 @@ export function grantPlan(
   return { grant, held }
 }
 
+/** Whether some role can still be granted to the principal: not the owner, or one who holds them all. */
+export function canGrantMore(model: AccessModel, principalId: string): boolean {
+  const roleIds = model.grantable.map((role) => role.id)
+  return grantPlan(model, [principalId], roleIds).grant.length > 0
+}
+
 /** The change that takes `change` back. */
 export function invert(change: AccessChange): AccessChange {
   return { grant: change.revoke, revoke: change.grant }

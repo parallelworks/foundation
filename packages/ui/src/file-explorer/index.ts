@@ -3,9 +3,10 @@ export {
   FileExplorerProvider,
   useFileExplorer,
 } from './FileExplorerContext'
+export { FilePreviewDialog, type FilePreviewDialogProps } from './FilePreview/Dialog'
 export { NoDataAvailablePreview, SkeletonPreview } from './helpers'
 export { chunk, mapWithConcurrency, paginate } from './lib/batch'
-export { CorsError } from './lib/errors'
+export { CorsError, StorageResponseError } from './lib/errors'
 export type {
   FileExplorerDeleteFilesResult,
   FileExplorerGetFileResult,
@@ -29,3 +30,4 @@ export {
   isClientValid,
   removeLeadingAndTrailingSlashes,
 } from './lib/utils'
+export { FILE_EXPLORER_STRINGS, type FileExplorerText, useFileExplorerStrings } from './strings'

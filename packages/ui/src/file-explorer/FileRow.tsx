@@ -1,9 +1,8 @@
 import { DateTime } from 'luxon'
-import type { ReactNode } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { AppLink, isPlainClick } from '../components/AppLink'
 import type { OpenMenu } from '../components/ContextMenu'
 import type { MenuEntry } from '../components/MenuEntries'
-import { useStrings } from '../components/Provider'
 import { RelativeTime } from '../components/relativeTime'
 import { Table } from '../components/Table'
 import { Tooltip } from '../components/Tooltip'
@@ -20,6 +19,7 @@ import {
   STRETCHED_LINK_ROW,
 } from '../list/ListTable'
 import type { TreeNode } from './lib/types'
+import { useFileExplorerStrings } from './strings'
 
 // Measured row pitch, hairline included. `height` on a `<tr>` is only a minimum,
 // so a value under the natural height is silently ignored and the virtualizer's
@@ -77,7 +77,8 @@ interface FileRowProps {
   href?: string | undefined
   checked: boolean
   canPreview: boolean
-  getItems: () => MenuEntry[]
+  /** The row's menu, given the row, so an action can name it, as a delete does. */
+  getItems: (row: HTMLTableRowElement | null) => MenuEntry[]
   openMenu: OpenMenu
   onOpen: (node: TreeNode) => void
   onToggleCheck: (node: TreeNode, checked: boolean) => void
@@ -104,7 +105,7 @@ export function UserRow({
   openMenu: OpenMenu
   onOpen: (node: TreeNode) => void
 }) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const { active: menuActive, openMenu: openRowMenu } = useRowMenuActive(openMenu)
   return (
     <tr
@@ -157,14 +158,17 @@ export function FileRow({
   onToggleCheck,
   onPreview,
 }: FileRowProps) {
-  const t = useStrings().fileExplorer
+  const t = useFileExplorerStrings()
   const { active: menuActive, openMenu: openRowMenu } = useRowMenuActive(openMenu)
+  const row = useRef<HTMLTableRowElement>(null)
+  const items = () => getItems(row.current)
   const isDir = node.type === 'directory'
   const modifiedDt = node.modified ? DateTime.fromISO(node.modified) : null
   const typeLabel = node.root ? (node.storageType ?? node.type) : node.type
 
   return (
     <tr
+      ref={row}
       id={rowId}
       aria-rowindex={rowIndex}
       // Selection, not the cursor: the grid reports the cursor through
@@ -188,7 +192,7 @@ export function FileRow({
       onClick={rowClickHandler(() => onOpen(node), href)}
       style={{ height: fileRowHeight(node) }}
       {...rowPressProps(href)}
-      {...rowContextMenuProps(openRowMenu, getItems)}
+      {...rowContextMenuProps(openRowMenu, items)}
     >
       <Table.Item className="py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -246,7 +250,7 @@ export function FileRow({
               </button>
             </Tooltip>
           )}
-          <MoreButton open={menuActive} onOpen={(button) => openRowMenu(button, getItems())} />
+          <MoreButton open={menuActive} onOpen={(button) => openRowMenu(button, items())} />
         </div>
       </Table.Item>
     </tr>

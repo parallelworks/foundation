@@ -3,16 +3,26 @@ import {
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
+  type Ref,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from 'react'
+import { Button } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
-import { Combobox, type ComboboxGroup, type ComboboxItem } from '../components/Combobox'
-import { Calendar } from '../components/DatePicker'
+import type { ComboboxGroup, ComboboxItem } from '../components/comboboxItems'
 import { Drawer } from '../components/Drawer'
+import { fieldBox } from '../components/fieldBox'
 import { Input } from '../components/Input'
+import { LazyCombobox } from '../components/LazyCombobox'
+import { Loader } from '../components/Loader'
+import {
+  DatePickerBoundary,
+  preloadDatePicker,
+  useDatePickerPart,
+} from '../components/lazyDatePicker'
 import {
   MenuCheckboxItem,
   MenuGroupLabel,
@@ -56,7 +66,7 @@ const NARROW_PX = 640
 
 // Each part is its own button. The pill is 28px; a part reaches 32px for a finger.
 const partClassName =
-  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 outline-none transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
+  "relative flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2 transition-colors before:absolute before:inset-x-0 before:-inset-y-0.5 before:content-[''] hover:bg-(--theme-hover) focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--theme-focus) data-popup-open:bg-(--theme-hover)"
 
 function Divider() {
   return <span aria-hidden="true" className="w-px shrink-0 self-stretch bg-(--theme-border)" />
@@ -131,8 +141,8 @@ interface ChipProps {
   stretch?: boolean
   /** Whether this chip answers requests to open its pickers. */
   answers: boolean
-  /** Called after Backspace or Delete removed it, to move focus on. */
-  onRemoved?: () => void
+  /** Called as it is removed, with the element that held focus or was pressed, to move focus on. */
+  onRemoved?: (from: Element) => void
 }
 
 /** One filter as a sentence: its field, its condition and its values, each opening its own
@@ -189,7 +199,8 @@ export function FilterChip({
   const noOperatorPart = showsAny || (field.kind === 'boolean' && filter.values[0] !== 'false')
   const readAll = unset ? valueText : t.list(all)
 
-  const remove = () => {
+  const remove = (from: Element) => {
+    onRemoved?.(from)
     if (field.pinned && !field.required) {
       filters.update(filter.field, { values: [] })
     } else {
@@ -199,8 +210,7 @@ export function FilterChip({
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.key === 'Backspace' || e.key === 'Delete') && removable && open === null) {
       e.preventDefault()
-      remove()
-      onRemoved?.()
+      remove(e.target as Element)
     }
   }
   const setPart = (part: 'field' | 'operator' | 'value') => (next: boolean) =>
@@ -316,7 +326,7 @@ export function FilterChip({
           <button
             type="button"
             aria-label={t.remove(field.label)}
-            onClick={remove}
+            onClick={(e) => remove(e.currentTarget)}
             className={cx(
               partClassName,
               'px-1.5 text-(--theme-muted-text-color) hover:text-(--theme-app)',
@@ -692,13 +702,17 @@ function OptionValuePicker({
   const list = multiple ? (
     rows
   ) : (
-    <Menu.RadioGroup value={selected[0] ?? null} onValueChange={(v: string) => set([v])}>
+    <Menu.RadioGroup<string | null>
+      value={selected[0] ?? null}
+      onValueChange={(v) => v !== null && set([v])}
+    >
       {rows}
     </Menu.RadioGroup>
   )
   if (searchable && !submenu) {
     return (
       <SearchablePicker
+        label={field.label}
         options={options}
         selected={selected}
         multiple={multiple}
@@ -728,10 +742,10 @@ function OptionValuePicker({
       className="w-64 max-w-[min(28rem,var(--available-width))]"
       header={
         searchable ? (
-          <Menu.Input
-            placeholder={strings.list.searchOptions}
-            aria-label={strings.list.searchOptions}
-            className="w-full bg-transparent text-[13px] outline-none placeholder:text-(--theme-placeholder)"
+          <MenuSearchField
+            label={strings.filters.searchValues(field.label)}
+            query={query}
+            onClear={() => setQuery('')}
           />
         ) : undefined
       }
@@ -761,6 +775,7 @@ function OptionValuePicker({
 /** A long list's picker, such as of people: typing narrows it and Enter takes the first match,
  *  and only the rows in view are drawn. */
 function SearchablePicker({
+  label,
   options,
   selected,
   multiple,
@@ -771,6 +786,7 @@ function SearchablePicker({
   onValuesChange,
   trigger,
 }: {
+  label: string
   options: readonly FilterOption[]
   selected: readonly string[]
   multiple: boolean
@@ -807,7 +823,7 @@ function SearchablePicker({
   }
   const shared = {
     items,
-    placeholder: strings.list.searchOptions,
+    placeholder: strings.filters.searchValues(label),
     open,
     onOpenChange,
     // The host narrows the list, so chosen values stay listed to be unticked.
@@ -816,9 +832,9 @@ function SearchablePicker({
     trigger,
   }
   return multiple ? (
-    <Combobox<string> {...shared} multiple value={selected} onValueChange={onValuesChange} />
+    <LazyCombobox<string> {...shared} multiple value={selected} onValueChange={onValuesChange} />
   ) : (
-    <Combobox<string>
+    <LazyCombobox<string>
       {...shared}
       value={selected[0] ?? null}
       onValueChange={(value) => {
@@ -837,9 +853,9 @@ function BooleanValuePicker(props: PickerProps) {
   const t = useStrings().filters
   return (
     <PickerMenu {...props}>
-      <Menu.RadioGroup
+      <Menu.RadioGroup<string | null>
         value={filter.values[0] ?? null}
-        onValueChange={(v: string) => filters.update(filter.field, { values: [v] })}
+        onValueChange={(v) => v !== null && filters.update(filter.field, { values: [v] })}
       >
         <MenuRadioItem value="true">{t.yes}</MenuRadioItem>
         <MenuRadioItem value="false">{t.no}</MenuRadioItem>
@@ -850,10 +866,15 @@ function BooleanValuePicker(props: PickerProps) {
 
 function DateValuePicker(props: PickerProps) {
   const { filters, filter, field, onOpenChange } = props
-  const t = useStrings().filters
+  const { common, filters: t } = useStrings()
+  const { Picker: Calendar, attempt, retry } = useDatePickerPart('Calendar')
   const [custom, setCustom] = useState(false)
   useEffect(() => {
-    if (!props.open) setCustom(false)
+    if (props.open) {
+      preloadDatePicker()
+    } else {
+      setCustom(false)
+    }
   }, [props.open])
   const [first, second] = filter.values
   const choosePreset = (preset: string) => {
@@ -900,37 +921,60 @@ function DateValuePicker(props: PickerProps) {
           )}
         </div>
       )}
-      {showCalendar &&
-        (range ? (
-          <Calendar
-            mode="range"
-            autoFocus={custom}
-            selected={{ from: parseDay(first), to: parseDay(second) }}
-            onSelect={(next) => {
-              if (!next?.from) {
-                return
-              }
-              const from = toDay(next.from)
-              const to = next.to ? toDay(next.to) : ''
-              filters.update(filter.field, { op: 'between', values: to ? [from, to] : [from] })
-              if (to && from !== to) {
-                onOpenChange(false)
-              }
-            }}
-          />
-        ) : (
-          <Calendar
-            mode="single"
-            autoFocus
-            selected={parseDay(first)}
-            onSelect={(day) => {
-              if (day) {
-                filters.update(filter.field, { values: [toDay(day)] })
-                onOpenChange(false)
-              }
-            }}
-          />
-        ))}
+      {showCalendar && (
+        <DatePickerBoundary
+          key={attempt}
+          failed={
+            <div className="flex items-center justify-between gap-x-2 p-2">
+              <span role="alert" className="text-[11px] text-(--theme-error-text)">
+                {t.datePickerFailed}
+              </span>
+              <Button variant="secondary" size="sm" onClick={retry}>
+                {common.retry}
+              </Button>
+            </div>
+          }
+        >
+          <Suspense
+            fallback={
+              <div className="flex justify-center p-6">
+                <Loader size={24} />
+              </div>
+            }
+          >
+            {range ? (
+              <Calendar
+                mode="range"
+                autoFocus={custom}
+                selected={{ from: parseDay(first), to: parseDay(second) }}
+                onSelect={(next) => {
+                  if (!next?.from) {
+                    return
+                  }
+                  const from = toDay(next.from)
+                  const to = next.to ? toDay(next.to) : ''
+                  filters.update(filter.field, { op: 'between', values: to ? [from, to] : [from] })
+                  if (to && from !== to) {
+                    onOpenChange(false)
+                  }
+                }}
+              />
+            ) : (
+              <Calendar
+                mode="single"
+                autoFocus
+                selected={parseDay(first)}
+                onSelect={(day) => {
+                  if (day) {
+                    filters.update(filter.field, { values: [toDay(day)] })
+                    onOpenChange(false)
+                  }
+                }}
+              />
+            )}
+          </Suspense>
+        </DatePickerBoundary>
+      )}
     </PickerPopover>
   )
 }
@@ -975,6 +1019,8 @@ export interface AddFilterMenuProps {
   trigger: ReactElement
   /** Where it opens against its trigger. */
   align?: 'start' | 'end'
+  /** Whether the field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 function FilterMenuField({ filters, field }: { filters: ListFilters; field: Field }) {
@@ -1005,9 +1051,9 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
   if (!defaultOp) {
     return (
       <PickerMenu open={open} onOpenChange={setOpen} trigger={trigger} submenu>
-        <Menu.RadioGroup
+        <Menu.RadioGroup<FilterOperator | null>
           value={active?.op ?? null}
-          onValueChange={(op: FilterOperator) => filters.add(field.key, op)}
+          onValueChange={(op) => op !== null && filters.add(field.key, op)}
         >
           {operators.map((op) => (
             <MenuRadioItem key={op} value={op}>
@@ -1047,12 +1093,22 @@ function FilterMenuField({ filters, field }: { filters: ListFilters; field: Fiel
 }
 
 /** Fields with their value pickers alongside, keeping a complete edit in the menu. */
-export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMenuProps) {
+export function AddFilterMenu(props: AddFilterMenuProps) {
+  return <FieldsMenu {...props} triggerRef={props.filters.menuTrigger} />
+}
+
+function FieldsMenu({
+  filters,
+  trigger,
+  align = 'start',
+  searchableFields,
+  triggerRef,
+}: AddFilterMenuProps & { triggerRef?: Ref<HTMLButtonElement> | undefined }) {
   const strings = useStrings()
   const t = strings.filters
   const matches = useQueryMatch()
   const [query, setQuery] = useState('')
-  const searchable = filters.fields.length > 8
+  const searchable = searchableFields ?? filters.fields.length > 8
   const needle = query.trim()
   const fields = needle ? filters.fields.filter((f) => matches(needle, f.label)) : filters.fields
   const showReset = filters.hasDefaults && !filters.isDefault
@@ -1067,19 +1123,17 @@ export function AddFilterMenu({ filters, trigger, align = 'start' }: AddFilterMe
         }
       }}
     >
-      <Menu.Trigger render={trigger} />
-      <MenuPopup align={align} className="w-56">
+      {/* The filter provider leaves it off. */}
+      <Menu.Trigger ref={triggerRef} render={trigger} aria-haspopup="menu" />
+      {/* Checking a value adds a chip before the trigger, moving it. */}
+      <MenuPopup align={align} className="w-56" disableAnchorTracking>
         <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-(--theme-muted-text-color)">
           {t.addFilter}
         </div>
         {searchable ? (
           <>
-            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-y border-(--theme-border) bg-(--theme-app-bg) px-3 py-1.5">
-              <Menu.Input
-                placeholder={t.searchFields}
-                aria-label={t.searchFields}
-                className="w-full bg-transparent text-[13px] text-(--theme-app) outline-none placeholder:text-(--theme-placeholder)"
-              />
+            <div className="sticky top-0 z-[1] -mx-1 mb-1 border-b border-(--theme-border) bg-(--theme-app-bg) p-1.5">
+              <MenuSearchField label={t.searchFields} query={query} onClear={() => setQuery('')} />
             </div>
             <Menu.List>{rows}</Menu.List>
           </>
@@ -1323,6 +1377,9 @@ export interface ListFilterBarProps {
   filters: ListFilters | undefined
   /** At the row's end, such as Save view or Update view. */
   trailing?: ReactNode
+  /** Chips from outside the list's filters, such as a side panel's picks, shown after the list's
+   *  own and before "+" and Clear. They show while the row does. */
+  extraChips?: ReactNode
   /** The list's own controls, such as its toolbar's menus and search, held at the end of the
    *  first line while the chips wrap beside them, so they never take a line of their own. With
    *  no chip to show, they take the row alone. `ListPage` puts its toolbar here once the count
@@ -1333,6 +1390,8 @@ export interface ListFilterBarProps {
   /** On the row. With `end`, on the line it shares with the controls, which stays while no
    *  chip shows, so a margin set here keeps its space either way. */
   className?: string | undefined
+  /** Whether "+"'s field list has a search field. Default: more than eight fields. */
+  searchableFields?: boolean | undefined
 }
 
 /** The chips that say what narrows a list, under its toolbar: one per filter, each editable in
@@ -1466,9 +1525,11 @@ function rowShows(filters: ListFilters): boolean {
 function FilterRow({
   filters,
   trailing,
+  extraChips,
   trailingReach = 0,
   label,
   className,
+  searchableFields,
 }: Omit<ListFilterBarProps, 'end'> & {
   /** How far the trailing slot reaches past the row's end, under controls beside the row's
    *  first line, so it ends flush with the edge they end at. */
@@ -1487,7 +1548,8 @@ function FilterRow({
   // offers it, and Clear, in its footer.
   const [addFolded, setAddFolded] = useState(false)
   const [sheet, setSheet] = useState(false)
-  const [focusAt, setFocusAt] = useState<number | null>(null)
+  // The control that took a filter away, and where focus goes once it leaves with the filter.
+  const removal = useRef<{ from: Element; at: number; sheet: Element | null } | null>(null)
 
   const chips = filters ? orderedChips(filters) : []
   const fieldOf = (key: string) => filters?.fields.find((f) => f.key === key)
@@ -1567,18 +1629,33 @@ function FilterRow({
     }
   })
 
-  // Focus moves on from a chip Backspace removed: to the next chip, else to "+".
+  // Focus moves on from a control that left with the filter it removed: to the chip that took its
+  // place, else to "+", else to the Filter button or a quick filter once no chip is left. It runs
+  // on every render because a host's store, such as a router's URL, may apply the change later.
   useEffect(() => {
-    if (focusAt === null || !row.current) {
+    const removed = removal.current
+    if (!removed || removed.from.isConnected) {
       return
     }
-    const remaining = row.current.querySelectorAll<HTMLElement>('[data-filter-chip]')
+    if (document.activeElement && document.activeElement !== document.body) {
+      removal.current = null
+      return
+    }
+    const within = removed.sheet?.isConnected ? removed.sheet : row.current
+    const chip = within?.querySelectorAll('[data-filter-chip]')[removed.at]
     const target =
-      remaining[focusAt]?.querySelector<HTMLElement>('button') ??
-      row.current.querySelector<HTMLElement>('[data-filter-add]')
+      chip?.querySelector<HTMLElement>('button') ??
+      within?.querySelector<HTMLElement>('[data-filter-add]') ??
+      filters?.menuTrigger?.current ??
+      box.current?.querySelector<HTMLElement>('button')
     target?.focus()
-    setFocusAt(null)
-  }, [focusAt])
+    // A narrow row may yet move what took focus into the sheet, and focus then moves on again.
+    removal.current = target ? { ...removed, from: target } : null
+  })
+  const onRemoved = (at: number) => (from: Element) => {
+    const inSheet = !box.current?.contains(from)
+    removal.current = { from, at, sheet: inSheet ? from.closest('[role="dialog"]') : null }
+  }
 
   const visible = narrow && limit !== null ? limit : chips.length
   const shownChips = chips.filter(
@@ -1609,15 +1686,24 @@ function FilterRow({
     <button
       type="button"
       data-filter-clear=""
-      onClick={resetting ? filters.reset : filters.clear}
+      onClick={(e) => {
+        // Past every chip, so focus goes to "+" or the Filter button.
+        onRemoved(Number.POSITIVE_INFINITY)(e.currentTarget)
+        if (resetting) {
+          filters.reset()
+        } else {
+          filters.clear()
+        }
+      }}
       className={buttonClasses({ variant: 'ghost', size: 'sm' })}
     >
       {resetting ? strings.common.reset : strings.common.clear}
     </button>
   )
   const addButton = (
-    <AddFilterMenu
+    <FieldsMenu
       filters={filters}
+      searchableFields={searchableFields}
       trigger={
         <button
           type="button"
@@ -1656,7 +1742,7 @@ function FilterRow({
     >
       <div className="flex flex-col gap-2">
         {hasQuick && <QuickRow filters={filters} groups={quick} narrow={false} stacked />}
-        {chips.map(({ filter, field }) => (
+        {chips.map(({ filter, field }, i) => (
           <FilterChip
             key={filter.field}
             filters={filters}
@@ -1664,8 +1750,10 @@ function FilterRow({
             field={field}
             stretch
             answers={sheet}
+            onRemoved={onRemoved(i)}
           />
         ))}
+        {extraChips}
       </div>
     </Drawer>
   )
@@ -1694,9 +1782,10 @@ function FilterRow({
           filter={filter}
           field={field}
           answers={!sheet}
-          onRemoved={() => setFocusAt(i)}
+          onRemoved={onRemoved(i)}
         />
       ))}
+      {extraChips}
       {overflow > 0 && (
         <button
           type="button"
@@ -1756,4 +1845,43 @@ function orderedChips(filters: ListFilters): { filter: ActiveFilter; field: Fiel
   // A filter the toggles say alone has them as its control; it shows a chip only for what they
   // can't say, such as "is not".
   return out.filter(({ filter }) => !saidByToggles(filters, filter))
+}
+
+/** A searchable dropdown's search box: the same field as a combobox's popup search, saying what
+ *  it searches, with a clear button once something is typed. */
+function MenuSearchField({
+  label,
+  query,
+  onClear,
+}: {
+  label: string
+  query: string
+  onClear: () => void
+}) {
+  const { common } = useStrings()
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div className="relative flex items-center">
+      <Menu.Input
+        ref={input}
+        placeholder={label}
+        aria-label={label}
+        autoComplete="off"
+        className={cx(fieldBox({ size: 'sm' }), query && 'pr-7')}
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label={common.clearSearch}
+          onClick={() => {
+            onClear()
+            input.current?.focus()
+          }}
+          className="absolute right-1 flex size-5 cursor-pointer items-center justify-center rounded text-(--theme-muted-text-color) hover:text-(--theme-app)"
+        >
+          <CloseIcon aria-hidden="true" className="size-3" />
+        </button>
+      )}
+    </div>
+  )
 }

@@ -65,6 +65,7 @@ export default defineConfig({
       formats: ['es'],
       entry: {
         index: 'src/index.ts',
+        headless: 'src/headless.ts',
         icons: 'src/icons.tsx',
         brandIcons: 'src/brandIcons.tsx',
         'app-frame/index': 'src/app-frame/index.tsx',
@@ -77,6 +78,7 @@ export default defineConfig({
         'list/index': 'src/list/index.ts',
         'form/index': 'src/form/index.ts',
         'ai/index': 'src/ai/index.ts',
+        'ai/headless': 'src/ai/headless.ts',
         'ai/adapter/openai/index': 'src/ai/adapter/openai/index.ts',
         'ai/adapter/mock/index': 'src/ai/adapter/mock/index.ts',
       },

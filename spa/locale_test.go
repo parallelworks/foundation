@@ -135,6 +135,65 @@ func TestDevServerLang(t *testing.T) {
 	}
 }
 
+// A page the dev server's HTML was rewritten into revalidates as itself, not as the dev server's
+// page: asked for again in another language, it comes back in that one.
+func TestDevServerPageRevalidatesInItsLanguage(t *testing.T) {
+	vite := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Like Vite, it tags what it serves and answers a request for what the client holds with 304.
+		etag, contentType, body := `W/"42f-page"`, "text/html", `<!doctype html><html lang="en"><head></head></html>`
+		if r.URL.Path == "/src/main.ts" {
+			etag, contentType, body = `W/"9-module"`, "text/javascript", `export {}`
+		}
+		w.Header().Set("ETag", etag)
+		if r.Header.Get("If-None-Match") == etag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		_, _ = io.WriteString(w, body)
+	}))
+	defer vite.Close()
+	h, err := spa.Handler(placeholder, spa.Options{DevServer: vite.URL, Locales: spa.Locales{Available: locales}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := httptest.NewServer(h)
+	defer app.Close()
+	// fetch returns what the test reads of a response, whose body it has closed.
+	fetch := func(path string, header ...string) (status int, h http.Header, body string) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, app.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i+1 < len(header); i += 2 {
+			req.Header.Set(header[i], header[i+1])
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, resp.Header, string(b)
+	}
+
+	_, english, body := fetch("/", "Accept", "text/html", "Accept-Language", "en")
+	if !strings.Contains(body, `<html lang="en">`) || english.Get("ETag") != "" {
+		t.Errorf("in English: body = %s, ETag %q, want none", body, english.Get("ETag"))
+	}
+	// The browser revalidates the page it holds, tagged as the dev server's page, once the reader
+	// reads in Japanese.
+	status, _, body := fetch("/", "Accept", "text/html", "Accept-Language", "ja", "If-None-Match", `W/"42f-page"`)
+	if status != http.StatusOK || !strings.Contains(body, `<html lang="ja">`) {
+		t.Errorf("revalidated in Japanese: %d %s, want 200 in Japanese", status, body)
+	}
+	// A module, which isn't rewritten, still revalidates against the dev server.
+	if status, _, _ := fetch("/src/main.ts", "Accept", "*/*", "If-None-Match", `W/"9-module"`); status != http.StatusNotModified {
+		t.Errorf("module revalidated: %d, want 304", status)
+	}
+}
+
 func TestNegotiateHeader(t *testing.T) {
 	l := spa.Locales{Available: []string{"en", "ja", "es"}, Cookie: "locale"}
 	if got := l.NegotiateHeader(http.Header{"Cookie": {"locale=es-MX"}, "Accept-Language": {"ja"}}); got != "es" {

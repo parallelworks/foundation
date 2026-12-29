@@ -25,6 +25,13 @@ func devProxy(target *url.URL, opts Options) http.Handler {
 			if index != nil {
 				// Index rewrites HTML, which must arrive uncompressed.
 				pr.Out.Header.Del("Accept-Encoding")
+				// A page is rewritten per request, as into the reader's language, so the
+				// dev server can't tell whether the page the client holds is still the
+				// one it would get: it is fetched whole. Modules keep their 304s.
+				if accepts(pr.In.Header.Get("Accept"), "text/html") {
+					pr.Out.Header.Del("If-None-Match")
+					pr.Out.Header.Del("If-Modified-Since")
+				}
 			}
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
@@ -44,6 +51,10 @@ func devProxy(target *url.URL, opts Options) http.Handler {
 				return err
 			}
 			body = index(resp.Request, body)
+			// The dev server's validators are for its page, not the rewritten one,
+			// so the client gets none to revalidate it with.
+			resp.Header.Del("ETag")
+			resp.Header.Del("Last-Modified")
 			opts.Locales.vary(resp.Header)
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			resp.ContentLength = int64(len(body))

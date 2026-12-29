@@ -3,6 +3,7 @@ import '@testing-library/jest-dom/vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { UIProvider } from '../components/Provider'
+import { toast } from '../components/Toast'
 import {
   applyChange,
   WORKSPACE,
@@ -13,6 +14,10 @@ import {
 } from '../test/access'
 import { AccessPanel, type AccessPanelProps } from './AccessDrawer'
 import type { AccessChange } from './types'
+
+// A select's own choice, not the hidden labels that size it.
+const shown = (select: HTMLElement, text: string) =>
+  within(select).queryByText(text, { ignore: '[aria-hidden="true"]' })
 
 function Panel({
   onChange,
@@ -36,8 +41,11 @@ function Panel({
           restricted,
           openLabel: 'Everyone in the workspace',
           onChange: async (next) => {
-            await onVisibility?.(next)
-            setRestricted(next)
+            const saved = await onVisibility?.(next)
+            if (saved !== false) {
+              setRestricted(next)
+            }
+            return saved
           },
         }}
         rules={[
@@ -94,25 +102,44 @@ describe('AccessPanel', () => {
       .mockRejectedValueOnce(new Error('Offline'))
       .mockResolvedValue(undefined)
     render(<Panel onVisibility={onVisibility} />)
-    const switcher = screen.getByRole('group', { name: 'Who can see it' })
-    fireEvent.click(within(switcher).getByRole('button', { name: 'Only people with access' }))
+    const switcher = screen.getByRole('combobox', { name: 'Who can see it' })
+    expect(screen.queryByRole('group', { name: 'Who can see it' })).toBeNull()
+    fireEvent.click(switcher)
+    const restricted = await screen.findByRole('option', { name: 'Only people with access' })
+    // Base UI commits a mouse click only when the press started on the option.
+    fireEvent.pointerDown(restricted)
+    fireEvent.click(restricted)
     expect(
       await screen.findByText('Couldn’t change to Only people with access'),
     ).toBeInTheDocument()
     // The switch shows what is in effect, not the choice that failed.
-    expect(
-      within(switcher).getByRole('button', { name: 'Everyone in the workspace' }),
-    ).toHaveAttribute('aria-pressed', 'true')
-    expect(
-      within(switcher).getByRole('button', { name: 'Only people with access' }),
-    ).toHaveAttribute('aria-pressed', 'false')
+    expect(shown(switcher, 'Everyone in the workspace')).toBeInTheDocument()
+    expect(shown(switcher, 'Only people with access')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(onVisibility).toHaveBeenCalledTimes(2))
-    await waitFor(() =>
-      expect(
-        within(switcher).getByRole('button', { name: 'Only people with access' }),
-      ).toHaveAttribute('aria-pressed', 'true'),
-    )
+    await waitFor(() => expect(shown(switcher, 'Only people with access')).toBeInTheDocument())
+  })
+
+  it('says nothing when switching who can see it is declined', async () => {
+    const success = vi.spyOn(toast, 'success')
+    const onVisibility = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(undefined)
+    render(<Panel onVisibility={onVisibility} />)
+    const switcher = screen.getByRole('combobox', { name: 'Who can see it' })
+    const restrict = async () => {
+      fireEvent.click(switcher)
+      const restricted = await screen.findByRole('option', { name: 'Only people with access' })
+      fireEvent.pointerDown(restricted)
+      fireEvent.click(restricted)
+    }
+    await restrict()
+    await waitFor(() => expect(onVisibility).toHaveBeenCalledTimes(1))
+    await act(async () => {})
+    expect(shown(switcher, 'Everyone in the workspace')).toBeInTheDocument()
+    expect(success).not.toHaveBeenCalled()
+    await restrict()
+    await waitFor(() => expect(success).toHaveBeenCalledTimes(1))
+    expect(success).toHaveBeenCalledWith('Changed to Only people with access', expect.anything())
+    success.mockRestore()
   })
 
   it('shows a fixed rule ahead of the grants, locked, with who it covers', () => {

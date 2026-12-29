@@ -4,9 +4,9 @@ import { ChevronDownIcon, ChevronRightIcon, MoreIcon } from '../icons'
 import { ActionMenu } from './ActionMenu'
 import { AppLink } from './AppLink'
 import { buttonClasses } from './buttonClasses'
-import { Combobox } from './Combobox'
 import type { ComboboxItems } from './comboboxItems'
 import { keyedByContent } from './keys'
+import { LazyCombobox } from './LazyCombobox'
 import type { MenuEntry } from './MenuEntries'
 import { useStrings } from './Provider'
 import { Skeleton } from './Skeleton'
@@ -258,7 +258,7 @@ function CrumbLabel({ crumb, wrap = false }: { crumb: Breadcrumb; wrap?: boolean
  *  goes there. */
 function CrumbSwitcher({ crumb, switcher }: { crumb: Breadcrumb; switcher: BreadcrumbSwitcher }) {
   return (
-    <Combobox
+    <LazyCombobox
       aria-label={switcher.label}
       placeholder={switcher.placeholder}
       items={switcher.items}

@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
 import { render, screen } from '@testing-library/react'
+import { NotRunningIcon, PendingRingIcon, RunningRingIcon } from '../icons'
+import { runStatusMark } from '../status'
 import { hoverTooltip } from '../test/tooltip'
 import { UIProvider } from './Provider'
-import { RunStatusIcon, runStatusTone } from './RunStatusIcon'
+import {
+  RunStatusIcon,
+  type RunStatusIconStatus,
+  runStatusIconOf,
+  runStatusTone,
+} from './RunStatusIcon'
 import { TooltipProvider } from './Tooltip'
 
 describe('RunStatusIcon', () => {
@@ -73,5 +80,34 @@ describe('RunStatusIcon', () => {
     // Not run is the faint ring; nothing turns the whole icon any more.
     expect(container.querySelectorAll('svg')[7]).toHaveClass('opacity-55')
     expect(container.querySelector('.animate-spin')).toBeNull()
+  })
+})
+
+describe('runStatusMark', () => {
+  it('rings what the icon draws as a ring, and pulses only the turning one', () => {
+    const statuses: RunStatusIconStatus[] = [
+      'pending',
+      'started',
+      'running',
+      'completed',
+      'warning',
+      'failed',
+      'error',
+      'skipped',
+      'skipped-failed',
+      'canceled',
+      'faulted',
+      'canceling',
+      '',
+    ]
+    for (const status of statuses) {
+      const icon = runStatusIconOf(status)
+      const mark = runStatusMark(status)
+      expect(mark.off, status).toBe(
+        [PendingRingIcon, RunningRingIcon, NotRunningIcon].includes(icon),
+      )
+      expect(mark.pulse, status).toBe(icon === RunningRingIcon)
+      expect(runStatusTone(status), status).toBe(mark.variant)
+    }
   })
 })

@@ -1,23 +1,17 @@
-import { code } from '@streamdown/code'
-import { math } from '@streamdown/math'
-// KaTeX writes each formula twice, as MathML for assistive technology and as
-// HTML for the eye, and only its stylesheet hides the MathML copy and lays
-// out the HTML one. Importing it beside the renderer brings it into the same
-// lazy chunk, so a host gets it without importing it and pays for it only
-// once markdown renders. The build keeps this a bare import of the katex
-// package, so the host's bundler resolves the fonts relative to that sheet.
-import 'katex/dist/katex.min.css'
 import {
   type AnchorHTMLAttributes,
   type ComponentType,
   createContext,
   type HTMLAttributes,
+  memo,
   useContext,
   useEffect,
   useMemo,
   useState,
 } from 'react'
 import {
+  Block,
+  type BlockProps,
   type ControlsConfig,
   defaultComponents,
   defaultRehypePlugins,
@@ -27,19 +21,32 @@ import {
   Streamdown,
   useIsCodeFenceIncomplete,
 } from 'streamdown'
+import type { PluggableList } from 'unified'
 import { cx } from '../cx'
 import { CodeBlock } from './CodeBlock'
 import { CODE_THEMES } from './codeTheme'
 import { ExternalLink } from './ExternalLink'
 import { rehypeHttpsImagesOnly } from './httpsImages'
 import type { MarkdownProps } from './Markdown'
+import { CachedBlock, processorFor, wholeDocument } from './markdownCache'
 import { rehypeCodeBreaks } from './markdownCodeBreaks'
+import { openFence } from './markdownFence'
+import {
+  hasMath,
+  loadedKatex,
+  mightHaveMath,
+  useKatex,
+  withKatex,
+  withMathSyntax,
+} from './markdownMath'
 import { readIsDark } from './useCssIsDark'
 
-const basePlugins: PluginConfig = {
-  code,
-  math: math as NonNullable<PluginConfig['math']>,
-}
+// Math is no plugin here: each block takes it on its own, once KaTeX has
+// loaded (see markdownMath). Nor is code: every fenced block draws as a
+// CodeBlock, which highlights with its own highlighter (see codeHighlight), so
+// the renderer's code plugin was never asked to highlight anything, yet it
+// brought shiki and its regex engine into the renderer's chunk.
+const basePlugins: PluginConfig = {}
 
 // @streamdown/mermaid statically imports mermaid (megabytes), so it loads on
 // demand, only once some markdown holds a mermaid fence, and the plugin set
@@ -56,8 +63,16 @@ function loadMermaid(): Promise<void> {
         ...base,
         // Mermaid inlines resolved colors into its SVG, so it can't follow the
         // --theme-* tokens; it takes the host's scheme at its first diagram.
+        // The layout and look are mermaid 11's defaults, kept explicitly: mermaid
+        // 12 defaults to ELK, which downloads about 1.5 MB more per flowchart and
+        // redraws every diagram, so a host on either major draws them alike.
         getMermaid: (config?: Parameters<typeof base.getMermaid>[0]) =>
-          base.getMermaid({ theme: readIsDark() ? 'dark' : 'neutral', ...config }),
+          base.getMermaid({
+            theme: readIsDark() ? 'dark' : 'neutral',
+            layout: 'dagre',
+            look: 'classic',
+            ...config,
+          }),
       },
     }
   })
@@ -66,16 +81,16 @@ function loadMermaid(): Promise<void> {
 
 // Passing rehypePlugins replaces Streamdown's list rather than extending it,
 // so its own plugins go first.
-const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeCodeBreaks]
+export const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypeCodeBreaks]
 
 // A lone `~` is how prose says "about" ("~$3/day"); GFM's default reads a pair
 // of them as strikethrough and crosses out whatever lies between. `~~x~~` still
 // strikes.
-const remarkPlugins = Object.entries(defaultRemarkPlugins).map(([name, plugin]) =>
+export const remarkPlugins = Object.entries(defaultRemarkPlugins).map(([name, plugin]) =>
   name === 'gfm' ? [Array.isArray(plugin) ? plugin[0] : plugin, { singleTilde: false }] : plugin,
 ) as NonNullable<Parameters<typeof Streamdown>[0]['remarkPlugins']>
 
-const httpsImagesRehypePlugins = [
+export const httpsImagesRehypePlugins = [
   ...Object.entries(defaultRehypePlugins).flatMap(([name, plugin]) =>
     name === 'harden' ? [rehypeHttpsImagesOnly, plugin] : [plugin],
   ),
@@ -93,6 +108,9 @@ const CodeContext = createContext<CodeControls & { diagrams: boolean }>({
   download: 'file',
   diagrams: false,
 })
+
+/** The code of a fence still streaming in, read from the text rather than parsed with it. */
+const OpenFenceCode = createContext<string | null>(null)
 
 // The renderer's own reading of `controls`: on unless turned off, as a whole,
 // for code, or per button.
@@ -168,6 +186,7 @@ function textOf(children: unknown): string {
 // has loaded, a diagram's fence shows as its code.
 function MarkdownCode(props: CodeProps) {
   const { copy, download, diagrams } = useContext(CodeContext)
+  const open = useContext(OpenFenceCode)
   const incomplete = useIsCodeFenceIncomplete()
   const language = props.className?.match(LANGUAGE)?.[1] ?? ''
   if (!('data-block' in props) || (diagrams && language === 'mermaid')) {
@@ -179,7 +198,7 @@ function MarkdownCode(props: CodeProps) {
   return (
     <CodeBlock
       className="my-3.5"
-      code={textOf(props.children)}
+      code={open ?? textOf(props.children)}
       language={language}
       copy={copy}
       filename={download === null ? undefined : `${download}.${extensionFor(language)}`}
@@ -222,6 +241,40 @@ export function withoutUnfinishedTable(text: string): string {
   return lines.slice(0, start).join('\n')
 }
 
+const NO_PLUGINS: PluggableList = []
+
+// A host's own `code` or `pre` reads a fence's code from what is parsed, so it gets the fence
+// parsed whole.
+function drawsFences(components: BlockProps['components']): boolean {
+  return components?.code === MarkdownCode && components.pre === defaultComponents.pre
+}
+
+/** A block of streamed markdown: the renderer's own, its math as text until KaTeX has loaded. A
+ *  block KaTeX has nothing in keeps its plugins, so it never draws again for KaTeX. A fence still
+ *  open is parsed as its first line alone, which draws the same elements, and its code is handed
+ *  to them as it grows, so a chunk of code parses nothing. */
+const MathBlock = memo(function MathBlock(props: BlockProps) {
+  const { content, isIncomplete, remarkPlugins = NO_PLUGINS, rehypePlugins = NO_PLUGINS } = props
+  const fence = isIncomplete && drawsFences(props.components) ? openFence(content) : null
+  const parsed = fence ? fence.head : content
+  const katex = loadedKatex()
+  const plain =
+    !katex && hasMath(parsed, processorFor(withMathSyntax(remarkPlugins), rehypePlugins))
+  useKatex(plain)
+  return (
+    <OpenFenceCode value={fence ? fence.code : null}>
+      <Block
+        {...props}
+        content={parsed}
+        remarkPlugins={plain ? remarkPlugins : withMathSyntax(remarkPlugins)}
+        rehypePlugins={
+          katex && mightHaveMath(parsed) ? withKatex(rehypePlugins, katex) : rehypePlugins
+        }
+      />
+    </OpenFenceCode>
+  )
+})
+
 export default function MarkdownImpl({
   children,
   isStreaming,
@@ -230,6 +283,14 @@ export default function MarkdownImpl({
   httpsImagesOnly,
   compact,
 }: MarkdownProps) {
+  // Markdown that has streamed keeps the renderer's own blocks once it
+  // finishes, with nothing left to animate or repair: blocks of another kind
+  // would draw again, their code uncolored and scrolled back to the top.
+  // Markdown that hasn't is one block, drawn from the parse cache.
+  const [streamed, setStreamed] = useState(!!isStreaming)
+  if (isStreaming && !streamed) {
+    setStreamed(true)
+  }
   const needsMermaid = !!children && children.includes('```mermaid')
   const [, setMermaidReady] = useState(() => !!pluginsWithMermaid)
   useEffect(() => {
@@ -264,9 +325,12 @@ export default function MarkdownImpl({
         )}
       >
         <Streamdown
-          mode={isStreaming ? 'streaming' : 'static'}
+          mode="streaming"
+          {...(streamed
+            ? { BlockComponent: MathBlock }
+            : { BlockComponent: CachedBlock, parseMarkdownIntoBlocksFn: wholeDocument })}
           isAnimating={isStreaming ?? false}
-          {...(isStreaming ? ({ caret: 'block', className: 'markdown-streaming' } as const) : {})}
+          parseIncompleteMarkdown={isStreaming ?? false}
           {...(controls === undefined ? {} : { controls })}
           plugins={plugins}
           remarkPlugins={remarkPlugins}

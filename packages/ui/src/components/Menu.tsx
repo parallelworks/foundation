@@ -8,7 +8,7 @@ import {
   panelListClassName,
   positionerClassName,
 } from './floating'
-import { usePopupContainer } from './popupContainer'
+import { PopupPortal } from './popupContainer'
 
 // Root, Trigger, Group, RadioGroup and FilterProvider carry no styles, so callers
 // use Base UI's directly; the parts below give every menu one look.
@@ -60,6 +60,8 @@ export interface MenuPopupProps {
   /** Rows under the scrolling ones, ruled off from them and always in view, such as "See all".
    *  The arrow keys reach them last. */
   footer?: ReactNode
+  /** Stays where it opened while its trigger moves, so rows don't slide under the pointer. */
+  disableAnchorTracking?: boolean | undefined
 }
 
 /** The portal, positioner and popup every menu needs. */
@@ -77,8 +79,8 @@ export function MenuPopup({
   label,
   header,
   footer,
+  disableAnchorTracking,
 }: MenuPopupProps) {
-  const portal = usePopupContainer()
   const inherited = use(MenuLookContext)
   const look: MenuLook = {
     size: size ?? inherited.size,
@@ -87,12 +89,14 @@ export function MenuPopup({
   const pinned = header !== undefined || footer !== undefined
   return (
     <MenuLookContext value={look}>
-      <BaseMenu.Portal {...portal} keepMounted={keepMounted}>
+      <PopupPortal as={BaseMenu.Portal} keepMounted={keepMounted}>
         <BaseMenu.Positioner
           side={side}
           align={align}
           anchor={anchor}
           sideOffset={4}
+          disableAnchorTracking={disableAnchorTracking}
+          positionMethod="fixed"
           className={positionerClassName}
         >
           <BaseMenu.Popup
@@ -133,7 +137,7 @@ export function MenuPopup({
             )}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
-      </BaseMenu.Portal>
+      </PopupPortal>
     </MenuLookContext>
   )
 }
@@ -170,8 +174,8 @@ export function MenuCheckboxItem({
   return (
     <BaseMenu.CheckboxItem closeOnClick {...props} className={cx(itemClassName, className)}>
       {children}
-      {/* On the first line's height, so it stays beside the label above a description. */}
-      <BaseMenu.CheckboxItemIndicator className="ms-auto flex h-5 shrink-0 items-center ps-2 in-data-[size=sm]:h-4">
+      {/* Centered on the row it marks, though the icon stays beside the label above a description. */}
+      <BaseMenu.CheckboxItemIndicator className="ms-auto flex shrink-0 items-center self-center ps-2">
         <CheckIcon className="size-3.5 opacity-80" />
       </BaseMenu.CheckboxItemIndicator>
     </BaseMenu.CheckboxItem>

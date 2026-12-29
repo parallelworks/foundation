@@ -1,5 +1,62 @@
 # Changelog
 
+## [0.20.1](https://github.com/parallelworks/foundation/compare/dev/v0.20.0...dev/v0.20.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **dev:** dev clean leaves a cache over its limit while a build uses another, and stack logs grow without limit ([#1031](https://github.com/parallelworks/foundation/issues/1031)) ([73defe1](https://github.com/parallelworks/foundation/commit/73defe11726cb8b394bbf47c3e1a2f68d8eaa4c2))
+
+## [0.20.0](https://github.com/parallelworks/foundation/compare/dev/v0.19.0...dev/v0.20.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a detached dev stops itself once no client reaches it for --idle ([#1023](https://github.com/parallelworks/foundation/issues/1023)) ([a6d0d30](https://github.com/parallelworks/foundation/commit/a6d0d30940d7afea3bacceed807b0e8a51c8bfa2))
+
+## [0.19.0](https://github.com/parallelworks/foundation/compare/dev/v0.18.7...dev/v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **dev:** a Go server keeps running when a change leaves its program the same ([#1021](https://github.com/parallelworks/foundation/issues/1021)) ([5313cb9](https://github.com/parallelworks/foundation/commit/5313cb99a61e8c094f00c81e9ea7db132b98b1f8))
+* **dev:** dev clean trims other Go build caches too ([#1020](https://github.com/parallelworks/foundation/issues/1020)) ([511ca91](https://github.com/parallelworks/foundation/commit/511ca9132040e4c9d7dd66fde55c7bdd9716f500))
+
+## [0.18.7](https://github.com/parallelworks/foundation/compare/dev/v0.18.6...dev/v0.18.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** ui works with Base UI 1.10, with Go and npm packages at their latest ([#1010](https://github.com/parallelworks/foundation/issues/1010)) ([d4ba13b](https://github.com/parallelworks/foundation/commit/d4ba13bee00e362bfb0140b79b18ef0eb6d7dde0))
+
+## [0.18.6](https://github.com/parallelworks/foundation/compare/dev/v0.18.5...dev/v0.18.6) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 has six known vulnerabilities ([#935](https://github.com/parallelworks/foundation/issues/935)) ([a7fd5f2](https://github.com/parallelworks/foundation/commit/a7fd5f295d9b9bc3654b2774cd3e5e90adb80107))
+
+## [0.18.5](https://github.com/parallelworks/foundation/compare/dev/v0.18.4...dev/v0.18.5) (2026-11-25)
+
+
+### Bug Fixes
+
+* **deps:** pgx 5.13 for the Rows.Values panic advisory and huma 2.41 for its body validation fix, with the Go modules at their latest ([#831](https://github.com/parallelworks/foundation/issues/831)) ([ac5ad07](https://github.com/parallelworks/foundation/commit/ac5ad07f1ba5e61a2fdc2c38e4b63807cba62ffa))
+
+## [0.18.4](https://github.com/parallelworks/foundation/compare/dev/v0.18.3...dev/v0.18.4) (2026-11-14)
+
+
+### Bug Fixes
+
+* **dev:** a new git worktree runs dev.json's default profiles instead of the ones its main checkout chose ([#773](https://github.com/parallelworks/foundation/issues/773)) ([d3603dc](https://github.com/parallelworks/foundation/commit/d3603dc016185311d1bdc53747c422a8d2f41755))
+
+## [0.18.3](https://github.com/parallelworks/foundation/compare/dev/v0.18.2...dev/v0.18.3) (2026-11-11)
+
+
+### Bug Fixes
+
+* **deps:** Go 1.27.4 for the net/http server crash advisory, with the open Go and npm updates ([#705](https://github.com/parallelworks/foundation/issues/705)) ([a3a7067](https://github.com/parallelworks/foundation/commit/a3a7067014eadfb9596ff47d9b2a67cbcbddae89))
+
 ## [0.18.2](https://github.com/parallelworks/foundation/compare/dev/v0.18.1...dev/v0.18.2) (2026-11-07)
 
 

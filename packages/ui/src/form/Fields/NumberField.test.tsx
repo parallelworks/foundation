@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderInForm } from '../../test/form'
 import type { INumberField } from './NumberField'
 import NumberField from './NumberField'
@@ -56,6 +56,27 @@ describe('NumberField', () => {
     const { form } = renderField({}, { gpuCount: 2 })
     fireEvent.change(screen.getByRole('textbox', { name: 'GPU Count' }), { target: { value: '' } })
     expect(form.getValues('gpuCount')).toBeUndefined()
+  })
+
+  it('stays empty once cleared, and shows a value the form is reset to', () => {
+    const { form } = renderField({}, { gpuCount: 2 })
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: '' } })
+    fireEvent.blur(input)
+    expect(form.getValues('gpuCount')).toBeUndefined()
+    expect(input).toHaveValue('')
+    act(() => form.reset({ gpuCount: 5 }))
+    expect(input).toHaveValue('5')
+  })
+
+  it('holds no value for a comma that cannot separate thousands, and keeps the text', () => {
+    const { form } = renderField({}, { gpuCount: 2 })
+    const input = screen.getByRole('textbox')
+    fireEvent.change(input, { target: { value: '12,5' } })
+    fireEvent.blur(input)
+    expect(form.getValues('gpuCount')).toBeUndefined()
+    expect(input).toHaveValue('12,5')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('groups thousands only when asked', () => {

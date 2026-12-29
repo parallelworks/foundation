@@ -815,3 +815,56 @@ export const CrowdedActions: Story = {
     ).toBeVisible()
   },
 }
+
+function EditPage({ narrow, primary }: { narrow: boolean; primary: boolean }) {
+  return (
+    <Shell narrow={narrow}>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Clusters', href: '/clusters' },
+          { label: 'gpu-pool-a', href: '/clusters/gpu-pool-a' },
+          { label: 'Settings' },
+        ]}
+        actions={
+          <>
+            <PageHeaderAction icon={ExternalLinkIcon} label="Open docs" href="/docs" />
+            <PageHeaderAction icon={CopyIcon} label="Duplicate" onClick={() => {}} />
+            <PageHeaderAction icon={ShareIcon} label="Share" onClick={() => {}} />
+            <PageHeaderAction icon={CancelIcon} label="Discard changes" onClick={() => {}} />
+            <PageHeaderAction
+              icon={SaveIcon}
+              label="Save changes"
+              primary={primary}
+              onClick={() => {}}
+            />
+          </>
+        }
+      />
+      <p className="m-0">An edit page whose Save is the last of its commands.</p>
+    </Shell>
+  )
+}
+
+/** `primary` keeps the page's main command, here Save, in a bar too narrow for every action:
+ *  the others move into the "…" menu around it, and it keeps its place at the end. Turn
+ *  `primary` off to see Save move first, as the last action. */
+export const PrimaryAction: StoryObj<{ narrow: boolean; primary: boolean }> = {
+  args: { narrow: true, primary: true },
+  argTypes: {
+    narrow: { control: 'boolean', description: 'A phone-width shell' },
+    primary: { control: 'boolean', description: 'PageHeaderAction: Save stays in the bar' },
+  },
+  render: (args) => <EditPage {...args} />,
+  play: async ({ canvasElement, args }) => {
+    if (!(args.narrow && args.primary)) {
+      return
+    }
+    const canvas = within(canvasElement)
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'More actions' })).toBeVisible())
+    await expect(canvas.getByRole('button', { name: 'Save changes' })).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }))
+    await expect(
+      await within(document.body).findByRole('menuitem', { name: 'Discard changes' }),
+    ).toBeVisible()
+  },
+}

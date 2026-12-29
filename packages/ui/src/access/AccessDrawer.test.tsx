@@ -197,6 +197,19 @@ describe('AccessDrawer', () => {
     expect(screen.getByText(`${RESOURCE} · Everyone, 3 people, 7 groups`)).toBeInTheDocument()
   })
 
+  it('lists by principal first, and by role only the roles someone holds', () => {
+    render(<Host roles={[...ROLES, { id: 'unused', name: 'Unused', permissions: [] }]} />)
+    expect(screen.getByRole('button', { name: /^contractors/ })).toBeInTheDocument()
+    const arrange = screen.getByRole('group', { name: 'List access' })
+    const switches = within(arrange)
+      .getAllByRole('button')
+      .map((option) => option.textContent)
+    expect(switches).toEqual(['By principal', 'By role'])
+    fireEvent.click(screen.getByRole('button', { name: 'By role' }))
+    expect(screen.getByRole('button', { name: /^Login/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Unused/ })).toBeNull()
+  })
+
   it('clears the filter on Escape before it closes the drawer', async () => {
     const onClose = vi.fn()
     render(<Host onClose={onClose} />)
@@ -210,7 +223,7 @@ describe('AccessDrawer', () => {
   })
 
   it('opens the sections a filter finds rows in, and lets them fold again', async () => {
-    render(<Host />)
+    render(<Host defaultArrangement="role" />)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'contractors' } })
     const login = screen.getByRole('button', { name: /^Login/ })
     expect(login).toHaveAttribute('aria-expanded', 'true')
@@ -262,11 +275,26 @@ describe('AccessDrawer', () => {
     )
   })
 
-  it('leaves out grants already held, and disables Grant when that is all of them', async () => {
+  it('offers only roles that someone picked doesn’t hold yet', async () => {
     render(<Host />)
     const principals = await openGrant()
     await choose(principals, 'contractors')
+    const roles = screen.getByRole('combobox', { name: 'Roles' })
+    keyDown(roles, 'ArrowDown')
+    await screen.findByRole('option', { name: /^Sudo/ })
+    expect(screen.queryByRole('option', { name: /^Login/ })).toBeNull()
+    keyDown(roles, 'Escape')
+    // Jun Kim doesn't hold it, so it adds something again.
+    await choose(principals, 'Jun Kim')
+    keyDown(roles, 'ArrowDown')
+    expect(await screen.findByRole('option', { name: /^Login/ })).toBeInTheDocument()
+  })
+
+  it('disables Grant when the roles picked first are ones everyone picked already holds', async () => {
+    render(<Host />)
+    const principals = await openGrant()
     await choose(screen.getByRole('combobox', { name: 'Roles' }), 'Login')
+    await choose(principals, 'contractors')
     const grant = screen.getByRole('button', { name: 'Grant Login' })
     // Focusable, so its reason is read with it, and still not pressable.
     expect(grant).toHaveAttribute('aria-disabled', 'true')
@@ -274,20 +302,19 @@ describe('AccessDrawer', () => {
   })
 
   it('shows the owner, who can’t be removed and has nothing left to be granted', async () => {
-    render(<Host />)
+    render(<Host defaultArrangement="role" />)
     fireEvent.click(screen.getByRole('button', { name: /^Owner/ }))
     expect(screen.getByText('maya.lopez@example.com')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Remove Maya Lopez/ })).toBeNull()
     const principals = await openGrant()
     await choose(principals, 'Maya Lopez')
-    await choose(screen.getByRole('combobox', { name: 'Roles' }), 'Login')
-    expect(screen.getByRole('button', { name: 'Grant Login' })).toHaveAccessibleDescription(
-      'Maya Lopez already has Login',
+    expect(screen.getByRole('button', { name: 'Grant' })).toHaveAccessibleDescription(
+      /^Maya Lopez already has /,
     )
   })
 
   it('shows a role granted above the resource, locked, and doesn’t offer to grant it', async () => {
-    render(<Host />)
+    render(<Host defaultArrangement="role" />)
     fireEvent.click(screen.getByRole('button', { name: /^Organization admin/ }))
     expect(screen.getByText(/Inherited from the organization/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Remove org-admins/ })).toBeNull()
@@ -316,15 +343,28 @@ describe('AccessDrawer', () => {
     await choose(principals, 'Everyone')
     await choose(screen.getByRole('combobox', { name: 'Roles' }), 'Login')
     expect(screen.getByText('Login for all 214 people')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Grant to everyone' }))
-    const ask = screen.getByRole('group', { name: 'Grant Login to all 214 people?' })
+    const grant = screen.getByRole('button', { name: 'Grant to everyone' })
+    // A real press focuses it, which a fired click doesn't.
+    grant.focus()
+    fireEvent.click(grant)
+    const ask = await screen.findByRole('dialog', { name: 'Grant Login to all 214 people?' })
+    await waitFor(() => expect(within(ask).getByRole('button', { name: 'Cancel' })).toHaveFocus())
     expect(onChange).not.toHaveBeenCalled()
-    fireEvent.click(within(ask).getByRole('button', { name: 'Grant to everyone' }))
+    // Escape answers no, and keeps the form and what was picked.
+    keyDown(within(ask).getByRole('button', { name: 'Cancel' }), 'Escape')
+    await waitFor(() => expect(ask).not.toBeInTheDocument())
+    await waitFor(() => expect(grant).toHaveFocus())
+    fireEvent.click(grant)
+    const again = await screen.findByRole('dialog', { name: 'Grant Login to all 214 people?' })
+    fireEvent.click(within(again).getByRole('button', { name: 'Grant to everyone' }))
     await waitFor(() =>
       expect(onChange).toHaveBeenCalledWith({
         grant: [{ principalId: 'everyone', roleId: 'login' }],
         revoke: [],
       }),
+    )
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Grant access' })[0]).toHaveFocus(),
     )
   })
 
@@ -356,7 +396,7 @@ describe('AccessDrawer', () => {
 
   it('asks before a removal, says what is lost, and saves only the revoke', async () => {
     const onChange = vi.fn(async () => {})
-    render(<Host onChange={onChange} />)
+    render(<Host onChange={onChange} defaultArrangement="role" />)
     fireEvent.click(screen.getByRole('button', { name: /^Admin/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove analytics-admins from Admin' }))
     const ask = screen.getByRole('group', { name: 'Remove analytics-admins from Admin?' })
@@ -395,6 +435,7 @@ describe('AccessDrawer', () => {
     render(
       <Host
         onChange={onChange}
+        defaultArrangement="role"
         errorMessage={(error) =>
           error instanceof Coded && error.code === 'last_admin'
             ? 'It needs at least one admin.'
@@ -415,7 +456,7 @@ describe('AccessDrawer', () => {
       .fn<(change: AccessChange) => Promise<void>>()
       .mockRejectedValueOnce(new Error('The server didn’t respond'))
       .mockResolvedValue(undefined)
-    render(<Host onChange={onChange} />)
+    render(<Host onChange={onChange} defaultArrangement="role" />)
     fireEvent.click(screen.getByRole('button', { name: /^Sudo/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove bio-admins from Sudo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove Sudo' }))
@@ -431,7 +472,13 @@ describe('AccessDrawer', () => {
   })
 
   it('shows who has access without a way to change it when read-only', () => {
-    render(<Host readOnly readOnlyReason="Only people with the Admin role can change it." />)
+    render(
+      <Host
+        readOnly
+        readOnlyReason="Only people with the Admin role can change it."
+        defaultArrangement="role"
+      />,
+    )
     expect(screen.getByText(/View only. Only people with the Admin role/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Admin/ }))
     expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull()

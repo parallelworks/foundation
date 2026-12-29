@@ -20,6 +20,7 @@ import * as copy from './components/CopyButton.stories'
 import * as charts from './components/chart.stories'
 import * as controls from './components/controls.stories'
 import * as descriptionList from './components/DescriptionList.stories'
+import * as editableIcon from './components/EditableIcon.stories'
 import * as errorPage from './components/ErrorPage.stories'
 import * as fields from './components/fields.stories'
 import * as imageUpload from './components/ImageUpload.stories'
@@ -44,6 +45,7 @@ import * as themeEditor from './components/ThemeEditor.stories'
 import * as toasts from './components/Toast.stories'
 import * as toggleGroup from './components/ToggleGroup.stories'
 import * as fileExplorer from './file-explorer/FileExplorer.stories'
+import * as filePreviewDialog from './file-explorer/FilePreview/Dialog.stories'
 import * as form from './form/DynamicForm.stories'
 import * as layoutShowcase from './form/LayoutShowcase.stories'
 import * as annotations from './graph/AnnotationBanner.stories'
@@ -127,6 +129,7 @@ const SUITES = {
   pickers,
   controls,
   copy,
+  editableIcon,
   imageUpload,
   fields,
   menus,
@@ -159,6 +162,7 @@ const SUITES = {
   runGraphPreview,
   stepSummary,
   fileExplorer,
+  filePreviewDialog,
   themeEditor,
   themeGenerator,
 } as const

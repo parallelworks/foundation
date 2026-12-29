@@ -93,8 +93,8 @@ export function SettingsHeading({ children }: { children: ReactNode }) {
  *  name's line at the row's end. One too wide to fit beside the name, such as a text field
  *  with its Save button, moves to a line of its own and takes the row's width from its start:
  *  a single wrapper the host puts it in, such as a `<form className="flex gap-2">`, stretches
- *  across the row, and a text field in it grows while a button beside it keeps its size. A
- *  control of the host's own that should grow there takes `flex-1`. */
+ *  across the row, and a text field in it grows while a button beside it keeps its size, and
+ *  one stacked under a label of its own keeps its height. A control of the host's own that should grow there takes `flex-1`. */
 export function SettingRow({
   label,
   htmlFor,
@@ -175,8 +175,12 @@ export function SettingRow({
           // One wrapper of the host's stretches across the control's room, such as a form,
           // and on a phone's line of its own a text field inside grows beside its button.
           fill ? '[&>:only-child]:grow' : 'max-md:[&>:only-child]:grow',
+          'max-md:[&>:only-child]:min-w-0',
           'max-md:[&_:is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea)]:min-w-0',
-          'max-md:[&_:is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea)]:flex-1',
+          // It grows from its own size and gives way before the button does, rather than from
+          // nothing (`flex-1`), which in a column, such as under its own label, is its height.
+          'max-md:[&_:is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea)]:grow',
+          'max-md:[&_:is(input:not([type=checkbox],[type=radio],[type=hidden],[type=file]),textarea)]:shrink-[999]',
         )}
       >
         {children}
