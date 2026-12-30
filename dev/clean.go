@@ -12,10 +12,12 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -727,15 +729,175 @@ func cleanGoCaches(ctx context.Context, also []string, limit, minFree int64, dry
 
 // goCacheDir is Go's build cache, as the go command finds it.
 func goCacheDir(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "go", "env", "GOCACHE").Output()
+	dir, err := goEnv(ctx, "GOCACHE")
 	if err != nil {
-		return "", fmt.Errorf("go env GOCACHE: %w", err)
+		return "", err
 	}
-	dir := strings.TrimSpace(string(out))
 	if dir == "" || dir == "off" {
 		return "", errors.New("the Go build cache is off")
 	}
 	return dir, nil
+}
+
+func goEnv(ctx context.Context, name string) (string, error) {
+	out, err := exec.CommandContext(ctx, "go", "env", name).Output() //nolint:gosec // a setting named here
+	if err != nil {
+		return "", fmt.Errorf("go env %s: %w", name, err)
+	}
+	return strings.TrimSpace(string(out)), nil
+}
+
+// workGrace is how long a work folder stays untouched before it can go, for
+// what dev cannot see: a build in a container that shares the temporary
+// directory, or someone looking at what go build -work kept.
+const workGrace = 2 * time.Hour
+
+// goWorkName is the name of a folder the go command (go-build) or its linker
+// (go-link-) works in. Each removes its own when it finishes, but not when it
+// is killed.
+var goWorkName = regexp.MustCompile(`go-(?:build|link-)[0-9]+`)
+
+// goWorkDir is one such folder, and when it last gained or lost an entry.
+type goWorkDir struct {
+	path    string
+	changed time.Time
+}
+
+// goWorkDirs lists this user's work folders in tmp.
+func goWorkDirs(tmp string) ([]goWorkDir, error) {
+	entries, err := os.ReadDir(tmp)
+	if err != nil {
+		return nil, err
+	}
+	var dirs []goWorkDir
+	for _, e := range entries {
+		if !e.IsDir() || goWorkName.FindString(e.Name()) != e.Name() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue // removed meanwhile
+		}
+		// On Linux every user's are in /tmp.
+		if st, ok := info.Sys().(*syscall.Stat_t); !ok || int(st.Uid) != os.Getuid() {
+			continue
+		}
+		p := filepath.Join(tmp, e.Name())
+		// A build cache someone keeps under such a name: Go gives one all its
+		// subdirectories at once, and a work folder none of them.
+		if _, err := os.Lstat(filepath.Join(p, "00")); err == nil {
+			continue
+		}
+		dirs = append(dirs, goWorkDir{p, info.ModTime()})
+	}
+	return dirs, nil
+}
+
+// cleanGoWorkDirs removes the work folders in tmps that killed builds left. It
+// keeps one that changed within workGrace, that a running process names, as
+// the programs go run and go test start do for as long as they run, or that a
+// running build may have made, having started before it last changed.
+func cleanGoWorkDirs(ctx context.Context, tmps []string, dryRun, verbose bool, out io.Writer) error {
+	now := time.Now()
+	var errs []error
+	found := map[string][]goWorkDir{}
+	for _, tmp := range tmps {
+		dirs, err := goWorkDirs(tmp)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+		if len(dirs) > 0 {
+			found[tmp] = dirs
+		}
+	}
+	if len(found) == 0 {
+		return errors.Join(errs...)
+	}
+	// After listing the folders, so that a build still using one is listed.
+	procs, err := listProcesses(ctx)
+	if err != nil {
+		return errors.Join(append(errs, fmt.Errorf("left Go's work folders, as dev cannot tell whether a build is using them: %w", err))...)
+	}
+	named := map[string]bool{}
+	for _, p := range procs {
+		for _, arg := range p.args {
+			for _, name := range goWorkName.FindAllString(arg, -1) {
+				named[name] = true
+			}
+		}
+	}
+	builds := goBuilds(procs)
+	for _, tmp := range tmps {
+		var removed, kept int
+		var freed int64
+		for _, d := range found[tmp] {
+			why := ""
+			switch {
+			case now.Sub(d.changed) < workGrace:
+				why = "recent"
+			case named[filepath.Base(d.path)]:
+				why = "in use"
+			// The minute covers ps giving a start to the second.
+			case len(builds) > 0 && builds[0].start.Before(d.changed.Add(time.Minute)):
+				why = fmt.Sprintf("may be used by %d %s", builds[0].pid, strings.Join(builds[0].args, " "))
+			}
+			if why != "" {
+				if verbose {
+					fmt.Fprintf(out, "keep %s (%s)\n", d.path, why)
+				}
+				kept++
+				continue
+			}
+			size := treeSize(d.path)
+			if !dryRun {
+				writable(d.path)
+				if err := os.RemoveAll(d.path); err != nil {
+					errs = append(errs, err)
+					kept++
+					continue
+				}
+			}
+			removed++
+			freed += size
+		}
+		if removed == 0 && !verbose {
+			continue
+		}
+		verb := "freed"
+		if dryRun {
+			verb = "would free"
+		}
+		fmt.Fprintf(out, "Go work folders in %s: %s %s in %d that killed builds left, %d kept\n", tmp, verb, formatSize(freed), removed, kept)
+	}
+	return errors.Join(errs...)
+}
+
+// goTempDirs are the directories the go command and its linker make their work
+// folders in.
+func goTempDirs(ctx context.Context) ([]string, error) {
+	dirs := []string{filepath.Clean(os.TempDir())}
+	dir, err := goEnv(ctx, "GOTMPDIR")
+	if err != nil {
+		return dirs, err
+	}
+	if dir != "" && !slices.Contains(dirs, filepath.Clean(dir)) {
+		dirs = append(dirs, filepath.Clean(dir))
+	}
+	return dirs, nil
+}
+
+// treeSize adds up the files under dir, passing over what it cannot read.
+func treeSize(dir string) int64 {
+	var size int64
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				size += info.Size()
+			}
+		}
+		return nil
+	})
+	return size
 }
 
 // absolute makes each directory absolute, as a schedule runs from elsewhere,
@@ -797,13 +959,15 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "clean [repository...]",
-		Short: "Remove finished worktrees and trim Go's build cache",
+		Short: "Remove finished worktrees and what killed Go builds left, and trim Go's build cache",
 		Long: "Remove the worktrees of each repository (default: the one here) whose work its default branch has: " +
 			"merged, rebased, cherry-picked, or squash-merged in a pull request that gh finds ending at the worktree's commit. " +
 			"Worktrees untouched for --stale go too, merged or not: their commits stay on their branch, and a detached HEAD " +
 			"gets a dev-clean/<folder> branch first, so `git worktree add <path> <branch>` brings any back. " +
 			"A worktree stays while it has changes or untracked files, is locked, was touched within --idle, or runs a dev. " +
 			"Ignored files in a removed worktree, such as build output and .devstack, go with it.\n\n" +
+			"Then remove the go-build and go-link folders that killed Go builds left in the temporary directory and in GOTMPDIR. " +
+			"One stays while a running process names it or a running build may have made it, and until it has been untouched for two hours.\n\n" +
 			"Then trim Go's build cache to --go-cache, least recently used first: Go itself only drops what has been " +
 			"unused for five days, which never bounds the cache of a machine that builds every day. " +
 			"--go-cache-dir trims another cache as well, to the same size, such as the one a sandbox builds with. " +
@@ -892,6 +1056,9 @@ func newCleanCmd(verbose *bool) *cobra.Command {
 			for _, r := range repos {
 				errs = append(errs, cleanWorktrees(ctx, r, opts, roots, out))
 			}
+			// Before the cache: the space these free may already meet --min-free.
+			tmps, err := goTempDirs(ctx)
+			errs = append(errs, err, cleanGoWorkDirs(ctx, tmps, opts.dryRun, opts.verbose, out))
 			if limit > 0 {
 				errs = append(errs, cleanGoCaches(ctx, sched.goCacheDirs, limit, minFree, opts.dryRun, out))
 			}
