@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/parallelworks/foundation/compare/dev/v0.20.1...dev/v0.21.0) (2026-12-30)
+
+
+### Features
+
+* **dev:** dev clean removes the folders killed Go builds leave behind ([#1043](https://github.com/parallelworks/foundation/issues/1043)) ([aea99e2](https://github.com/parallelworks/foundation/commit/aea99e27f899ce0f879c8b55d27e5cf8f6fdd75f))
+
 ## [0.20.1](https://github.com/parallelworks/foundation/compare/dev/v0.20.0...dev/v0.20.1) (2026-12-24)
 
 
