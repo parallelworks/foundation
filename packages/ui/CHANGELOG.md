@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.178.3](https://github.com/parallelworks/foundation/compare/ui-v0.178.2...ui-v0.178.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **ui:** a picker option's hint fades on its highlighted row and is left out of the text it's named by ([#685](https://github.com/parallelworks/foundation/issues/685)) ([4780d81](https://github.com/parallelworks/foundation/commit/4780d81a6928e1668145b0e6035e86c3b2d2d3ec))
+
 ## [0.178.2](https://github.com/parallelworks/foundation/compare/ui-v0.178.1...ui-v0.178.2) (2026-12-28)
 
 
